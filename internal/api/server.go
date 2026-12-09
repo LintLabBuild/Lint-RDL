@@ -14,6 +14,7 @@
 //	GET  /v1/health   {"version","pid","started","jobs"}
 //	POST /v1/stop     stop the service (owner only)
 //	POST /v1/web/link {"host"} -> {"url"}: one-time web login link (owner only)
+//	POST /v1/pair {"via","role"} -> {"code","expires"}: chat pairing code (owner only)
 package api
 
 import (
@@ -88,7 +89,10 @@ type Server struct {
 	// WebLink makes a one-time web UI login link (POST /v1/web/link,
 	// owner only); nil when the web UI is off.
 	WebLink func(host string) (string, error)
-	// NoStop hides /v1/stop and /v1/web/link (the web listener: a browser
+	// Pair makes a one-time pairing code for a chat adapter (POST
+	// /v1/pair, owner only); nil when no chat adapter runs.
+	Pair func(via string, role command.Role) (code string, expires time.Time, err error)
+	// NoStop hides /v1/stop, /v1/web/link and /v1/pair (the web listener: a browser
 	// session can't stop the service or mint login links).
 	NoStop bool
 	// Logf receives one line per request (already redacted).
@@ -144,6 +148,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if !s.NoStop {
 			s.mux.HandleFunc("POST /v1/stop", s.handleStop)
 			s.mux.HandleFunc("POST /v1/web/link", s.handleWebLink)
+			s.mux.HandleFunc("POST /v1/pair", s.handlePair)
 		}
 	})
 	id, code, err := s.identify(r)
@@ -290,6 +295,47 @@ func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
 	if s.Stop != nil {
 		go s.Stop()
 	}
+}
+
+// PairRequest is the body of POST /v1/pair.
+type PairRequest struct {
+	Via  string       `json:"via"`
+	Role command.Role `json:"role"`
+}
+
+// PairResponse is the answer of POST /v1/pair.
+type PairResponse struct {
+	Code    string    `json:"code"`
+	Expires time.Time `json:"expires"`
+}
+
+func (s *Server) handlePair(w http.ResponseWriter, r *http.Request) {
+	id := identityOf(r)
+	if id.Role != command.RoleOwner {
+		writeJSON(w, http.StatusForbidden, map[string]any{"ok": false, "message": "only the owner can make pairing codes"})
+		return
+	}
+	var req PairRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "message": "bad request: " + err.Error()})
+		return
+	}
+	if req.Via != "telegram" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "message": "only telegram can be paired"})
+		return
+	}
+	if s.Pair == nil {
+		writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "message": "the Telegram bot is off: run `rdl telegram setup`, `rdl config set telegram.enabled true`, then restart the service"})
+		return
+	}
+	code, exp, err := s.Pair(req.Via, req.Role)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "message": err.Error()})
+		return
+	}
+	// The code is a secret: never logged.
+	s.logf("%s pairing code (%s) made by %s", req.Via, req.Role, id.ID)
+	writeJSON(w, http.StatusOK, PairResponse{Code: code, Expires: exp})
 }
 
 func (s *Server) handleWebLink(w http.ResponseWriter, r *http.Request) {

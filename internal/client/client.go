@@ -235,3 +235,21 @@ func (c *Client) WebLink(ctx context.Context, host string) (string, error) {
 	}
 	return m.URL, nil
 }
+
+// Pair asks the service for a one-time pairing code for a chat adapter
+// (owner only).
+func (c *Client) Pair(ctx context.Context, via string, role command.Role) (api.PairResponse, error) {
+	var pr api.PairResponse
+	resp, err := c.do(ctx, http.MethodPost, "/v1/pair", api.PairRequest{Via: via, Role: role}, command.Identity{})
+	if err != nil {
+		return pr, err
+	}
+	defer resp.Body.Close()
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&pr); err != nil {
+		return pr, err
+	}
+	if pr.Code == "" {
+		return pr, errors.New("rdl service: empty pairing code")
+	}
+	return pr, nil
+}
