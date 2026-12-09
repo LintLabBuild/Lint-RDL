@@ -71,7 +71,8 @@ Flags for get/add: --to <folder|@favorite>  --name <file>  --sha256 <hash>  --du
 rdl get shows what a link is (type, size, files inside) and, in a terminal,
 asks where to save it: up to 5 suggestions learned from where you saved
 similar files, each with its reason (Enter takes the first), plus your save
-folders and folders pinned in File Explorer / your file manager. Git repository links are cloned if Git is installed.
+folders and folders pinned in File Explorer / your file manager.
+Git repository links are cloned if Git is installed.
 Streaming sites (YouTube, Netflix, Spotify...) and stream playlists are refused.
 `
 
