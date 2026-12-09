@@ -1,9 +1,14 @@
 package engine
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -43,5 +48,78 @@ func TestMoveRefusals(t *testing.T) {
 	}
 	if _, err := m.Move("nosuchjob", "dest", ""); err != ErrNotFound {
 		t.Fatalf("unknown job: %v", err)
+	}
+}
+
+// A failed rename says why: another drive, a vanished file, or other.
+func TestMoveErrorMessages(t *testing.T) {
+	cross := syscall.EXDEV
+	if runtime.GOOS == "windows" {
+		cross = errNotSameDevice
+	}
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{&os.LinkError{Op: "rename", Old: "a", New: "b", Err: cross}, "another drive"},
+		{&os.LinkError{Op: "rename", Old: "a", New: "b", Err: fs.ErrNotExist}, "gone"},
+		{&os.LinkError{Op: "rename", Old: "a", New: "b", Err: fs.ErrPermission}, "in use"},
+	} {
+		if got := moveError(c.err); !strings.Contains(got.Error(), c.want) || !errors.Is(got, c.err) {
+			t.Errorf("moveError(%v) = %v, want %q", c.err, got, c.want)
+		}
+	}
+}
+
+// Two moves of the same job at once: exactly one wins, the file exists
+// once, and the job points at it.
+func TestConcurrentMoves(t *testing.T) {
+	e := newEnv(t)
+	src := filepath.Join(e.root, "f.bin")
+	os.WriteFile(src, []byte("data"), 0o644)
+	for _, d := range []string{"a", "b"} {
+		os.MkdirAll(filepath.Join(e.root, d), 0o755)
+	}
+	now := time.Now().UTC()
+	if err := e.journal.Save(&state.Job{ID: "movejob1", URL: "https://example.com/f.bin", Dir: e.root, Name: "f.bin",
+		FinalPath: src, State: state.StateDone, CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	m := e.manager(t)
+	defer m.Close()
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	for i, d := range []string{"a", "b"} {
+		wg.Add(1)
+		go func(i int, d string) {
+			defer wg.Done()
+			_, errs[i] = m.Move("movejob1", d, "test")
+		}(i, d)
+	}
+	wg.Wait()
+	ok := 0
+	for _, err := range errs {
+		if err == nil {
+			ok++
+		}
+	}
+	v, _ := m.Get("movejob1")
+	if ok == 0 {
+		t.Fatalf("no move succeeded: %v", errs)
+	}
+	if b, err := os.ReadFile(v.FinalPath); err != nil || string(b) != "data" {
+		t.Fatalf("job points at %s: %v", v.FinalPath, err)
+	}
+	n := 0
+	for _, d := range []string{"", "a", "b"} {
+		ents, _ := os.ReadDir(filepath.Join(e.root, d))
+		for _, en := range ents {
+			if !en.IsDir() {
+				n++
+			}
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d files after concurrent moves, want 1 (no leftover placeholders)", n)
 	}
 }

@@ -3,9 +3,12 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -22,6 +25,23 @@ func capReason(s string) string {
 	}
 	return s
 }
+
+// moveError explains a failed rename: another drive (EXDEV on Unix,
+// ERROR_NOT_SAME_DEVICE on Windows), a file that vanished (for example
+// moved by a concurrent `rdl move`), or anything else.
+func moveError(err error) error {
+	var en syscall.Errno
+	if errors.As(err, &en) && (en == syscall.EXDEV || (runtime.GOOS == "windows" && en == errNotSameDevice)) {
+		return fmt.Errorf("rdl can't move files to another drive yet; copy it yourself: %w", err)
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("the finished file is gone (moved or deleted meanwhile?): %w", err)
+	}
+	return fmt.Errorf("could not move the file (in use?): %w", err)
+}
+
+// errNotSameDevice is Windows' ERROR_NOT_SAME_DEVICE.
+const errNotSameDevice = syscall.Errno(17)
 
 // ErrSameFolder is returned by Move when the file is already there.
 var ErrSameFolder = errors.New("the file is already in that folder")
@@ -72,7 +92,7 @@ func (m *Manager) Move(id, dir, reason string) (JobView, error) {
 	}
 	if err := os.Rename(src, target); err != nil {
 		os.Remove(target)
-		return JobView{}, fmt.Errorf("could not move the file (another drive, or in use?): %w", err)
+		return JobView{}, moveError(err)
 	}
 	m.mu.Lock()
 	jr.job.Dir = dest

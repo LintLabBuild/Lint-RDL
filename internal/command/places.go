@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/lintlabbuild/lint-rdl/internal/places"
+	"github.com/lintlabbuild/lint-rdl/internal/policy"
 )
 
 // Learn records that the user saved a download in folder, so later
@@ -122,6 +123,11 @@ func (d *Dispatcher) runPlaces(name string, c Command) Result {
 		if sub == "add" {
 			if err != nil {
 				return fail(err)
+			}
+			// Everything learned lives in the default folder: as a parent
+			// it would swallow every suggestion into one entry.
+			if def, derr := d.Paths.ResolveDir(""); derr == nil && policy.IsWithin(real, def) {
+				return fail(errors.New("the default save folder can't be a parent (every suggestion would collapse into it); mark a folder inside it"))
 			}
 			added, err := d.Places.AddParent(real)
 			if err != nil {

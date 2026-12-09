@@ -181,6 +181,11 @@ func TestParentOwnerOnly(t *testing.T) {
 	if r := d.Dispatch(ctx, Command{Name: "parent", Args: []string{"add", t.TempDir()}, Identity: ownerID}); r.OK {
 		t.Fatal("parent outside the save folders accepted")
 	}
+	// The default folder (and anything above it) can't be a parent: every
+	// learned folder would collapse into one entry.
+	if r := d.Dispatch(ctx, Command{Name: "parent", Args: []string{"add", d.Paths.Roots[0]}, Identity: ownerID}); r.OK || !strings.Contains(r.Message, "default save folder") {
+		t.Fatalf("default folder accepted as a parent: %v", r.Message)
+	}
 	if r := d.Dispatch(ctx, Command{Name: "parent", Args: []string{"add", "Projects"}, Identity: ownerID}); !r.OK {
 		t.Fatal(r.Message)
 	}

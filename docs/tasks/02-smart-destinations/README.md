@@ -84,11 +84,14 @@ and Enter accepts the best guess.
 | `TestDeletedFolderSkipped` | A recorded folder that was deleted is not suggested; the default folder still is | A gone folder must not break the picker |
 | `TestCorruptFileTolerated` | Garbage `places.json` → default suggestion; next choice rewrites valid JSON (`0600` on Unix) | A damaged file must never block downloads |
 | `TestNeverSuggestsOutsideSaveFolders` | Recorded folders or parents outside the save folders, hidden, or denied later are never suggested | Suggestions can't widen where rdl writes |
+| `TestHostileFile` | A `places.json` with outside, `..`, relative paths and an outside parent only yields the valid folder; a file over 4 MB is not read and is replaced on the next choice | A damaged or planted file can't steer or stall rdl |
 | `TestParentsAddRemove`, `TestCorrectionReplacesChoice` | Parent bookkeeping; a correction removes the wrong choice and keeps unrelated ones | `rdl move` teaches right away |
 | `TestAddLearnsOnlyExplicitUserChoices` (`internal/command`) | Default-folder adds and agent `to` are not learned; a user's `to` is, with a reason; `why` shows the stored reason and is own-jobs only; bad links refused | Learning only from explicit user choices |
 | `TestMove` | Move never overwrites (`file (1).bin`, existing file intact), refuses outside / `../` / missing / same folder / someone else's job / unfinished jobs, updates `FinalPath`, replaces the wrong choice, `why` explains | The correction path is safe and teaches |
-| `TestParentOwnerOnly` | User and agent can't mark parents; outside folders refused; agents still get the parent in suggestions | Stored preferences change only by the owner |
+| `TestParentOwnerOnly` | User and agent can't mark parents; outside folders and the default save folder refused; agents still get the parent in suggestions | Stored preferences change only by the owner |
 | `TestMoveRefusals` (`internal/engine`) | Git repositories and files outside the save folders are not moved; unknown ids | The engine refuses even without the command layer |
+| `TestConcurrentMoves`, `TestMoveErrorMessages` | Two moves of one job at once: one file, no leftover placeholder, the job points at it; cross-drive (EXDEV / `ERROR_NOT_SAME_DEVICE`) and vanished-file errors say so | Moves stay safe when racing, and failures are understandable |
+| `TestMoveKeepsMarkOfTheWeb` (Windows) | The `Zone.Identifier` stream is still on the file after `rdl move` | Windows keeps warning before a moved download is opened |
 | `TestSuggestFolder` (`internal/adapters/mcp`) | `suggest_folder` is listed read-only, returns the learned folder first with its reason, ≤ 5; an agent's `add` with `to` is not learned; `add` without `to` uses the default folder; bad links error | The MCP tool works and agents can't steer learning |
 | `TestProtocolBasics` (changed) | The tool list includes `suggest_folder` | Tool list matches the docs |
 

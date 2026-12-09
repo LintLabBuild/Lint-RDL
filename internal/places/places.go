@@ -3,6 +3,7 @@ package places
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -24,6 +25,9 @@ const (
 	MaxSuggestions = 5
 	// maxChoices bounds places.json; the oldest entries go first.
 	maxChoices = 2000
+	// maxFileSize: a bigger places.json is not ours (2000 choices are well
+	// under 1 MB) and is treated as corrupt instead of being read.
+	maxFileSize = 4 << 20
 )
 
 // Weights per matching key. A more specific match counts more.
@@ -77,8 +81,13 @@ func (s *Store) now() time.Time {
 
 func (s *Store) load() fileData {
 	var d fileData
-	b, err := os.ReadFile(s.path)
+	f, err := os.Open(s.path)
 	if err != nil {
+		return d
+	}
+	defer f.Close()
+	b, err := io.ReadAll(io.LimitReader(f, maxFileSize+1))
+	if err != nil || len(b) > maxFileSize {
 		return d
 	}
 	if json.Unmarshal(b, &d) != nil {
@@ -277,9 +286,32 @@ func (s *Store) Suggest(p *policy.PathPolicy, f Features) []Suggestion {
 	s.mu.Unlock()
 	now := s.now()
 
+	// Folders from the file are only touched (resolved, stat'ed) when they
+	// lie inside a save folder on paper: a hostile places.json can't make
+	// rdl look at other paths (on Windows, a \\server\share path would
+	// otherwise reach the network just to be refused).
+	var roots []string
+	for _, sf := range p.SaveFolders() {
+		roots = append(roots, sf.Path)
+	}
+	if def := p.DefaultRoot(); def != "" {
+		roots = append(roots, filepath.Clean(def))
+	}
+	inRoots := func(folder string) bool {
+		for _, r := range roots {
+			if policy.IsWithin(r, folder) {
+				return true
+			}
+		}
+		return false
+	}
 	resolved := map[string]string{}
 	resolve := func(folder string) (string, bool) {
 		if !filepath.IsAbs(folder) {
+			return "", false
+		}
+		folder = filepath.Clean(folder)
+		if !inRoots(folder) {
 			return "", false
 		}
 		if r, ok := resolved[folder]; ok {

@@ -113,8 +113,11 @@ Choose a number, or type a folder path [1]:
 - **Parent folders:** after `rdl folders parent add Projects`, everything you
   saved inside `Projects` shows as one entry, `Projects ▸ (last: Lint-RDL)`.
   Picking it lists its subfolders newest first, plus `n) New folder`.
+  The default save folder itself can't be a parent (everything would collapse
+  into it).
 - Made a wrong choice? `rdl move <id> <folder>` moves the file and replaces the
-  wrong choice with the right one. `rdl why <id>` explains where a file went.
+  wrong choice with the right one (same drive only for now).
+  `rdl why <id>` explains where a file went.
 
 The choices live in `places.json` in the state folder.
 

@@ -381,3 +381,49 @@ func TestCorrectionReplacesChoice(t *testing.T) {
 		t.Fatalf("unrelated choice lost: %+v", sg)
 	}
 }
+
+// A hostile or damaged places.json can't point outside the save folders
+// (".." included) and an oversized one is not read at all.
+func TestHostileFile(t *testing.T) {
+	f := newFixture(t)
+	ok := f.dir("ok")
+	outside, _ := policy.RealPath(t.TempDir())
+	now := f.now.Format(time.RFC3339)
+	entry := func(folder string) string {
+		b, _ := json.Marshal(folder)
+		return `{"site":"example.com","category":"archive","folder":` + string(b) + `,"weight":50,"last":"` + now + `"}`
+	}
+	sneaky := f.root + string(filepath.Separator) + ".." + string(filepath.Separator) + filepath.Base(outside)
+	outsideJSON, _ := json.Marshal(outside)
+	body := `{"version":1,"choices":[` + entry(outside) + `,` + entry(sneaky) + `,` + entry(f.root+"/ok/../../x") + `,` +
+		entry("relative/dir") + `,` + entry(ok) + `],"parents":[` + string(outsideJSON) + `]}`
+	if err := os.WriteFile(f.store.path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sg := f.suggest("https://example.com/files/b.zip", "b.zip")
+	if len(sg) == 0 || sg[0].Path != ok {
+		t.Fatalf("the valid choice should come first: %+v", sg)
+	}
+	for _, s := range sg {
+		if !policy.IsWithin(f.root, s.Path) {
+			t.Fatalf("suggested outside the save folders: %+v", s)
+		}
+	}
+
+	// Oversized: treated as empty, and the next choice replaces it.
+	big := make([]byte, maxFileSize+10)
+	for i := range big {
+		big[i] = ' '
+	}
+	copy(big, body)
+	if err := os.WriteFile(f.store.path, big, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if sg := f.suggest("https://example.com/files/b.zip", "b.zip"); has(sg, ok) {
+		t.Fatalf("oversized file was read: %+v", sg)
+	}
+	f.choose("https://example.com/files/b.zip", "b.zip", ok)
+	if st, _ := os.Stat(f.store.path); st.Size() > 4096 {
+		t.Fatalf("oversized file not replaced: %d bytes", st.Size())
+	}
+}
