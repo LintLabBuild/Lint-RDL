@@ -32,7 +32,12 @@
     </nav>
     <div class="side-foot">
       <p class="live" id="live"><span class="dot" aria-hidden="true"></span><span id="live-text">Connecting…</span></p>
-      <button type="button" class="nav-item" id="settings-btn" data-tip="Accent colour and sign out" aria-label="Settings: accent colour and sign out">
+      <label class="side-when" data-tip="Sleep, hibernate or shut down the PC when every download is finished. A countdown you can cancel comes first.">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v8"/><path d="M7.2 6.6a7 7 0 1 0 9.6 0"/></svg>
+        <span class="side-when-label">When done</span>
+        <select class="when-select" id="when-side" aria-label="When downloads finish"><option value="nothing">Nothing</option><option value="sleep">Sleep</option><option value="hibernate">Hibernate</option><option value="shutdown">Shut down</option></select>
+      </label>
+      <button type="button" class="nav-item" id="settings-btn" data-tip="When done, accent colour and sign out" aria-label="Settings: when done, accent colour and sign out">
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
         <span class="nav-label">Settings</span>
       </button>
@@ -58,6 +63,18 @@
       <div class="probe-wrap" id="probe-wrap" hidden>
         <section id="probe" class="probe" aria-live="polite"></section>
       </div>
+    </div>
+
+    <div id="power-banner" class="power-banner" role="status" aria-live="polite" hidden>
+      <svg class="i power-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5v8"/><path d="M7.2 6.6a7 7 0 1 0 9.6 0"/></svg>
+      <div class="power-text">
+        <p class="power-title" id="power-title"></p>
+        <p class="power-sub" id="power-sub"></p>
+      </div>
+      <span class="power-count" id="power-count" aria-hidden="true"></span>
+      <button type="button" class="btn danger power-cancel" id="power-cancel">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg><span id="power-cancel-label">Cancel</span>
+      </button>
     </div>
 
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
@@ -132,6 +149,10 @@
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
       </button>
     </div>
+    <label class="label" for="when-settings">When downloads finish</label>
+    <select class="when-select" id="when-settings"><option value="nothing">Nothing</option><option value="sleep">Sleep</option><option value="hibernate">Hibernate</option><option value="shutdown">Shut down</option></select>
+    <p class="hint">The PC does it after a countdown that you can cancel here, in Telegram or with <code>rdl cancel-power</code>. It is forgotten when rdl restarts.</p>
+    <hr>
     <p class="label">Accent colour</p>
     <div class="swatches" id="swatches"></div>
     <p class="hint">Stored in this browser only. “Auto” follows your OS accent colour where the browser supports it.</p>
