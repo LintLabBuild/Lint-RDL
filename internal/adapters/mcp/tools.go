@@ -97,7 +97,7 @@ func init() {
 var powerTools = []tool{
 	{Name: "when_done",
 		Description: "Sleep, hibernate or shut down the PC when every download is finished (after a countdown the user can cancel). action=nothing clears it. Only when the user asked for it.",
-		Schema: obj(map[string]any{"action": map[string]any{"type": "string", "enum": []string{"sleep", "hibernate", "shutdown", "nothing"}}}, "action"),
+		Schema:      obj(map[string]any{"action": map[string]any{"type": "string", "enum": []string{"sleep", "hibernate", "shutdown", "nothing"}}}, "action"),
 		run: func(ctx context.Context, s *Server, args json.RawMessage) (any, error) {
 			var a struct {
 				Action string `json:"action"`
