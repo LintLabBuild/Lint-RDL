@@ -217,6 +217,51 @@ async function main() {
   }
   await page.setViewportSize({ width: 1280, height: 860 });
 
+  log('hostile names: shown as text, never as HTML, and never overflowing');
+  {
+    const evil = '<img src=x onerror=window.__xss=1>';
+    const errsBefore = errors.length;
+    const evilDir = path.join(root, 'Projects', process.platform === 'win32' ? 'img src=x onerror' : evil);
+    fs.mkdirSync(evilDir, { recursive: true });
+    const long = 'x'.repeat(200) + '.bin'; // rdl may shorten it: match the start
+    rdl('add', base + '/file.bin?evil=1', '--to', evilDir, '--name', long);
+    // A link that fails: its error message carries attacker text.
+    try { rdl('add', base + '/missing?' + evil, '--to', path.join(root, 'College')); } catch (e) { /* refused at once is fine too */ }
+    await page.waitForSelector('#queue li.job .job-name[title^="xxxxxxxxxx"]', { timeout: 20000 });
+    await page.waitForSelector('#queue li.job:has(.job-name[title^="xxxxxxxxxx"]) .badge.done', { timeout: 60000 });
+    // The parent picker lists the hostile folder name as text.
+    await page.click('.tab[data-view="folders"]');
+    await page.waitForSelector('#folders li button:has-text("Browse")');
+    await page.click('#folders li:has(.tag:has-text("save folder")) button:has-text("Browse")');
+    await page.waitForSelector('#picker-dialog[open] .browse li button');
+    await page.click('#picker-dialog .browse li button:has-text("Projects")');
+    await page.waitForSelector('#picker-dialog .browse li button:has-text("onerror")');
+    const ev = await page.evaluate(() => ({
+      imgs: document.querySelectorAll('img').length,
+      xss: window.__xss === 1,
+      text: document.body.innerText.includes('src=x onerror'),
+    }));
+    check(ev.imgs === 0 && !ev.xss && ev.text, 'hostile folder and file names render as plain text (no <img>, no script)');
+    const badPicker = await page.evaluate(overflowing);
+    check(badPicker.length === 0, 'picker with a hostile name does not overflow' + (badPicker.length ? ': ' + badPicker.slice(0, 5).join('; ') : ''));
+    await page.click('#picker-dialog button[value="cancel"]');
+    await page.click('.tab[data-view="downloads"]');
+    for (const w of [1280, 390]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await sleep(250);
+      const bad = await page.evaluate(overflowing);
+      check(bad.length === 0, `a 200-character name and a hostile path don't overflow at ${w}px` + (bad.length ? ': ' + bad.slice(0, 5).join('; ') : ''));
+    }
+    await page.setViewportSize({ width: 1280, height: 860 });
+    check(await page.evaluate(() => document.querySelectorAll('img').length === 0 && window.__xss !== 1), 'no injected element in the queue either');
+    // Clean up so later screenshots stay as they were.
+    for (const sel of ['#queue li.job:has(.job-name[title^="xxxxxxxxxx"])', '#queue li.job:has(.job-name[title="missing"])']) {
+      const b = await page.$(sel + ' button:has-text("Remove")');
+      if (b) { await b.click(); await page.waitForSelector(sel, { state: 'detached', timeout: 10000 }); }
+    }
+    errors.splice(errsBefore, errors.length, ...errors.slice(errsBefore).filter((e) => !/404/.test(e)));
+  }
+
   log('folders view');
   await page.click('.tab[data-view="folders"]');
   await page.waitForSelector('#folders li .tag');

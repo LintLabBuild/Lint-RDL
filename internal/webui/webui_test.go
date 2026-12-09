@@ -3,6 +3,7 @@ package webui
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -372,6 +373,9 @@ func TestSessionCookieFlags(t *testing.T) {
 	if w := f.do(r); !strings.Contains(w.Header().Get("Set-Cookie"), "Secure") {
 		t.Errorf("TLS: %s", w.Header().Get("Set-Cookie"))
 	}
+	// (a tunnel needs a password; without one it is refused, see
+	// TestTunnelHeaders)
+	f.setTestPassword(t, "correct horse battery")
 	link, _ = f.h.LoginLink("")
 	r = codeReq(link)
 	r.Header.Set("X-Forwarded-Proto", "https")
@@ -636,7 +640,8 @@ func TestTunnelHeaders(t *testing.T) {
 		return r
 	}
 	headers := map[string]string{"CF-Connecting-IP": "203.0.113.9", "X-Forwarded-For": "203.0.113.9",
-		"Tailscale-User-Login": "me@example.com", "Ngrok-Trace-Id": "abc", "Forwarded": "for=203.0.113.9"}
+		"Tailscale-User-Login": "me@example.com", "Ngrok-Trace-Id": "abc", "Forwarded": "for=203.0.113.9",
+		"Tailscale-Funnel-Request": "?1", "X-Forwarded-Proto": "https", "Via": "1.1 proxy"}
 	// No password: everything through a tunnel is refused, even a valid
 	// login link.
 	for h, v := range headers {
@@ -675,5 +680,86 @@ func TestTunnelHeaders(t *testing.T) {
 	lr.Header.Set("Tailscale-User-Login", "me@example.com")
 	if w := f.do(lr); w.Code != 200 {
 		t.Errorf("password through a tunnel: %d %s", w.Code, w.Body)
+	}
+}
+
+// Parallel wrong guesses must not all slip past the throttle before the
+// first failure is counted (review fix).
+func TestLoginRateLimitParallel(t *testing.T) {
+	f := newFx(t)
+	// A slower hash so the guesses really overlap.
+	h, err := hashWith("correct horse battery", 50_000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f.pw.Path, []byte(h+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const n = 40
+	codes := make(chan int, n)
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r := req("POST", "/login", `{"password":"wrong guess"}`)
+			r.RemoteAddr = "10.0.0.9:5000"
+			codes <- f.do(r).Code
+		}()
+	}
+	wg.Wait()
+	close(codes)
+	checked := 0
+	for c := range codes {
+		switch c {
+		case http.StatusUnauthorized:
+			checked++
+		case http.StatusTooManyRequests:
+		default:
+			t.Fatalf("unexpected status %d", c)
+		}
+	}
+	// 5 free failures, the 6th starts the wait; everything else must wait.
+	if checked > 6 {
+		t.Fatalf("%d of %d parallel guesses were checked; want at most 6", checked, n)
+	}
+}
+
+// IPv6 clients are counted per /64, so rotating addresses inside one
+// network doesn't reset the budget.
+func TestLoginRateLimitIPv6Prefix(t *testing.T) {
+	f := newFx(t)
+	f.setTestPassword(t, "correct horse battery")
+	for i := 0; i < 6; i++ {
+		r := req("POST", "/login", `{"password":"wrong"}`)
+		r.RemoteAddr = fmt.Sprintf("[2001:db8:1:2::%x]:5000", i+1)
+		f.do(r)
+	}
+	r := req("POST", "/login", `{"password":"correct horse battery"}`)
+	r.RemoteAddr = "[2001:db8:1:2::ff]:5000"
+	if w := f.do(r); w.Code != http.StatusTooManyRequests {
+		t.Fatalf("same /64, new address: %d", w.Code)
+	}
+	r = req("POST", "/login", `{"password":"correct horse battery"}`)
+	r.RemoteAddr = "[2001:db8:1:3::1]:5000"
+	if w := f.do(r); w.Code != 200 {
+		t.Fatalf("other /64: %d", w.Code)
+	}
+}
+
+// The scripts never turn data into HTML or code (review: XSS guard; the
+// e2e test feeds hostile names through the real UI).
+func TestNoHTMLSinksInScripts(t *testing.T) {
+	sinks := []string{"innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "new Function", "createContextualFragment", "srcdoc"}
+	for _, name := range []string{"static/app.js", "static/login.js"} {
+		b, err := staticFS.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range sinks {
+			if strings.Contains(string(b), s) {
+				t.Errorf("%s uses %s", name, s)
+			}
+		}
 	}
 }

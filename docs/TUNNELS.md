@@ -8,7 +8,10 @@ front of it. rdl helps you not get this wrong:
 - it **refuses to start** with a non-loopback `web.bind` and no password;
 - while no password is set, it **refuses every request** that carries a
   tunnel or proxy header (`CF-Connecting-IP`, `X-Forwarded-For`,
-  `Forwarded`, `X-Real-IP`, `Tailscale-User-Login`, ngrok headers);
+  `Forwarded`, `X-Real-IP`, `X-Forwarded-Proto`, `Via`, Tailscale and ngrok
+  headers). A forwarder that adds none of them and rewrites the host name to
+  `localhost` (plain `ssh -R`, a port forwarder) looks like this PC, so
+  **set the password before you open any tunnel**;
 - it answers only the host names in `web.hosts` (plus `localhost` and
   `127.0.0.1`), so add your tunnel's name there.
 

@@ -60,6 +60,10 @@ type Handler struct {
 
 	once   sync.Once
 	static map[string][]byte
+	// loginMu serializes the throttle check, the verification and the
+	// failure count, so parallel guesses can't all pass the check before
+	// the first failure is counted.
+	loginMu sync.Mutex
 }
 
 func (h *Handler) logf(format string, a ...any) {
@@ -317,6 +321,13 @@ func (h *Handler) loginPost(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
 		deny(w, http.StatusBadRequest, "bad request")
+		return
+	}
+	// The body is read; from here one attempt at a time, and the throttle
+	// is checked again under the lock.
+	h.loginMu.Lock()
+	defer h.loginMu.Unlock()
+	if h.throttled(w, r) {
 		return
 	}
 	how := "password"

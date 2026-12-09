@@ -47,7 +47,8 @@ func CheckStart(bind string, hasPassword bool) error {
 // Tailscale serve, ngrok, nginx...). A browser on this PC never sends them.
 var tunnelHeaders = []string{
 	"CF-Connecting-IP", "CF-Ray", "X-Forwarded-For", "X-Forwarded-Host", "Forwarded", "X-Real-IP",
-	"Tailscale-User-Login", "Tailscale-User-Name", "Ngrok-Trace-Id", "Ngrok-Skip-Browser-Warning",
+	"Tailscale-User-Login", "Tailscale-User-Name", "Tailscale-Funnel-Request", "Ngrok-Trace-Id", "Ngrok-Skip-Browser-Warning",
+	"X-Forwarded-Proto", "X-Forwarded-Port", "Via",
 }
 
 // ViaTunnel reports whether the request came through a proxy or tunnel.
@@ -217,7 +218,12 @@ func (l *Limiter) Success(key string) {
 func remoteKey(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
+	}
+	// One IPv6 client usually owns a whole /64: count it as one address,
+	// or it could rotate addresses to reset its budget.
+	if ip := net.ParseIP(host); ip != nil && ip.To4() == nil {
+		return ip.Mask(net.CIDRMask(64, 128)).String() + "/64"
 	}
 	return host
 }
