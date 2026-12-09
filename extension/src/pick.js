@@ -59,6 +59,8 @@
   }
 
   const canBrowser = () => source !== 'github' && RDL.isHttpUrl(link);
+  // The server refused rdl (403, 404...): rdl has no cookies, the browser may.
+  const refused = (p) => !!p && p.kind === 'file' && p.status >= 400;
 
   async function letBrowser() {
     st.busy = true;
@@ -212,7 +214,8 @@
       const notes = [...(p.warnings || []).map((w) => h('p', { class: 'warn' }, w))];
       if (p.kind === 'git' && p.git && !p.git.git_installed) notes.push(h('p', { class: 'warn' }, 'Git isn’t installed on this PC, so rdl can’t clone repositories. Install Git, then try again.'));
       if (p.kind === 'git' && p.git && p.git.info && p.git.info.description) notes.push(h('p', { class: 'note' }, p.git.info.description));
-      if (p.verdict) notes.push(h('p', { class: 'note' }, p.verdict));
+      if (p.verdict) notes.push(h('p', { class: refused(p) ? 'warn' : 'note' }, p.verdict));
+      if (refused(p) && canBrowser()) notes.push(h('p', { class: 'note', id: 'browser-advice' }, 'The browser may have the login or cookie this site needs: let it download this one.'));
       parts.push(h('section', { class: 'card', id: 'probe' },
         h('div', { class: 'probe-head' }, kindIcon(kindOf(p.type, p.filename)), h('div', { class: 'text' }, ell(title, '', 'h1'), ell(link, 'muted small'))),
         h('div', { class: 'facts' }, ...facts(p)),
@@ -228,9 +231,9 @@
     const can = !!p && !!st.choice && !st.busy && !gitBlocked && !folderLink && !st.browse;
     parts.push(h('div', { class: 'actions' },
       h('span', { class: 'grow' }),
-      canBrowser() ? h('button', { type: 'button', class: 'btn', id: 'browser-btn', disabled: st.busy || undefined, onclick: letBrowser }, 'Let the browser download it')
+      canBrowser() ? h('button', { type: 'button', class: refused(p) || (st.error && !p) ? 'btn primary' : 'btn', id: 'browser-btn', disabled: st.busy || undefined, onclick: letBrowser }, 'Let the browser download it')
         : h('button', { type: 'button', class: 'btn', onclick: () => window.close() }, 'Cancel'),
-      h('button', { type: 'button', class: 'btn primary', id: 'download-btn', disabled: !can || undefined, onclick: download }, 'Download with rdl')));
+      h('button', { type: 'button', class: refused(p) || (st.error && !p && canBrowser()) ? 'btn' : 'btn primary', id: 'download-btn', disabled: !can || undefined, onclick: download }, 'Download with rdl')));
     if (folderLink) parts.splice(parts.length - 1, 0, h('p', { class: 'hint' }, 'This is a web folder: add its files from rdl’s web UI or with “rdl get”.'));
     fill(main, ...parts);
   }

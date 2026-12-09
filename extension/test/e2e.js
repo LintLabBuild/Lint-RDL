@@ -52,6 +52,12 @@ function fileServer(files) {
       res.end();
       return;
     }
+    // A file only the logged-in browser may fetch (a cookie rdl doesn't have).
+    if (u.pathname === '/gated.bin' && !/(^|;\s*)session=ok/.test(req.headers.cookie || '')) {
+      res.writeHead(403, { 'Content-Type': 'text/plain' });
+      res.end('log in first');
+      return;
+    }
     const f = files[u.pathname];
     if (!f) { res.writeHead(404); res.end('not found'); return; }
     const headers = {
@@ -121,6 +127,7 @@ async function main() {
     '/big.bin': content(2 << 20, 3),
     '/small.bin': content(10 << 10, 5),
     '/excluded.bin': content(2 << 20, 9),
+    '/gated.bin': content(2 << 20, 11),
   };
   const fsrv = await fileServer(files);
   const port = fsrv.address().port;
@@ -130,6 +137,7 @@ async function main() {
     <li><a id="hf" href="${base}/org/model/resolve/main/model.safetensors?download=true">model.safetensors (Hugging Face style)</a>
     <li><a id="big" href="${base}/big.bin">big.bin</a>
     <li><a id="small" href="${base}/small.bin">small.bin (10 KB)</a>
+    <li><a id="gated" href="${base}/gated.bin">gated.bin (needs the browser's login cookie)</a>
     <li><a id="excluded" href="http://localhost:${port}/excluded.bin">excluded.bin (on localhost)</a></ul>`;
 
   // rdl serve in the temporary state folder.
@@ -301,6 +309,52 @@ async function main() {
     assert.equal(items.length, 1, u + ' downloaded by the browser');
   }
   assert.equal(fs.existsSync(path.join(root, 'big.bin')) || fs.existsSync(path.join(root, 'small.bin')), false, 'rdl did not download them');
+
+  // (g) A download that needs the browser's login cookie: rdl's probe is
+  // refused and says so, and "Let the browser download it" still gets it.
+  console.log('(g) gated download falls back to the browser');
+  await ctx.addCookies([{ name: 'session', value: 'ok', url: base }]);
+  [pick] = await Promise.all([pickWindow(), page.click('#gated')]);
+  await pick.waitForSelector('#probe .note, #error');
+  assert.match(await pick.locator('main').innerText(), /Access denied \(403\)|needs a login/);
+  await pick.waitForSelector('#browser-advice');
+  assert.match(await pick.locator('#browser-btn').getAttribute('class'), /primary/, 'the browser is the main way out');
+  assert.doesNotMatch(await pick.locator('#download-btn').getAttribute('class'), /primary/);
+  if (shots) {
+    const shot = await ctx.newPage();
+    await shot.setViewportSize({ width: 480, height: 640 });
+    await shot.goto(pick.url());
+    await shot.waitForSelector('#browser-advice');
+    await shot.screenshot({ path: path.join(shots, 'popup-refused-light.png') });
+    await shot.close();
+  }
+  await Promise.all([pick.waitForEvent('close'), noPickWindow(3000), pick.click('#browser-btn')]);
+  for (let i = 0; ; i++) {
+    const g = await sw.evaluate((u) => chrome.downloads.search({ url: u }), base + '/gated.bin');
+    if (g.length === 1 && g[0].state === 'complete' && g[0].fileSize === files['/gated.bin'].length) break;
+    if (i > 50) throw new Error('the browser did not download the gated file: ' + JSON.stringify(g));
+    await sleep(100);
+  }
+
+  // (h) A link rdl's policy refuses (a private address): rdl's reason is
+  // shown and the browser fallback is offered, so the download isn't lost.
+  console.log('(h) refused link keeps the browser fallback');
+  const refused = await ctx.newPage();
+  await refused.goto(`chrome-extension://${EXT_ID}/pick.html?` + new URLSearchParams({ url: 'http://10.255.255.1/x.bin', source: 'capture' }));
+  await refused.waitForSelector('#error');
+  assert.match(await refused.locator('#error').innerText(), /private|not allowed|refuse|blocked/i);
+  assert.ok(await refused.locator('#browser-btn').isVisible(), 'the browser fallback is offered for a refused link');
+  assert.match(await refused.locator('#browser-btn').getAttribute('class'), /primary/);
+  await refused.close();
+
+  // (i) The GitHub page's own scripts can't press the button: a synthetic
+  // click opens nothing.
+  console.log('(i) synthetic click on the GitHub button');
+  const gh2 = await ctx.newPage();
+  await gh2.goto('https://github.com/octocat/Hello-World');
+  await gh2.waitForSelector('[data-rdl-button]');
+  await Promise.all([noPickWindow(3000), gh2.evaluate(() => document.querySelector('[data-rdl-button]').click())]);
+  await gh2.close();
 
   // The toolbar popup lists this browser's rdl downloads.
   const pop = await ctx.newPage();

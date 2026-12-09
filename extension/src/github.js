@@ -52,6 +52,9 @@
     b.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
+      // Only a real click: the page's own scripts share this DOM and could
+      // call b.click() to open rdl windows without the user.
+      if (!e.isTrusted) return;
       try {
         const p = api.runtime.sendMessage({ type: 'github-repo', url: b.getAttribute(MARK) });
         if (p && p.catch) p.catch(() => {});
