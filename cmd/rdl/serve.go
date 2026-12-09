@@ -151,10 +151,14 @@ func serveForeground(ctx context.Context, ew io.Writer) error {
 	if err != nil {
 		return err
 	}
+	bot := startTelegram(a, srv, logf)
 	a.onEvent = func(ev engine.Event) {
 		srv.Publish(ev)
 		if web != nil {
 			web.api.Publish(ev)
+		}
+		if bot != nil {
+			bot.Publish(ev)
 		}
 		switch ev.Type {
 		case engine.EvDone:
@@ -187,6 +191,17 @@ func serveForeground(ctx context.Context, ew io.Writer) error {
 		logf("web UI on http://%s (sign in: `rdl web link` or `rdl web open`)", web.l.Addr())
 	}
 
+	botDone := make(chan struct{})
+	if bot != nil {
+		go func() {
+			defer close(botDone)
+			bot.Run(base)
+		}()
+		logf("telegram bot running (long polling; no port is opened)")
+	} else {
+		close(botDone)
+	}
+
 	rescan := time.NewTicker(3 * time.Second)
 	defer rescan.Stop()
 	var serr error
@@ -203,6 +218,7 @@ loop:
 	}
 	logf("stopping; unfinished downloads resume on the next start")
 	cancelBase()
+	<-botDone
 	sctx, scancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer scancel()
 	hs.Shutdown(sctx)
