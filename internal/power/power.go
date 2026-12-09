@@ -1,5 +1,6 @@
-// Package power keeps the PC awake while downloads run. Sleep, hibernate
-// and shutdown actions arrive with the daemon (phase 2).
+// Package power keeps the PC awake while downloads run, and runs the
+// power actions (sleep, hibernate, shut down) when the queue is done or
+// on request, always after a countdown that can be cancelled.
 package power
 
 import "sync"
@@ -30,6 +31,19 @@ func (a *Awake) Release() {
 	}
 	a.count--
 	if a.count == 0 && a.rel != nil {
+		a.rel()
+		a.rel = nil
+	}
+}
+
+// ReleaseAll drops every hold at once, so the PC may sleep right now (a
+// power action is about to run). Later Releases of the dropped holds are
+// harmless; a new Acquire starts keep-awake again.
+func (a *Awake) ReleaseAll() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.count = 0
+	if a.rel != nil {
 		a.rel()
 		a.rel = nil
 	}
