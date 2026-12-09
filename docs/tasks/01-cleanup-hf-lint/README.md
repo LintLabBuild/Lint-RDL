@@ -1,5 +1,5 @@
 # 01 · Cleanup: remove the Hugging Face helper, fix CI lint, redact secrets in logs
-**Status:** ✅ in review (reviewed) · **Issue:** — · **PR:** [#11](https://github.com/LintLabBuild/Lint-RDL/pull/11)
+**Status:** ✅ merged · **Issue:** — · **PR:** [#11](https://github.com/LintLabBuild/Lint-RDL/pull/11)
 
 ## Goal
 Drop a helper nobody needs (Ollama, llama.cpp and LM Studio already pull from
