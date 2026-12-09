@@ -157,7 +157,7 @@ sockets too), never on a TCP port. Each start writes a new random token to
 are removed on a clean stop; a socket left by a crash is replaced on the next
 start, but only if nothing answers on it.
 
-**Local API** (for the web UI, the browser extension and chat bots to come),
+**Local API** (for the CLI, the browser extension and chat bots to come; the web UI uses the same routes over its own listener),
 JSON over HTTP on that socket, `Authorization: Bearer <token>` on every request:
 
 | Route | |
@@ -166,6 +166,7 @@ JSON over HTTP on that socket, `Authorization: Bearer <token>` on every request:
 | `GET /v1/events` | Server-Sent Events: `queued`, `state`, `progress` (about once a second per job), `done`, `failed`, `notice`, each with the job. The owner sees every job, others only their own. A `: ping` comment every 15 s. |
 | `GET /v1/health` | `{"version","pid","started","jobs"}` |
 | `POST /v1/stop` | Stops the service (owner only) |
+| `POST /v1/web/link` `{"host"}` | A one-time web sign-in link `{"url"}` (owner only; `rdl web link`) |
 
 The token acts as the owner. A client can act with a *lower* role by adding
 `X-Rdl-Identity: via:name` and `X-Rdl-Role: user|agent` (never higher).
@@ -174,6 +175,50 @@ The token acts as the owner. A client can act with a *lower* role by adding
 curl --unix-socket ~/.local/state/rdl/rdl.sock -H "Authorization: Bearer $(cat ~/.local/state/rdl/rdl.token)" \
      -d '{"name":"list"}' http://rdl/v1/command
 ```
+
+## Web UI
+
+`rdl serve` also serves a browser UI when `web.enabled` is true: the queue
+with live progress, pause / resume / cancel / retry / remove / move / "why
+here?", adding a link (rdl shows the probe first, then up to 5 suggested
+folders with their reasons, a parent folder opens its subfolders newest first,
+"Other…" browses your save folders, "New folder"), the save folders with
+parent marking, and free space. It works on a phone too. Screenshots:
+[tasks/04-web-ui](tasks/04-web-ui/).
+
+```sh
+rdl config set web.enabled true      # then restart: rdl serve --stop; rdl serve
+rdl web open                         # opens it in your browser, signed in (press "Sign in")
+rdl web link                         # prints a one-time sign-in link instead
+rdl web password                     # set a password, for your phone or a tunnel
+```
+
+| Command | |
+|---|---|
+| `rdl web [status]` | Is it on, where does it listen, extra host names, is a password set |
+| `rdl web link [--host name]` | A one-time sign-in link: works once, for 5 minutes. `--host` puts a `web.hosts` tunnel name in it (`https://name/login?code=...`). Needs the service running; owner only. |
+| `rdl web open [--host name]` | The same link, opened in your default browser |
+| `rdl web password [--clear]` | Asks for a password twice (at least 10 characters, not shown while typing) and stores only a salted PBKDF2-SHA256 hash in the config folder. Works at once, no restart. `--clear` removes it. |
+
+**Signing in.** At the PC, `rdl web open` is enough: no password needed.
+From a phone or through a tunnel, use the password (or send yourself a
+`rdl web link --host <name>` link). A sign-in lasts until you sign out, 12
+hours without use, 7 days at most, or a service restart. Five wrong attempts
+from one address start a growing wait (1 s, 2 s, 4 s… up to 15 min).
+
+**What keeps others out:** it listens on `127.0.0.1` by default; any other
+bind is refused without a password, and so is every request that arrives
+through a tunnel or proxy while no password is set. Only the host names in
+`web.bind`, `localhost` and `web.hosts` are answered. Every change needs our
+own `Origin` and a per-session CSRF token; the session cookie is `HttpOnly`,
+`SameSite=Strict` and `Secure` over HTTPS. Strict CSP, no inline code, no
+third-party anything: all files are inside the binary. The web UI can't stop
+the service, change the config or show or open downloaded files. Reaching it
+from your phone: [TUNNELS.md](TUNNELS.md).
+
+The browser uses the same API as the socket (`/v1/command`, `/v1/events`,
+`/v1/health`) as the identity `web:owner`, with the session cookie instead of
+the token.
 
 ## AI agents
 

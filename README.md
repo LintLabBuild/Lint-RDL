@@ -6,6 +6,8 @@ Downloads that survive network drops, crashes and reboots, check themselves
 when they finish, and can be started from the terminal, a browser, your phone
 or an AI agent. Built for Windows and Linux.
 
+![The rdl web UI](docs/tasks/04-web-ui/screenshots/desktop-light.png)
+
 ---
 
 ## Why it exists
@@ -35,6 +37,7 @@ rest**, and that I can trust with a 30 GB file on a bad connection.
 | **Hugging Face and GitHub links just work** | Paste the file link (`.../resolve/main/model.safetensors`) like any other download. The browser extension (coming) will hand rdl the link you clicked and suggest a folder. |
 | **Safe by default** | Never runs what it downloads. Never fetches from your private network. Never writes outside your chosen folders. |
 | **Runs in the background** | `rdl serve` keeps downloading with no window open and starts at login (`rdl serve --install`). Every `rdl` command, and your AI agent, then controls that one service: pause, cancel or add jobs from any terminal. |
+| **Web UI, also on your phone** | `rdl web open` and the service's UI opens in your browser: live progress, add a link (it shows what the link is, then suggests the folder), pause, move. From a phone through Tailscale with a password. Locked down: local only by default, strict CSP, CSRF and Host checks. [Screenshots](docs/tasks/04-web-ui/) |
 | **AI agents (MCP)** | `rdl mcp` lets Claude Code or any MCP agent download a whole model set in 3 calls (add_batch → wait → list), verified, without babysitting. With `rdl serve` running, downloads continue after the agent closes. [docs/MCP.md](docs/MCP.md) |
 | **Same on Windows and Linux** | One small binary with no dependencies. Keeps the PC awake while downloading. |
 
@@ -76,7 +79,8 @@ for piracy:
 |---|---|
 | Core: engine, probe, CLI, safety policies, Git, favorites, inspection | ✅ done |
 | Background service with a local API (`rdl serve`), start at login | ✅ done |
-| Web UI, phone access over Tailscale, sleep/shutdown when done | next |
+| Web UI served by the service, phone access over Tailscale | 🔎 in review |
+| Sleep/shutdown when done | next |
 | Browser extension: send downloads from Chrome, Edge or Firefox to rdl | [#1](https://github.com/LintLabBuild/Lint-RDL/issues/1) |
 | Faster downloads: parallel connections, Wi-Fi + Ethernet + hotspot together, mirrors | [#2](https://github.com/LintLabBuild/Lint-RDL/issues/2) |
 | Bring your own torrent client (qBittorrent, Transmission, Deluge, aria2...) | [#4](https://github.com/LintLabBuild/Lint-RDL/issues/4) |

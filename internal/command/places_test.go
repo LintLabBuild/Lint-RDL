@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lintlabbuild/lint-rdl/internal/engine"
 	"github.com/lintlabbuild/lint-rdl/internal/places"
@@ -207,5 +208,29 @@ func TestParentOwnerOnly(t *testing.T) {
 	}
 	if r := d.Dispatch(ctx, Command{Name: "parent", Args: []string{"remove", "Projects"}, Identity: ownerID}); r.OK {
 		t.Fatal("removed twice")
+	}
+}
+
+func TestChildrenNewestFirst(t *testing.T) {
+	d, _ := setup(t)
+	ctx := context.Background()
+	old := mkdir(t, d, "Projects/old")
+	mkdir(t, d, "Projects/new")
+	past := time.Now().Add(-time.Hour)
+	os.Chtimes(old, past, past)
+	r := d.Dispatch(ctx, Command{Name: "children", Args: []string{"Projects"}, Identity: aliceID})
+	if kids, _ := r.Data.([]string); !r.OK || len(kids) != 2 || kids[0] != "new" || kids[1] != "old" {
+		t.Fatalf("children %v %s", r.Data, r.Message)
+	}
+	if r := d.Dispatch(ctx, Command{Name: "children", Args: []string{t.TempDir()}, Identity: ownerID}); r.OK {
+		t.Fatal("folder outside the save folders listed")
+	}
+	if r := d.Dispatch(ctx, Command{Name: "children", Args: []string{"Projects/new"}, Identity: ownerID}); !r.OK || r.Data == nil {
+		t.Fatalf("empty folder: %+v", r)
+	}
+	// Survives the trip through the API.
+	w := WireResult{OK: true, Data: []byte(`["a","b"]`)}
+	if res, err := w.Decode("children", nil); err != nil || len(res.Data.([]string)) != 2 {
+		t.Fatalf("decode %v %v", res, err)
 	}
 }

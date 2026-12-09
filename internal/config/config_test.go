@@ -97,3 +97,34 @@ func TestParseSize(t *testing.T) {
 		t.Fatal("render")
 	}
 }
+
+func TestWebHosts(t *testing.T) {
+	c := Default()
+	if err := c.parse("web:\n  enabled: true\n  bind: 127.0.0.1:8765\n  hosts: [RDL.example.ts.net, 'rdl.example.com']\n"); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Web.Hosts) != 2 || c.Web.Hosts[0] != "rdl.example.ts.net" || c.Web.Hosts[1] != "rdl.example.com" {
+		t.Fatalf("hosts %v", c.Web.Hosts)
+	}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	c2 := Default()
+	if err := c2.parse(c.Render()); err != nil || strings.Join(c2.Web.Hosts, ",") != "rdl.example.ts.net,rdl.example.com" {
+		t.Fatalf("round trip: %v %v", c2.Web.Hosts, err)
+	}
+	for _, bad := range []string{"https://x.ts.net", "x.ts.net:443", "x.ts.net/path", "*.ts.net"} {
+		c.Web.Hosts = []string{bad}
+		if err := c.Validate(); err == nil {
+			t.Errorf("host %q accepted", bad)
+		}
+	}
+	c.Web.Hosts = nil
+	c.Web.Bind = "8765"
+	if err := c.Validate(); err == nil {
+		t.Error("bind without host accepted")
+	}
+	if err := Default().parse("web:\n  hosts: x.ts.net\n"); err == nil {
+		t.Error("hosts without brackets accepted")
+	}
+}

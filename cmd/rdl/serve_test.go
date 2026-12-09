@@ -6,6 +6,9 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -283,5 +286,142 @@ func TestServeInstall(t *testing.T) {
 	}
 	if _, code := rdl(t, "serve", "bogus"); code == 0 {
 		t.Fatal("bad serve argument accepted")
+	}
+}
+
+func freePort(t *testing.T) string {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	return l.Addr().String()
+}
+
+func TestWebThroughService(t *testing.T) {
+	sd, _ := setupEnv(t)
+	cfg, _ := loadConfig()
+
+	// A bind other devices can reach is refused without a password.
+	cfg.Web.Enabled = true
+	cfg.Web.Bind = "0.0.0.0:" + strings.Split(freePort(t), ":")[1]
+	if err := cfg.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if out, code := rdl(t, "serve"); code == 0 || !strings.Contains(out, "no web password is set") {
+		t.Fatalf("non-loopback bind without a password: %d %s", code, out)
+	}
+	if out, _ := rdl(t, "web", "link"); !strings.Contains(out, "not running") {
+		t.Fatalf("web link without a service: %s", out)
+	}
+
+	// rdl web password: asked twice, stored hashed in the config folder.
+	passwordInput = strings.NewReader("correct horse battery\nsomething else\n")
+	secretReader = nil
+	if out, code := rdl(t, "web", "password"); code == 0 || !strings.Contains(out, "differ") {
+		t.Fatalf("mismatched passwords: %d %s", code, out)
+	}
+	passwordInput = strings.NewReader("correct horse battery\ncorrect horse battery\n")
+	secretReader = nil
+	t.Cleanup(func() { passwordInput = os.Stdin; secretReader = nil })
+	if out, code := rdl(t, "web", "password"); code != 0 || !strings.Contains(out, "saved") {
+		t.Fatalf("web password: %d %s", code, out)
+	}
+	pwFile, _ := os.ReadFile(filepath.Join(config.ConfigDir(), "web-password"))
+	cfgText, _ := os.ReadFile(cfg.Path())
+	if !strings.HasPrefix(string(pwFile), "pbkdf2-sha256$") || strings.Contains(string(pwFile)+string(cfgText), "horse") {
+		t.Fatalf("password file %q / config", pwFile)
+	}
+
+	// Loopback bind: the service starts the web UI.
+	addr := freePort(t)
+	cfg.Web.Bind = addr
+	cfg.Web.Hosts = []string{"rdl.example.ts.net"}
+	if err := cfg.Save(); err != nil {
+		t.Fatal(err)
+	}
+	var serveErr syncBuf
+	served := make(chan int, 1)
+	go func() { served <- run([]string{"serve"}, io.Discard, &serveErr) }()
+	t.Cleanup(func() {
+		if c, err := client.Find(sd); err == nil {
+			c.Stop(context.Background())
+			c.Close()
+			<-served
+		}
+	})
+	deadline := time.Now().Add(10 * time.Second)
+	for !strings.Contains(serveErr.String(), "web UI on") {
+		if time.Now().After(deadline) {
+			t.Fatalf("web UI did not start:\n%s", serveErr.String())
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	out, code := rdl(t, "web", "link")
+	link := strings.TrimSpace(strings.Split(out, "\n")[0])
+	if code != 0 || !strings.HasPrefix(link, "http://"+addr+"/login?code=") {
+		t.Fatalf("web link: %d %s", code, out)
+	}
+	if out, code := rdl(t, "web", "link", "--host", "rdl.example.ts.net"); code != 0 || !strings.HasPrefix(out, "https://rdl.example.ts.net/login?code=") {
+		t.Fatalf("web link --host: %d %s", code, out)
+	}
+	var opened string
+	old := openURL
+	openURL = func(u string) error { opened = u; return nil }
+	t.Cleanup(func() { openURL = old })
+	if out, code := rdl(t, "web", "open"); code != 0 || !strings.HasPrefix(opened, "http://"+addr+"/login?code=") || strings.Contains(out, opened) {
+		t.Fatalf("web open: %d %s (%s)", code, out, opened)
+	}
+
+	// The link signs in; the session runs commands as web:owner.
+	jar, _ := cookiejar.New(nil)
+	hc := &http.Client{Jar: jar, Transport: &http.Transport{Proxy: nil}}
+	useCode := func() *http.Response {
+		code := link[strings.Index(link, "code=")+5:]
+		r, _ := http.NewRequest("POST", "http://"+addr+"/login", strings.NewReader(`{"code":"`+code+`"}`))
+		r.Header.Set("Origin", "http://"+addr)
+		resp, err := hc.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp
+	}
+	if resp, err := hc.Get(link); err != nil || resp.StatusCode != 200 {
+		t.Fatalf("opening the link: %v %v", resp, err)
+	}
+	if resp := useCode(); resp.StatusCode != 200 {
+		t.Fatalf("login link: %v", resp.Status)
+	}
+	var resp *http.Response
+	var err error
+	resp, err = hc.Get("http://" + addr + "/session")
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("session: %v %v", resp, err)
+	}
+	var s struct{ CSRF string }
+	json.NewDecoder(resp.Body).Decode(&s)
+	resp.Body.Close()
+	r, _ := http.NewRequest("POST", "http://"+addr+"/v1/command", strings.NewReader(`{"name":"whoami"}`))
+	r.Header.Set("Origin", "http://"+addr)
+	r.Header.Set("X-Rdl-Csrf", s.CSRF)
+	resp, err = hc.Do(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || !strings.Contains(string(body), "web:owner") {
+		t.Fatalf("whoami via web: %d %s", resp.StatusCode, body)
+	}
+	// Used once only.
+	if resp := useCode(); resp.StatusCode != 401 {
+		t.Fatalf("second use: %d", resp.StatusCode)
+	}
+	// The log never has the code.
+	code1 := link[strings.Index(link, "code=")+5:]
+	logText, _ := os.ReadFile(filepath.Join(sd, service.LogName))
+	if strings.Contains(string(logText)+serveErr.String(), code1) {
+		t.Fatal("login code in the log")
 	}
 }

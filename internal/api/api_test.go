@@ -628,3 +628,50 @@ func TestStaleSocket(t *testing.T) {
 	}
 	l2.Close()
 }
+
+func TestWebLinkRoute(t *testing.T) {
+	f := start(t)
+	c := f.client(t)
+	if _, err := c.WebLink(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "web UI is off") {
+		t.Fatalf("web off: %v", err)
+	}
+	f.srv.WebLink = func(host string) (string, error) { return "http://127.0.0.1:8765/login?code=SECRETCODE" + host, nil }
+	u, err := c.WebLink(context.Background(), "")
+	if err != nil || u != "http://127.0.0.1:8765/login?code=SECRETCODE" {
+		t.Fatalf("link %q %v", u, err)
+	}
+	// Owner only: a downgraded client gets 403.
+	c.As = command.Identity{ID: "mcp:x", Via: "mcp", Role: command.RoleAgent}
+	if _, err := c.WebLink(context.Background(), ""); err == nil || !strings.Contains(err.Error(), "403") {
+		t.Fatalf("agent made a link: %v", err)
+	}
+	if strings.Contains(f.logged(), "SECRETCODE") {
+		t.Fatal("login link logged")
+	}
+}
+
+func TestSessionsExpiry(t *testing.T) {
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	s := &api.Sessions{Now: func() time.Time { return now }}
+	a, _ := s.New()
+	b, _ := s.New()
+	if len(a.ID) != 64 || a.ID == b.ID || a.CSRF == a.ID {
+		t.Fatalf("ids %q %q", a.ID, b.ID)
+	}
+	now = now.Add(11 * time.Hour)
+	if _, ok := s.Get(a.ID); !ok {
+		t.Fatal("a expired too early")
+	}
+	now = now.Add(2 * time.Hour) // b idle for 13 h
+	if _, ok := s.Get(b.ID); ok {
+		t.Fatal("idle session b still valid")
+	}
+	for i := 0; i < 14; i++ {
+		now = now.Add(11 * time.Hour)
+		s.Get(a.ID)
+	}
+	if _, ok := s.Get(a.ID); ok {
+		t.Fatal("session older than 7 days still valid")
+	}
+	s.Delete("nope")
+}

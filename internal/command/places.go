@@ -85,6 +85,21 @@ func (d *Dispatcher) runPlaces(name string, c Command) Result {
 		d.learn(c.Identity, v.URL, j.Name, "", j.Dir, v.Dir)
 		return Result{OK: true, Message: fmt.Sprintf("moved %s to %s", v.ID, v.FinalPath), Data: v}
 
+	case "children":
+		// A parent folder's subfolders, newest first (the pickers open a
+		// "Parent ▸" entry with this).
+		if err := needArgs(c, 1, "children <folder>"); err != nil {
+			return fail(err)
+		}
+		kids, err := places.Children(d.Paths, c.Args[0])
+		if err != nil {
+			return fail(err)
+		}
+		if kids == nil {
+			kids = []string{}
+		}
+		return Result{OK: true, Message: strings.Join(kids, "\n"), Data: kids}
+
 	case "why":
 		j, err := d.job(c, "why <id>")
 		if err != nil {

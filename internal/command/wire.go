@@ -50,6 +50,8 @@ func (w WireResult) Decode(name string, args []string) (Result, error) {
 		t = reflect.TypeFor[[]policy.Entry]()
 	case "mkdir":
 		t = reflect.TypeFor[string]()
+	case "children":
+		t = reflect.TypeFor[[]string]()
 	case "suggest":
 		t = reflect.TypeFor[[]places.Suggestion]()
 	case "why":

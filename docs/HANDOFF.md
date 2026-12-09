@@ -42,7 +42,8 @@ proves it), `docs/USAGE.md`, `docs/CONFIG.md`.
 | `internal/favorites` | Explorer Quick access (PowerShell) and GTK/KDE bookmarks |
 | `internal/state` | Journal (one JSON file per job), audit log, single-instance lock |
 | `internal/command` | Shared command set + roles: the layer every adapter (web, Telegram, MCP) will use |
-| `internal/api`, `internal/client`, `internal/service` | `rdl serve`: local API over a Unix socket + token (task 03), the client the CLI and `rdl mcp` use when it runs, log file and start-at-login |
+| `internal/api`, `internal/client`, `internal/service` | `rdl serve`: local API over a Unix socket + token (task 03), web sessions (task 04), the client the CLI and `rdl mcp` use when it runs, log file and start-at-login |
+| `internal/webui` | The web UI (task 04): embedded HTML/CSS/JS, sign-in, Host/Origin/CSRF checks, CSP |
 | `internal/config` | `config.yaml` (strict YAML subset) |
 | `internal/winsec`, `internal/power` | Mark of the Web; keep-awake (Windows API, `systemd-inhibit`, `caffeinate`) |
 | `testserver` | Fake HTTP server that misbehaves on purpose (cuts, ignores ranges, changes files...) |
@@ -161,8 +162,26 @@ nothing was tried by hand on a real Windows desktop.
   `loginctl enable-linger` for a headless box.
 - [ ] Use `rdl mcp` from a real Claude Code while the service runs, close the
   agent mid-download, and check the download finishes.
-- [ ] The tray app and desktop window (libraries, a screen), and task 04's
-  web UI on top of the same API.
+- [ ] The tray app and desktop window (libraries, a screen), around task
+  04's web UI.
+
+**Done in the cloud (task 04, [`tasks/04-web-ui`](tasks/04-web-ui/)):** the
+web UI served by `rdl serve` when `web.enabled` is true (queue with live
+progress, add with probe + folder suggestions, folders view), web sessions
+as a new `Authenticator`, `rdl web link|open|password`, Host/Origin/CSRF
+checks, strict CSP, `web.hosts` for tunnels. Tried only in headless
+Chromium.
+
+**Left for the PC (web UI):**
+- [ ] Open it in real Edge/Chrome/Firefox on Windows and Linux: does the
+  accent follow the Windows / GNOME / KDE accent colour (`AccentColor` is
+  not in every browser), and does it look right at 125/150/200 % display
+  scaling?
+- [ ] `rdl web open` on Windows (`rundll32 url.dll,FileProtocolHandler`)
+  and Linux (`xdg-open`).
+- [ ] From a real phone over `tailscale serve` (see `TUNNELS.md`): sign in
+  with the password, add a link, watch progress.
+- [ ] `rdl web password` hides typing in Windows Terminal and cmd.exe.
 
 The plan below is still the design for the rest.
 
@@ -233,6 +252,10 @@ with no tray at all (home server).
 - (maybe) `go.etcd.io/bbolt`, if the JSON journal ever gets slow
 
 ## UI rules (from Vaibhav)
+
+The web UI (task 04) follows these; its CSS tokens (`internal/webui/static/app.css`)
+are a starting point for the desktop window.
+
 
 - **No gradient buttons**, no "gradient black" look. A soft gradient is OK only
   *around* a box.

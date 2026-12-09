@@ -157,5 +157,28 @@ file on Windows, but not inside `.git`.
 **Honest limit:** a program already running as your user account can read
 `rdl.token` just like you. The OS account is the boundary, as for every app.
 
-Pairing, web login, CSRF and Host checks arrive with tasks 04 and 06; their
-tests will be added here.
+Web login, CSRF and Host checks are below (task 04); pairing for more users
+arrives with task 06.
+
+## Web UI (`internal/webui`, task 04)
+
+| Threat | Defence | Test |
+|---|---|---|
+| Someone on the network reaches the UI | Off by default; when on, it binds `127.0.0.1:8765`. A non-loopback `web.bind` (LAN, Tailscale IP, `0.0.0.0`) refuses to start without a web password; `0.0.0.0` logs a warning | `TestRefuseNonLoopbackWithoutPassword`, `TestWebThroughService` |
+| A tunnel or reverse proxy exposes a password-less UI | Any request with a tunnel/proxy header (`CF-Connecting-IP`, `X-Forwarded-For`, `Forwarded`, `X-Real-IP`, `Tailscale-User-*`, ngrok headers) is refused with 403 while no password is set, even with a valid login link | `TestTunnelHeaders` |
+| DNS rebinding (a site whose name resolves to 127.0.0.1) | `Host` must be the bind host, `localhost`, `127.0.0.1`, `::1` or listed in `web.hosts`; anything else → 421 before any routing | `TestHostAllowlist` |
+| A website makes the browser send commands (CSRF) | Every non-GET request needs an `Origin` equal to the request's host:port (no Origin, `null`, another site or another local port → 403) **and** the session's random CSRF token in `X-Rdl-Csrf` (constant-time compare, checked by the handler and again by `SessionAuth`); the cookie is `SameSite=Strict` | `TestOriginAndCSRF` |
+| Session theft or fixation | 256-bit random session ID, new on every sign-in, `HttpOnly`, `SameSite=Strict`, `Secure` over HTTPS (TLS or `X-Forwarded-Proto: https`); idle timeout 12 h, absolute 7 days, logout; kept in memory only | `TestSessionCookieFlags`, `TestSessionExpiry`, `TestSessionsExpiry` |
+| Password guessing | Salted PBKDF2-SHA256, 600 000 rounds, constant-time compare, one hash at a time; per-address backoff after 5 failures (1 s doubling to 15 min); failed login links count too | `TestPasswordHashVerify`, `TestLoginRateLimit` |
+| The password leaks from disk or logs | Only the hash, in `web-password` (`0600`) in the config folder, never in `config.yaml`; passwords and login codes are never logged | `TestPasswordHashVerify`, `TestWebThroughService`, `TestLoginCodeSingleUseAndExpiry` |
+| A login link is reused, guessed or eaten by a link preview | 256-bit random, single use, 5 minutes, made only by the owner over the socket (`rdl web link`); opening the link only shows a "Sign in" button, the code is spent by that button's POST (Origin-checked), so chat previews can't sign in with it; the code leaves the address bar at once | `TestLoginCodeSingleUseAndExpiry`, `TestWebLinkRoute`, e2e |
+| XSS, injected or third-party code, clickjacking | CSP `default-src 'none'; script-src 'self'; style-src 'self'; ... frame-ancestors 'none'; base-uri 'none'` plus `nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` on every response (pages, files, API, errors); no inline scripts or styles; all assets embedded with `go:embed`; server text (file names, links) only ever goes into `textContent` | `TestSecurityHeadersEverywhere`, e2e (no CSP violations) |
+| The browser session does more than the owner at the PC should allow remotely | The web user is `web:owner` through the same dispatcher (audit log, path policy); `/v1/stop` and `/v1/web/link` don't exist on the web listener; config stays CLI-only; no file preview or download | `TestUnauthenticatedAPI` |
+| Unauthenticated API use | `/v1/command`, `/v1/events`, `/v1/health`, `/session` → 401 without a live session; the socket's bearer token is not accepted on the web listener | `TestUnauthenticatedAPI`, `TestSSEWithSession` |
+
+**Honest limits:** sessions live in memory, so a service restart signs
+everyone out. Behind a tunnel every browser arrives from the tunnel's address
+and shares one failed-login budget (an attacker slows down the owner's
+password attempts, not `rdl web link` at the PC). A tunnel must pass the
+original `Host` header (Tailscale serve, cloudflared and ngrok do by default)
+or the Origin check refuses changes.

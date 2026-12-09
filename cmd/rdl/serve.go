@@ -20,6 +20,7 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/engine"
 	"github.com/lintlabbuild/lint-rdl/internal/service"
 	"github.com/lintlabbuild/lint-rdl/internal/state"
+	"github.com/lintlabbuild/lint-rdl/internal/webui"
 )
 
 // stdin is what `rdl mcp` reads (a variable so tests can feed it).
@@ -146,8 +147,15 @@ func serveForeground(ctx context.Context, ew io.Writer) error {
 		Stop:    stop,
 		Logf:    logf,
 	}
+	web, err := startWeb(a, srv, logf)
+	if err != nil {
+		return err
+	}
 	a.onEvent = func(ev engine.Event) {
 		srv.Publish(ev)
+		if web != nil {
+			web.api.Publish(ev)
+		}
 		switch ev.Type {
 		case engine.EvDone:
 			logf("done %s %s", ev.Job.ID, ev.Job.Name)
@@ -167,6 +175,17 @@ func serveForeground(ctx context.Context, ew io.Writer) error {
 	errc := make(chan error, 1)
 	go func() { errc <- hs.Serve(l) }()
 	logf("running (pid %d, version %s); socket %s", os.Getpid(), version, filepath.Join(sd, api.SocketName))
+	var ws *http.Server
+	if web != nil {
+		ws = &http.Server{Handler: web.h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
+			MaxHeaderBytes: 64 << 10, BaseContext: func(net.Listener) context.Context { return base }}
+		go func() {
+			if err := ws.Serve(web.l); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				errc <- fmt.Errorf("web UI: %w", err)
+			}
+		}()
+		logf("web UI on http://%s (sign in: `rdl web link` or `rdl web open`)", web.l.Addr())
+	}
 
 	rescan := time.NewTicker(3 * time.Second)
 	defer rescan.Stop()
@@ -187,6 +206,9 @@ loop:
 	sctx, scancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer scancel()
 	hs.Shutdown(sctx)
+	if ws != nil {
+		ws.Shutdown(sctx)
+	}
 	// Stop the engine (jobs saved in the journal) before the socket and
 	// token go away; the lock is released last (a.close).
 	a.m.Close()
@@ -194,6 +216,46 @@ loop:
 		return serr
 	}
 	return nil
+}
+
+// webUI is the optional TCP listener of the web UI.
+type webUI struct {
+	l   net.Listener
+	h   *webui.Handler
+	api *api.Server
+}
+
+// startWeb opens the web UI listener when web.enabled is set. A bind that
+// other devices can reach is refused without a password.
+func startWeb(a *app, local *api.Server, logf func(string, ...any)) (*webUI, error) {
+	cfg := a.cfg.Web
+	if !cfg.Enabled {
+		return nil, nil
+	}
+	pw := webui.NewPasswords(config.ConfigDir())
+	if err := webui.CheckStart(cfg.Bind, pw.IsSet()); err != nil {
+		return nil, err
+	}
+	sessions := &api.Sessions{}
+	wapi := &api.Server{
+		D:       a.disp,
+		Auth:    []api.Authenticator{api.SessionAuth{Store: sessions, Owner: api.WebOwner}},
+		Version: version,
+		Started: local.Started,
+		NoStop:  true,
+		Logf:    func(f string, x ...any) { logf("web: "+f, x...) },
+	}
+	h := &webui.Handler{Bind: cfg.Bind, Hosts: cfg.Hosts, API: wapi, Sessions: sessions, Passwords: pw,
+		Logf: func(f string, x ...any) { logf("web: "+f, x...) }}
+	l, err := net.Listen("tcp", cfg.Bind)
+	if err != nil {
+		return nil, fmt.Errorf("web UI: %w (change web.bind, or turn it off with `rdl config set web.enabled false`)", err)
+	}
+	if host, _, _ := net.SplitHostPort(cfg.Bind); net.ParseIP(host) != nil && net.ParseIP(host).IsUnspecified() {
+		logf("WARNING: the web UI listens on every network (%s); anyone who can reach this PC sees the sign-in page", cfg.Bind)
+	}
+	local.WebLink = h.LoginLink
+	return &webUI{l: l, h: h, api: wapi}, nil
 }
 
 // noteRestart tells the user that a running service still uses the old

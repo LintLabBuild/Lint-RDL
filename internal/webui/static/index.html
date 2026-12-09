@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>rdl</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <span class="brand"><span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 7v13m0 0-5.5-5.5M16 20l5.5-5.5M9 24.5h14" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></span>rdl</span>
+    <nav class="tabs" aria-label="Views">
+      <button type="button" class="tab" data-view="downloads" aria-current="page">Downloads</button>
+      <button type="button" class="tab" data-view="folders">Folders</button>
+    </nav>
+    <span class="live" id="live" title="Live updates">●</span>
+    <button type="button" class="icon-btn" id="settings-btn" title="Settings" aria-label="Settings">
+      <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M3 6h8M15 6h2M3 14h2M9 14h8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="13" cy="6" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="7" cy="14" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <section id="view-downloads" class="view">
+    <form id="add-form" class="card add" autocomplete="off">
+      <label for="link" class="label">Add a download</label>
+      <div class="row">
+        <input id="link" name="link" type="url" inputmode="url" placeholder="Paste a link (file, web folder, Git repository…)" required>
+        <button type="submit" class="btn primary" id="check-btn">Check</button>
+      </div>
+      <p class="hint">rdl shows what the link is before anything is downloaded.</p>
+    </form>
+
+    <section id="probe" class="card probe" hidden></section>
+
+    <div class="section-head">
+      <h2>Queue</h2>
+      <span class="muted small" id="queue-count"></span>
+    </div>
+    <ul id="queue" class="queue"></ul>
+    <div id="queue-empty" class="empty" hidden>
+      <p class="empty-title">No downloads yet</p>
+      <p class="muted">Paste a link above. Downloads keep going when you close this page, and resume after a restart.</p>
+    </div>
+  </section>
+
+  <section id="view-folders" class="view" hidden>
+    <div class="section-head"><h2>Save folders</h2></div>
+    <p class="hint">rdl only saves inside these folders. Add or remove them at the PC with <code>rdl roots</code>. Mark a folder as a <b>parent</b> and its subfolders show as one entry in suggestions.</p>
+    <ul id="folders" class="list"></ul>
+    <div class="section-head"><h2>Free space</h2></div>
+    <ul id="disks" class="list"></ul>
+  </section>
+</main>
+
+<dialog id="picker-dialog" class="dialog">
+  <form method="dialog" class="dialog-inner" id="picker-form">
+    <div class="dialog-head">
+      <h2 id="picker-title">Choose a folder</h2>
+      <button type="submit" class="icon-btn" value="cancel" aria-label="Close">✕</button>
+    </div>
+    <div id="picker-body"></div>
+  </form>
+</dialog>
+
+<dialog id="settings-dialog" class="dialog">
+  <form method="dialog" class="dialog-inner">
+    <div class="dialog-head">
+      <h2>Settings</h2>
+      <button type="submit" class="icon-btn" value="cancel" aria-label="Close">✕</button>
+    </div>
+    <p class="label">Accent colour</p>
+    <div class="swatches" id="swatches"></div>
+    <p class="hint">Stored in this browser only. “System” follows your OS accent colour where the browser supports it.</p>
+    <hr>
+    <p class="muted small" id="whoami"></p>
+    <div class="row end">
+      <button type="button" class="btn" id="logout-btn">Sign out</button>
+    </div>
+  </form>
+</dialog>
+</body>
+</html>
