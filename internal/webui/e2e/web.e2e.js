@@ -154,7 +154,7 @@ async function main() {
   check(page.url() === origin + '/login', 'the code leaves the address bar at once');
   await page.click('#code-btn');
   await page.waitForURL(origin + '/');
-  await page.waitForSelector('li.job');
+  await page.waitForSelector('li.job', { state: 'attached' });
   check(true, 'signed in, the list shows the earlier job');
   const cookies = await ctx.cookies();
   const sc = cookies.find((c) => c.name === 'rdl_session');
@@ -261,7 +261,7 @@ async function main() {
   }
 
   // A long name, a paused and a failed job, to check buttons and clipping.
-  rdl('add', base + '/file.bin?x=' + 'long'.repeat(10), '--to', path.join(root, 'Projects/A very long project folder name that must not clip the layout'), '--name',
+  rdl('add', big + '/file.bin?x=' + 'long'.repeat(10), '--to', path.join(root, 'Projects/A very long project folder name that must not clip the layout'), '--name',
     'A really long file name that keeps going and going to check the ellipsis in the queue list.bin');
   rdl('add', big + '/file.bin?p=1', '--to', path.join(root, 'Games/Cyberpunk 2077/Mods'), '--name', 'HD-Reworked-Project.7z');
   rdl('pause', jobId('HD-Reworked-Project.7z'));
@@ -459,7 +459,7 @@ async function main() {
     watch(pp, 'phone');
     await pp.addInitScript(cspWatch);
     await pp.goto(origin + '/');
-    await pp.waitForSelector('li.job');
+    await pp.waitForSelector('li.job', { state: 'attached' });
     const lay = await pp.evaluate(() => ({ top: !!document.querySelector('.topbar').offsetParent, bottom: getComputedStyle(document.querySelector('.side')).position,
       both: !!document.getElementById('sec-queue').offsetParent && !!document.getElementById('sec-finished').offsetParent }));
     check(lay.top && lay.bottom === 'fixed' && lay.both, 'phone: a compact top bar, bottom navigation, Queue and Finished stacked');
@@ -490,7 +490,7 @@ async function main() {
     const rp = await rc.newPage();
     watch(rp, 'reduced');
     await rp.goto(origin + '/');
-    await rp.waitForSelector('li.job');
+    await rp.waitForSelector('li.job', { state: 'attached' });
     await rp.evaluate(() => { window.__entered = []; new MutationObserver((rs) => { for (const r of rs) for (const n of r.addedNodes) if (n.nodeType === 1 && n.classList.contains('enter')) window.__entered.push(n.id); }).observe(document.getElementById('queue'), { childList: true }); });
     rdl('add', big + '/file.bin?rm=1', '--to', path.join(root, 'College'), '--name', 'reduced-motion.bin');
     await rp.waitForSelector('#queue li.job .bar.running', { timeout: 20000 });
@@ -582,7 +582,7 @@ async function main() {
   await pp.fill('#password', 'correct horse battery');
   await pp.click('#login-form button');
   await pp.waitForURL(origin + '/');
-  await pp.waitForSelector('li.job');
+  await pp.waitForSelector('li.job', { state: 'attached' });
   check(true, 'password sign-in works');
   await pctx.close();
 
@@ -601,7 +601,7 @@ async function main() {
       const p = await c.newPage();
       watch(p, name);
       await p.goto(origin + '/' + (opts.hash || ''));
-      await p.waitForSelector(opts.hash === '#folders' ? '#folders li' : 'li.job');
+      await p.waitForSelector(opts.hash === '#folders' ? '#folders li' : 'li.job:visible');
       await sleep(700);
       if (prep) await prep(p);
       await p.evaluate(() => { document.getElementById('toast').hidden = true; });
@@ -644,7 +644,7 @@ async function main() {
     const vp = await vc.newPage();
     watch(vp, 'video');
     await vp.goto(origin + '/');
-    await vp.waitForSelector('li.job');
+    await vp.waitForSelector('li.job', { state: 'attached' });
     await sleep(1000);
     await vp.click('#link');
     await vp.keyboard.type(base + '/file.bin?demo=1', { delay: 8 });
