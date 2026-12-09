@@ -7,7 +7,7 @@ reviews it. This page is the index.
 | # | Task | Issue | Status | PR |
 |---|---|---|---|---|
 | 01 | [Cleanup: remove the Hugging Face helper, fix CI lint, redact secrets in logs](01-cleanup-hf-lint/) | — | ✅ | [#11](https://github.com/LintLabBuild/Lint-RDL/pull/11) |
-| 02 | [Smart destinations v1](02-smart-destinations/) | #6 | 🔎 | [#12](https://github.com/LintLabBuild/Lint-RDL/pull/12) |
+| 02 | [Smart destinations v1](02-smart-destinations/) | #6 | ✅ | [#12](https://github.com/LintLabBuild/Lint-RDL/pull/12) |
 | 03 | [Background service + local API (`rdl serve`)](03-daemon-api/) | #7 | ⏳ | |
 | 04 | [Web UI (served by the service)](04-web-ui/) | #7 | ⏳ | |
 | 05 | [Browser extension + native messaging](05-browser-extension/) | #1 | ⏳ | |
