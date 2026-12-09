@@ -120,7 +120,7 @@
     const body = [h('div', { class: 'row' }, h('p', { class: 'label tight grow' }, b.opts.title),
       h('button', { type: 'button', class: 'btn small quiet', onclick: () => { st.browse = null; render(); } }, 'Back')),
     crumbs, cur ? h('p', { class: 'muted small' }, 'Newest first') : null, h('ul', { class: 'browse' }, ...items)];
-    if (cur && b.mkdir) {
+    if (cur && b.mkdir && !b.loading) {
       const inp = h('input', { type: 'text', placeholder: 'New folder name', 'aria-label': 'New folder name', maxlength: 120 });
       const make = async () => {
         const name = inp.value.trim();
@@ -134,7 +134,7 @@
       body.push(h('div', { class: 'row' }, inp, h('button', { type: 'button', class: 'btn', onclick: make }, 'Create')));
       setTimeout(() => inp.focus(), 0);
     }
-    if (cur) {
+    if (cur && !b.loading) {
       body.push(h('div', { class: 'actions' },
         h('button', { type: 'button', class: 'btn', onclick: () => { b.mkdir = !b.mkdir; render(); } }, 'New folder'),
         h('button', { type: 'button', class: 'btn primary', id: 'save-here', onclick: () => b.opts.onPick(cur.path) }, 'Save here')));
