@@ -14,7 +14,7 @@ reviews it. This page is the index.
 | 04c | [UI motion, icon buttons, sidebar layout, theme tokens](04c-ui-motion/) | #7 | ✅ | [#18](https://github.com/LintLabBuild/Lint-RDL/pull/18) |
 | F1 | [Fix: Retry/Relink right after a failure (race)](F1-retry-race/) | — | ✅ | [#16](https://github.com/LintLabBuild/Lint-RDL/pull/16) |
 | 05 | [Browser extension + native messaging](05-browser-extension/) | #1 | ✅ | [#17](https://github.com/LintLabBuild/Lint-RDL/pull/17) |
-| 06 | [Telegram bot](06-telegram/) | spec section 9.3 | 🔎 | [#19](https://github.com/LintLabBuild/Lint-RDL/pull/19) |
+| 06 | [Telegram bot](06-telegram/) | spec section 9.3 | ✅ | [#19](https://github.com/LintLabBuild/Lint-RDL/pull/19) |
 | 07 | [Parallel segments + multiple networks](07-segments-multinet/) | #2 | ⏳ | |
 | 08 | [Torrents: bring your own client](08-torrent-clients/) | #4 | ⏳ | |
 | 09 | [Power actions: sleep / shutdown when done](09-power/) | spec section 10 | ⏳ | |

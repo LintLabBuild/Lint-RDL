@@ -1,5 +1,5 @@
 # 06 · Telegram bot
-**Status:** 🔎 in review · **Issue:** spec section 9.3 · **PR:** [#19](https://github.com/LintLabBuild/Lint-RDL/pull/19)
+**Status:** ✅ merged · **Issue:** spec section 9.3 · **PR:** [#19](https://github.com/LintLabBuild/Lint-RDL/pull/19)
 
 ## Goal
 On a train: send a link from the phone and the PC at home downloads it. No
