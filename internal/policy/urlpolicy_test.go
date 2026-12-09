@@ -128,7 +128,6 @@ func TestDomainAllowlist(t *testing.T) {
 	}
 }
 
-// fakeResolver answers each lookup from a list (to simulate DNS rebinding).
 // TestDialControlBlocksRebinding: the name resolves to a public IP when
 // checked, then a private IP when used. The socket-level Control hook sees
 // the real address and refuses.

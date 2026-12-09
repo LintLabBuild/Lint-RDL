@@ -122,7 +122,7 @@ file on Windows, but not inside `.git`.
 | `wait` leaks other users' jobs | An identity with no jobs gets "no jobs"; the engine is never asked to wait on "all jobs" for a non-owner | `TestWaitNeverLeaksOtherJobs` |
 | Command flooding | Per-identity token bucket (`CommandsPerMinute`) | `TestRateLimit` |
 | No accountability | Every state-changing command and every finished or failed download goes to the append-only audit log, with rotation | `rdl audit` |
-| Signed-URL secrets leak through the audit log | `Audit.Log` (the single write path) redacts the values of signature/token/credential query parameters and URL passwords. The journal keeps the full URL to resume, in the user-only state folder. | `TestRedactURL`, `TestAuditRedactsURL`, `TestJournalKeepsFullURL` |
+| Signed-URL secrets leak through the audit log | `Audit.Log` (the single write path) redacts the values of signature/token/credential query parameters and URL passwords, in the URL field and in links quoted inside the result text (error messages). The journal keeps the full URL to resume, in the user-only state folder. | `TestRedactURL`, `TestRedactText`, `TestAuditRedactsURL`, `TestJournalKeepsFullURL` |
 
 Pairing, web login, CSRF and Host checks arrive with phases 2 and 3; their
 tests will be added here.

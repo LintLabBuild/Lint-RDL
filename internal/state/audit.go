@@ -44,14 +44,15 @@ func OpenAudit(path string, maxSize int64) (*Audit, error) {
 // Path returns the current log file.
 func (a *Audit) Path() string { return a.path }
 
-// Log appends an entry. Secrets in the URL (signatures, tokens, passwords)
-// are replaced with REDACTED first; see RedactURL. Errors are returned but
-// callers usually only warn.
+// Log appends an entry. Secrets in the URL and in links inside Result (an
+// error message often quotes the URL) are replaced with REDACTED first; see
+// RedactURL. Errors are returned but callers usually only warn.
 func (a *Audit) Log(e AuditEntry) error {
 	if a == nil {
 		return nil
 	}
 	e.URL = RedactURL(e.URL)
+	e.Result = RedactText(e.Result)
 	if e.Time.IsZero() {
 		e.Time = time.Now().UTC()
 	}

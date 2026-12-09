@@ -39,6 +39,26 @@ func TestRedactURL(t *testing.T) {
 	}
 }
 
+// TestRedactText: links inside error messages (Go quotes the URL in
+// "Get \"<url>\": ...") are redacted, the rest of the text is kept.
+func TestRedactText(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{`failed: Get "https://b.s3.amazonaws.com/f?X-Amz-Signature=abc&a=1": dial tcp: blocked`,
+			`failed: Get "https://b.s3.amazonaws.com/f?X-Amz-Signature=REDACTED&a=1": dial tcp: blocked`},
+		{"redirect to HTTPS://x.example/a?token=t then http://y.example/b?api_key=k ok",
+			"redirect to HTTPS://x.example/a?token=REDACTED then http://y.example/b?api_key=REDACTED ok"},
+		{"https://u:pw@x.example/a", "https://u:REDACTED@x.example/a"},
+		{"no links here, token=t", "no links here, token=t"},
+		{"ends with http", "ends with http"},
+		{"", ""},
+	}
+	for _, c := range cases {
+		if got := RedactText(c.in); got != c.want {
+			t.Errorf("RedactText(%q)\n got %q\nwant %q", c.in, got, c.want)
+		}
+	}
+}
+
 // TestAuditRedactsURL: Log is the single choke point, so no caller can write
 // a signed link's secret to the audit log.
 func TestAuditRedactsURL(t *testing.T) {
@@ -47,7 +67,7 @@ func TestAuditRedactsURL(t *testing.T) {
 		t.Fatal(err)
 	}
 	signed := "https://b.s3.amazonaws.com/f.bin?X-Amz-Signature=topsecret&X-Amz-Expires=300"
-	if err := a.Log(AuditEntry{Identity: "cli:me", Via: "cli", Command: "add", URL: signed, Result: "ok"}); err != nil {
+	if err := a.Log(AuditEntry{Identity: "cli:me", Via: "cli", Command: "add", URL: signed, Result: `failed: Get "` + signed + `": blocked`}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := a.Tail(1)
@@ -56,6 +76,9 @@ func TestAuditRedactsURL(t *testing.T) {
 	}
 	if strings.Contains(got[0].URL, "topsecret") || got[0].URL != "https://b.s3.amazonaws.com/f.bin?X-Amz-Signature=REDACTED&X-Amz-Expires=300" {
 		t.Fatalf("audit URL not redacted: %q", got[0].URL)
+	}
+	if strings.Contains(got[0].Result, "topsecret") || !strings.Contains(got[0].Result, "X-Amz-Signature=REDACTED") {
+		t.Fatalf("audit result not redacted: %q", got[0].Result)
 	}
 }
 

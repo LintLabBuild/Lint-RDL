@@ -1,5 +1,5 @@
 # 01 · Cleanup: remove the Hugging Face helper, fix CI lint, redact secrets in logs
-**Status:** 🔎 in review · **Issue:** — · **PR:** [#11](https://github.com/LintLabBuild/Lint-RDL/pull/11)
+**Status:** 🔎 in review (reviewed) · **Issue:** — · **PR:** [#11](https://github.com/LintLabBuild/Lint-RDL/pull/11)
 
 ## Goal
 Drop a helper nobody needs (Ollama, llama.cpp and LM Studio already pull from
@@ -26,7 +26,13 @@ from landing in the audit log.
   `sig`, `token`, `access_token`, `auth`, `key`, `policy`, `key-pair-id`,
   `x-goog-signature`, `x-goog-credential`, `code`, `password`, `secret`) and
   the password in `user:password@` with `REDACTED`. `Audit.Log`, the single
-  write path for the audit log, applies it to every entry's URL.
+  write path for the audit log, applies it to every entry's URL, and
+  `state.RedactText` applies it to links inside the `Result` text (Go's
+  error messages quote the full URL, e.g. `failed: Get "https://...": ...`).
+- **Probe (review fix):** `X-Linked-ETag` / `X-Linked-Size` are also read
+  from the redirect responses (`linkedHeader`, `internal/engine/probe.go`).
+  Hugging Face sends them on the redirect to its CDN, so before this the
+  SHA-256 of a plain Hugging Face link was never found.
 - Docs: README, `docs/USAGE.md`, `docs/MCP.md`, `docs/SPEC.md` (decision row,
   §5.3 marked removed), `docs/THREATS.md` (new row), `docs/HANDOFF.md`.
 
@@ -34,8 +40,8 @@ from landing in the audit log.
 - **The journal keeps full URLs** on purpose: resuming needs the real signed
   link. It lives in the user-only state folder (`0700`/`0600` on Linux).
 - Only exact parameter names are redacted; a secret under an unusual name
-  (e.g. `X-Custom-Auth`) is still logged. The `Result` text of an audit entry
-  is not scanned for URLs.
+  (e.g. `X-Custom-Auth`) is still logged, as is a token used as the user
+  name (`https://<token>@host/`) or inside the path.
 - `staticcheck` could not be run here (module downloads are blocked); the
   touched code was checked by eye for unused code and capitalised errors.
 
@@ -43,8 +49,10 @@ from landing in the audit log.
 | Test | What it proves | Why it matters |
 |---|---|---|
 | `TestRedactURL` (`internal/state`) | S3, CloudFront and GCS signatures, generic `token`/`sig`/`key`/... (any case, percent-encoded names), fragment tokens and URL passwords are redacted; harmless parameters, look-alike names (`keyword`) and plain Hugging Face links are untouched; non-URL text still works | The audit log must not hold secrets, but must still say which file was fetched |
-| `TestAuditRedactsURL` (`internal/state`) | A signed URL written through `Audit.Log` comes back redacted from `Tail` | `Log` is the single choke point, so every caller (engine and dispatcher) is covered |
+| `TestRedactText` (`internal/state`) | Links inside free text (quoted in error messages, any case of `http(s)://`) are redacted, other text kept | A failed download's error quotes the signed URL into the audit `Result` |
+| `TestAuditRedactsURL` (`internal/state`) | A signed URL written through `Audit.Log` comes back redacted from `Tail`, in both `URL` and `Result` | `Log` is the single choke point, so every caller (engine and dispatcher) is covered |
 | `TestJournalKeepsFullURL` (`internal/state`) | The journal stores the full signed URL unchanged | Redacting it would break resume |
+| `TestProbeHuggingFaceLinkedETag` (`internal/engine`) | The SHA-256 in `X-Linked-ETag` on a redirect (Hugging Face style) is found by the probe | Without it plain Hugging Face links are not verified; fails on the code before the review fix |
 | `TestModelSetInFewCalls` (`internal/adapters/mcp`, changed) | Besides SHA-256 verification, every saved file's bytes equal what the server sent | Fixes SA4010 by making the unused slice an actual check |
 | `TestProtocolBasics` (`internal/adapters/mcp`, changed) | The tool list no longer expects `hf_add` | Tool list matches the docs |
 
@@ -56,4 +64,30 @@ rdl audit -n 5                                                     # signed link
 ```
 
 ## Review
-(Filled by the reviewer.)
+**Verdict: APPROVE WITH NOTES** (after the fixes below).
+
+Checked: the diff; no references left to `internal/hf`, `rdl hf`, `hf_add`,
+`RDL_HF_TOKEN`, `Authorize`, `Manager.Client` (`rdl hf` now says "unknown
+command"); README, USAGE, MCP, SPEC, THREATS, HANDOFF consistency; RedactURL
+edge cases (no query, repeated and mixed-case names, encoded names, invalid
+URLs, fragments, userinfo with `@` in the password); every audit write path
+(`engine.audit`, `Dispatcher.log`); unused unexported identifiers and
+capitalised error strings repo-wide (by script and by eye); `gofmt -l .`
+empty, `go vet` for linux/windows/darwin, `go test -race ./...`, and every
+package run twice.
+
+Problems found and fixed:
+- **Secrets still reached the audit log through `Result`:** a failed
+  download logs `failed: <error>`, and Go's error quotes the full URL
+  (including after redirects). Added `state.RedactText`, applied in
+  `Audit.Log`.
+- **Probe missed Hugging Face's SHA-256:** `X-Linked-ETag` was read only from
+  the final (CDN) response; Hugging Face puts it on the redirect. Fixed with
+  `linkedHeader` plus a test that fails on the old code.
+- Added common names to the redaction list (`api_key`, `apikey`,
+  `client_secret`, `refresh_token`, `id_token`, `private_token`).
+- Removed a stray `fakeResolver` comment left by the deleted type; SPEC's
+  "HF token" decision row marked removed.
+
+Open: redaction is by parameter name only (see "Not done"); `staticcheck`
+itself was not run here, CI runs it.

@@ -194,13 +194,13 @@ func probeHTTP(ctx context.Context, client *http.Client, u *url.URL, userAgent s
 	res.LastModified = head.Header.Get("Last-Modified")
 	res.ContentType = head.Header.Get("Content-Type")
 	res.Encoding = head.Header.Get("Content-Encoding")
-	if x := strings.Trim(head.Header.Get("X-Linked-ETag"), `"`); isHexSHA256(x) {
+	if x := strings.Trim(linkedHeader(head, "X-Linked-ETag"), `"`); isHexSHA256(x) {
 		res.SHA256 = strings.ToLower(x)
 	} else if isHexSHA256(strings.Trim(res.ETag, `"`)) {
 		res.SHA256 = strings.ToLower(strings.Trim(res.ETag, `"`))
 		res.Notes = append(res.Notes, "ETag looks like a SHA-256; will be checked at the end")
 	}
-	if xs := head.Header.Get("X-Linked-Size"); xs != "" && res.Size < 0 {
+	if xs := linkedHeader(head, "X-Linked-Size"); xs != "" && res.Size < 0 {
 		fmt.Sscan(xs, &res.Size)
 	}
 
@@ -311,6 +311,23 @@ func pickName(res *ProbeResult, resp *http.Response, orig *url.URL) {
 		res.Filename = "download"
 		res.FilenameSource = "none (default)"
 	}
+}
+
+// linkedHeader returns header name from the final response or, failing that,
+// from the redirects before it (nearest first). Hugging Face sends
+// X-Linked-ETag and X-Linked-Size on the redirect to its CDN, not on the
+// CDN's answer.
+func linkedHeader(resp *http.Response, name string) string {
+	for r := resp; r != nil; {
+		if v := r.Header.Get(name); v != "" {
+			return v
+		}
+		if r.Request == nil {
+			break
+		}
+		r = r.Request.Response
+	}
+	return ""
 }
 
 func isHexSHA256(s string) bool {
