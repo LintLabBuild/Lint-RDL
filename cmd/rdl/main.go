@@ -25,6 +25,7 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/command"
 	"github.com/lintlabbuild/lint-rdl/internal/config"
 	"github.com/lintlabbuild/lint-rdl/internal/engine"
+	"github.com/lintlabbuild/lint-rdl/internal/nativehost"
 	"github.com/lintlabbuild/lint-rdl/internal/policy"
 	"github.com/lintlabbuild/lint-rdl/internal/state"
 )
@@ -65,6 +66,11 @@ Web UI (served by rdl serve when web.enabled is true):
   rdl web password [--clear]            set the password for phones and tunnels (hashed, never in config.yaml)
   rdl web [status]                      is it on, where, is a password set
 
+Browser extension (Chrome, Edge, Brave, Firefox):
+  rdl browser install | uninstall | status
+                                        register rdl with your browsers (native messaging; no port is opened)
+  rdl native-host                       started by the browser, not by you
+
 AI agents:
   rdl mcp                               MCP server over stdio (started by your agent)
   rdl mcp --print-config                config snippet for Claude Code / Claude Desktop
@@ -95,6 +101,15 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	// A browser starting rdl from its host manifest passes its own
+	// arguments (the extension origin, or Firefox's manifest path and ID).
+	if b, ok := nativehost.LaunchedByBrowser(args); ok {
+		if err := cmdNativeHost(b, stdout); err != nil {
+			fmt.Fprintln(stderr, "rdl native-host:", err)
+			return 1
+		}
+		return 0
+	}
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		fmt.Fprint(stdout, usage)
 		return 0
@@ -148,6 +163,14 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdServe(rest, stdout, stderr)
 	case "web":
 		err = cmdWeb(rest, stdout)
+	case "browser":
+		err = cmdBrowser(rest, stdout)
+	case "native-host":
+		b := "chrome"
+		if len(rest) > 0 && nativehost.Browsers[rest[0]] {
+			b = rest[0]
+		}
+		err = cmdNativeHost(b, stdout)
 	case "when-done", "power", "cancel-power", "pair", "unpair", "daemon":
 		err = fmt.Errorf("%s arrives in a later phase (see docs/USAGE.md)", cmd)
 	default:

@@ -182,3 +182,24 @@ and shares one failed-login budget (an attacker slows down the owner's
 password attempts, not `rdl web link` at the PC). A tunnel must pass the
 original `Host` header (Tailscale serve, cloudflared and ngrok do by default)
 or the Origin check refuses changes.
+
+## Browser extension and native host (`internal/nativehost`, `extension/`, task 05)
+
+| Threat | Defence | Test |
+|---|---|---|
+| A website drives rdl through the browser | No port is opened: the browser starts `rdl native-host` and talks over stdin/stdout. Only the rdl extension may start it: the Chrome-type manifests list only its ID (`allowed_origins`, fixed by the public key in the extension manifest), the Firefox one only `rdl@lintlab` (`allowed_extensions`). Web pages can't message the extension (no `externally_connectable`) | `TestManifests`, `TestExtensionIDMatchesKey`, e2e |
+| The extension (or a compromised copy) gets the owner's powers | The host always acts as `browser:<name>` with the **user** role (the name comes from a fixed list); the owner's token is downgraded on every request, so it sees and controls only its own jobs, and the dispatcher refuses owner and power commands | `TestAllowlistAndIdentity`, `TestNativeHostThroughService` |
+| Commands the browser has no business sending | An allowlist in the host: probe, suggest, children, folders, ls, add (only `to`, `name`, `sha256`, `reason`, `kind`, `size`), list, status, pause, resume, cancel, retry, why, mkdir, with an exact argument count; anything else (parent, move, remove, relink, power, whoami, `dup`, `resume-mode`, unknown fields such as an `identity`) is refused before the service sees it | `TestAllowlistAndIdentity`, `TestNativeHostThroughService` |
+| Oversized or broken messages | Messages over 1 MB are refused without being read (the connection ends); malformed JSON gets an error answer; arguments over 8 KB or with NUL are refused; an answer over 1 MB becomes an error (Chrome's limit); stdout carries only protocol frames (logs go to `native-host.log`) | `TestFraming`, `TestOversizeMessageAndAnswer` |
+| Secrets in logs | The host logs only identity, command and result, through `state.RedactText`; never arguments | `TestNativeHostThroughService` |
+| Starting the service runs something unexpected | Only the absolute path of the running rdl with the fixed argument `serve`, no shell, stdin/stdout/stderr on the null device, detached (own session / process group) | `TestAutoStart`, `TestStartDetached` |
+| A page script on github.com abuses the extension | The content script sends only `{type, url}` with a GitHub repository link it builds itself; the background accepts that shape only from a github.com content script, only `https://github.com/<owner>/<repo>[/tree/<ref>]`, and only opens the rdl window (the user still confirms), and only on a real click: the page's own `click()` on the injected button (or a fake Alt click for `alt.js`) is ignored (`isTrusted`). Extension pages alone may ask for a browser download, only of http(s) links | `lib.test.js` (validateMessage), e2e (i), `TestBuild` |
+| Login cookies leak to rdl or other hosts | The extension never reads or sends cookies (no `cookies` permission); only the link and the page it came from are passed | `TestBuild` (permissions), docs |
+| Injected HTML or remote code in extension pages | CSP `default-src 'self'; script-src 'self'; style-src 'self'; object-src 'none'; …`; no inline scripts or styles; text from rdl and links goes in as text; the sources contain no `innerHTML`, `eval` or remote URLs | `TestBuild`, e2e (no console errors or CSP violations) |
+| Broad permissions | Only `downloads`, `contextMenus`, `nativeMessaging`, `storage` and `https://github.com/*`; all-sites access only when the user turns on the Alt setting (and it is given back when turned off) | `TestBuild` |
+
+**Honest limits:** any program running as the same user can start
+`rdl native-host` and act as a browser user; it could already use the
+socket and token as the owner. Chrome checks the extension ID, but an
+unpacked copy with the same public key has the same ID; only the person at
+the PC can load one.

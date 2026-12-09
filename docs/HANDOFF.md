@@ -88,6 +88,16 @@ broken:
   is the spec's phase 1 "done" check.
 - [ ] `rdl probe https://github.com/<repo>`: the GitHub file list (the API was
   blocked in the cloud, so this is untested)
+- [ ] **Browser extension** (task 05, [BROWSER.md](BROWSER.md)):
+  `rdl browser install` writes the `HKCU\...\NativeMessagingHosts` keys
+  (`reg query HKCU\Software\Google\Chrome\NativeMessagingHosts\com.lintlab.rdl /ve`);
+  load `extension/dist/chrome` in Chrome and Edge and `extension/dist/firefox`
+  in Firefox; click a Hugging Face file's download button → the rdl window,
+  SHA-256 shown, file verified; the GitHub button on a real repository page
+  (GitHub's live DOM was never seen in the cloud); with the service stopped,
+  the extension starts it and it keeps running after the browser closes
+  (Chrome on Windows may keep hosts in a job object; the host asks to break
+  away from it)
 
 On **Linux:** the same, plus a GNOME Files / Dolphin bookmark showing up in
 `rdl folders`, and `systemd-inhibit --list` while downloading.

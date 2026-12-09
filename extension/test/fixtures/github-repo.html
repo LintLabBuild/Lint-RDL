@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en" data-color-mode="auto">
+<head>
+<meta charset="utf-8">
+<title>GitHub - octocat/Hello-World: My first repository on GitHub!</title>
+<style>
+/* A small stand-in for GitHub's repository header (test fixture only). */
+:root {
+  --bgColor-default: #fff; --fgColor-default: #1f2328; --fgColor-muted: #59636e; --borderColor-default: #d1d9e0;
+  --button-default-bgColor-rest: #f6f8fa; --button-default-bgColor-hover: #eff2f5; --button-default-fgColor-rest: #25292e;
+  --button-default-borderColor-rest: #d1d9e0; --button-default-borderColor-hover: #d1d9e0;
+  --button-default-shadow-resting: 0 1px 0 0 #1f23280a;
+  --button-primary-bgColor-rest: #1f883d; --button-primary-fgColor-rest: #fff; --borderRadius-medium: 6px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bgColor-default: #0d1117; --fgColor-default: #f0f6fc; --fgColor-muted: #9198a1; --borderColor-default: #3d444d;
+    --button-default-bgColor-rest: #212830; --button-default-bgColor-hover: #262c36; --button-default-fgColor-rest: #f0f6fc;
+    --button-default-borderColor-rest: #3d444d; --button-default-borderColor-hover: #3d444d; --button-default-shadow-resting: 0 0 transparent;
+    --button-primary-bgColor-rest: #238636;
+  }
+}
+body { margin: 0; font: 14px/1.5 -apple-system, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif; background: var(--bgColor-default); color: var(--fgColor-default); }
+header { padding: 16px 32px 0; border-bottom: 1px solid var(--borderColor-default); }
+.title { font-size: 20px; display: flex; gap: 8px; align-items: center; }
+.Label { font-size: 12px; border: 1px solid var(--borderColor-default); border-radius: 2em; padding: 0 7px; color: var(--fgColor-muted); }
+nav { display: flex; gap: 8px; margin-top: 16px; }
+nav a { padding: 8px 8px; color: var(--fgColor-default); text-decoration: none; }
+nav a.selected { border-bottom: 2px solid #fd8c73; font-weight: 600; }
+main { padding: 24px 32px; max-width: 1000px; }
+.file-nav { display: flex; gap: 8px; align-items: center; }
+.file-nav .spacer { flex: 1; }
+.Button {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; font: inherit; font-weight: 500;
+  border-radius: var(--borderRadius-medium); border: 1px solid var(--button-default-borderColor-rest);
+  background: var(--button-default-bgColor-rest); color: var(--button-default-fgColor-rest); box-shadow: var(--button-default-shadow-resting); cursor: pointer;
+}
+.Button[data-variant="primary"] { background: var(--button-primary-bgColor-rest); color: var(--button-primary-fgColor-rest); border-color: #1f232826; }
+.octicon { width: 16px; height: 16px; fill: currentColor; }
+input.search { height: 32px; border: 1px solid var(--borderColor-default); border-radius: 6px; padding: 0 10px; background: var(--bgColor-default); color: inherit; width: 220px; }
+table { width: 100%; margin-top: 16px; border: 1px solid var(--borderColor-default); border-radius: 6px; border-collapse: separate; border-spacing: 0; }
+td { padding: 8px 16px; border-top: 1px solid var(--borderColor-default); }
+tr:first-child td { border-top: 0; background: var(--button-default-bgColor-rest); }
+</style>
+</head>
+<body>
+<header>
+  <div class="title"><svg class="octicon" viewBox="0 0 16 16"><path d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.71 1.71.75.75 0 0 1-1.06 1.06A2.49 2.49 0 0 1 2 11.5Z"/></svg>
+    <span>octocat / <b>Hello-World</b></span><span class="Label">Public</span></div>
+  <nav><a id="code-tab" class="selected" href="/octocat/Hello-World">Code</a><a href="/octocat/Hello-World/issues">Issues</a><a href="/octocat/Hello-World/pulls">Pull requests</a></nav>
+</header>
+<main id="repo-content">
+  <div class="file-nav" id="file-nav">
+    <button type="button" class="Button">main ▾</button>
+    <span class="spacer"></span>
+    <input class="search" placeholder="Go to file">
+    <button type="button" class="Button">Add file ▾</button>
+    <div><button type="button" class="Button" data-variant="primary" aria-haspopup="true"><span data-component="leadingVisual"><svg class="octicon octicon-code" viewBox="0 0 16 16"><path d="m11.28 3.22 4.25 4.25a.75.75 0 0 1 0 1.06l-4.25 4.25a.749.749 0 0 1-1.275-.326.749.749 0 0 1 .215-.734L13.94 8l-3.72-3.72a.749.749 0 0 1 .326-1.275.749.749 0 0 1 .734.215Zm-6.56 0a.751.751 0 0 1 1.042.018.751.751 0 0 1 .018 1.042L2.06 8l3.72 3.72a.749.749 0 0 1-.326 1.275.749.749 0 0 1-.734-.215L.47 8.53a.75.75 0 0 1 0-1.06Z"/></svg></span><span data-component="text">Code</span> ▾</button></div>
+  </div>
+  <table><tr><td>octocat Create README</td></tr><tr><td>README</td></tr></table>
+</main>
+</body>
+</html>
