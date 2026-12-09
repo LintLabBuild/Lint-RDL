@@ -37,10 +37,10 @@ type Config struct {
 	MaxConnsPerHost int
 	// Interfaces: "off" (the OS routes), "auto" (every up adapter with a
 	// default route), or the adapters in InterfaceNames.
-	Interfaces     string
-	InterfaceNames []string
-	Metered        string // avoid | allow
-	MPTCP          bool
+	Interfaces      string
+	InterfaceNames  []string
+	Metered         string // avoid | allow
+	MPTCP           bool
 	SpeedLimit      string // "off" or e.g. "5MB/s"
 	BrowseShowFiles bool
 	BlockExtensions string // off | warn | block

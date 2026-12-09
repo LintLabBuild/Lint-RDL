@@ -463,7 +463,7 @@ func cmdProbe(args []string, w io.Writer) error {
 
 type addFlags struct {
 	to, name, sha, dup, rmode, segs *string
-	asJSON, all, yes          *bool
+	asJSON, all, yes                *bool
 }
 
 func newAddFlags(name string) (*flag.FlagSet, addFlags) {
