@@ -26,6 +26,7 @@ jobs:
         run: |
           go test ./internal/policy -run=^$ -fuzz=FuzzSanitizeFilename -fuzztime=30s
           go test ./internal/policy -run=^$ -fuzz=FuzzCheckRawURL -fuzztime=30s
+          go test ./internal/torrent -run=^$ -fuzz=FuzzBencode -fuzztime=20s
       - name: staticcheck
         if: runner.os == 'Linux'
         run: go run honnef.co/go/tools/cmd/staticcheck@2025.1.1 ./...

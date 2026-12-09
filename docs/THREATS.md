@@ -248,7 +248,7 @@ memory only: a service restart cancels them.
 | A torrent's file paths escape the save folder (`..`, absolute, `\`, `:`) in a buggy client | Such torrents are refused before they are handed over | `TestRejectsMalformed` |
 | The save folder is outside the save folders | `ResolveDir` at add time, re-checked (real path unchanged) before the hand-over | `TestTorrentSaveFolderPolicy` |
 | The client password leaks (config, logs, journal, URLs, error messages) | Stored in `torrent-secret` (`0600`), never in `config.yaml`; sent only in the request body or Authorization header, never in a URL; every adapter error has the secret replaced by `***`; never printed by `setup`/`status` | `TestSecretFile`, `TestRedactsSecret`, `TestAdaptersFullCycle`, `TestTorrentCLI` (audit log, journal, output) |
-| A cancel deletes someone's downloaded data | Cancel removes the torrent from the client and keeps the data; `--delete-data` is owner-only | `TestTorrentLifecycle`, `TestTorrentCancelDeleteData`, `TestTorrentRemoteAdd` |
+| A cancel deletes someone's downloaded data | Cancel removes the torrent from the client and keeps the data; `--delete-data` is owner-only | `TestTorrentJobLifecycle`, `TestTorrentCancelDeleteData`, `TestTorrentRemoteAdd` |
 | rdl reads or runs what the client downloaded | rdl never opens the files: done means the client reported it complete (its piece hashes), `verify` and `move` refuse torrent jobs | `TestTorrentJobLifecycle` |
 | A down client makes rdl spin | Client errors use the normal back-off; wrong credentials fail the job | `TestTorrentClientDownBacksOff`, `TestTorrentWrongPasswordFails` |
 
