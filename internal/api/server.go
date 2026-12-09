@@ -193,6 +193,16 @@ func (s *Server) identify(r *http.Request) (command.Identity, int, error) {
 	if rank(want) > rank(base.Role) {
 		return base, http.StatusForbidden, errors.New("a client can only lower its role, never raise it")
 	}
+	if base.Role != command.RoleOwner {
+		// Only the owner may act under another name (e.g. `rdl mcp` as
+		// mcp:<client>). Anyone else keeps their own identity, or a
+		// user-role credential could pick another user's name and see or
+		// cancel that user's jobs.
+		if ident != "" && ident != base.ID {
+			return base, http.StatusForbidden, fmt.Errorf("only the owner can choose another %s", HeaderIdentity)
+		}
+		return command.Identity{ID: base.ID, Via: base.Via, Role: want}, 0, nil
+	}
 	m := identityRe.FindStringSubmatch(ident)
 	if m == nil {
 		return base, http.StatusForbidden, fmt.Errorf("%s must look like via:name (e.g. mcp:claude-code)", HeaderIdentity)
