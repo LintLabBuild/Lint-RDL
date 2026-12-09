@@ -13,7 +13,7 @@ a GitHub repository is one click from a clone with the folder picker.
 GitHub button: ![](screenshots/github-button-light.png)
 ([dark](screenshots/github-button-dark.png)) · Toolbar popup:
 [light](screenshots/toolbar-light.png), [dark](screenshots/toolbar-dark.png)
-· [Settings](screenshots/options-light.png)
+· [Settings](screenshots/options-light.png) · [Link rdl can't get](screenshots/popup-refused-light.png)
 
 ## What was built
 - **`rdl native-host`** (`internal/nativehost`, `cmd/rdl/browser.go`):
@@ -113,7 +113,7 @@ GitHub button: ![](screenshots/github-button-light.png)
 - `blob:`/`data:` downloads stay in the browser. A download started by a
   form **POST** can't be recognised (the downloads API doesn't give the
   method): it is captured, rdl's GET usually fails, and "Let the browser
-  download it" repeats it as a GET too. Turn capture off (or hold Alt) for
+  download it" repeats it as a GET too. Exclude the site (or turn capture off) for
   such sites.
 - Not tested in Edge, Brave or Firefox here (only Chromium); not tested on
   Windows or macOS by hand (HANDOFF lists the checks). GitHub's live DOM
@@ -138,7 +138,7 @@ GitHub button: ![](screenshots/github-button-light.png)
 | `TestBrowserInstallDir` | `rdl browser install --dir` writes a manifest with this rdl's absolute path and the extra ID; status; bad ID refused; uninstall; bad subcommand | The command a user and the e2e test run |
 | `TestBuild` (`extension/build`) | Both builds: Chrome has the key and a service worker, Firefox the gecko ID and background scripts without the key; exactly the 4 permissions and github.com; CSP has `script-src 'self'` and nothing unsafe; icons and zips; no `innerHTML`, `eval`, `new Function`, `document.write` or remote URLs in any source | Minimal permissions and no HTML/code sinks stay that way |
 | `extension/test/lib.test.js` (Node, `node --test`) | Capture rules (off, size threshold incl. unknown size, excluded link/final/page host with subdomains, blob/data, finished, bypass, own download, Alt only when enabled); a Hugging Face resolve link is captured; site normalising; GitHub repo paths (root, `/tree/<ref>`, reserved names, issues/blob refused); `validateMessage` (sender ID, github.com only for the button, exact keys, https GitHub repo links only, pages only for browser downloads, no `file:`/`javascript:`) | The extension's decisions, tested without a browser |
-| `extension/test/e2e.js` (Playwright, Chromium, **not in CI**) | The real unpacked extension in Chromium (new headless) with a real `rdl serve`: its ID is the fixed one; **(a)** a link to `rdl-testserver` is captured, the browser's download cancelled, the window shows size and resumable, Other… → New folder "From browser" → Download → the file on disk with the right SHA-256; **(b)** a Hugging Face-style resolve link (302 with `X-Linked-ETag`/`X-Linked-Size` to a signed "CDN" link) is captured with the resolve link, shows the SHA-256, suggests the folder learned in (a) first, and the file is verified; **(c)** on a GitHub fixture page (route interception of `github.com/octocat/Hello-World`) the button sits right after Code, survives a Turbo-style re-render to `/tree/dev`, leaves `/issues`, comes back, and opens the window with kind git (Git installed, no browser fallback); **(d)** "Let the browser download it" makes one browser download and no new rdl window; **(e)** a 10 KB file and an excluded site are not captured; the toolbar popup lists the 2 jobs; every job is `browser:chromium`; **(f)** no console errors or CSP violations on any page | The two cases the owner named, end to end, in a real browser |
+| `extension/test/e2e.js` (Playwright, Chromium, **not in CI**) | The real unpacked extension in Chromium (new headless) with a real `rdl serve`: its ID is the fixed one; **(a)** a link to `rdl-testserver` is captured, the browser's download cancelled, the window shows size and resumable, Other… → New folder "From browser" → Download → the file on disk with the right SHA-256; **(b)** a Hugging Face-style resolve link (302 with `X-Linked-ETag`/`X-Linked-Size` to a signed "CDN" link) is captured with the resolve link, shows the SHA-256, suggests the folder learned in (a) first, and the file is verified; **(c)** on a GitHub fixture page (route interception of `github.com/octocat/Hello-World`) the button sits right after Code, survives a Turbo-style re-render to `/tree/dev`, leaves `/issues`, comes back, and opens the window with kind git (Git installed, no browser fallback); **(d)** "Let the browser download it" makes one browser download and no new rdl window; **(e)** a 10 KB file and an excluded site are not captured; the toolbar popup lists the 2 jobs; every job is `browser:chromium`; **(g)** a download that needs the browser's cookie: rdl's probe says "Access denied (403)", the browser button becomes the main one, and the browser completes the download; **(h)** a link rdl's policy refuses shows the reason and keeps the browser fallback; **(i)** a page script's `click()` on the GitHub button opens nothing; **(f)** no console errors or CSP violations on any page | The two cases the owner named, end to end, in a real browser |
 
 ## Try it
 ```sh
@@ -151,4 +151,37 @@ NODE_PATH=/opt/node22/lib/node_modules node extension/test/e2e.js --screenshots
 ```
 
 ## Review
-(Filled by the reviewer.)
+**Verdict: APPROVE WITH NOTES.**
+
+Checked: the whole diff; framing (4 GB / over-1 MB lengths refused unread,
+partial reads, garbage, unknown fields); allowlist (exact commands, argument
+counts, flags; parent/power/remove/config/`serve --stop` unreachable, the
+service also applies the user role); identity always `browser:<name>` user
+(a message can pick only another fixed browser name, which only separates
+job lists); auto-start (absolute exe, `serve` only, no shell, null stdio);
+argv detection; manifests (exact IDs, absolute path), `reg` arguments
+(Go quotes paths with spaces), uninstall touches only what install wrote;
+background message validation, no HTML sinks, CSP, permissions; bypass
+can't loop (one-shot + `byExtensionId`) and only extension pages can ask
+for it. gofmt, vet (linux/windows/darwin), `go test -race` (new packages
+×3), `node --test`, the Playwright e2e in Chromium: all pass. Screenshots
+follow the UI rules.
+
+Found and fixed (with tests):
+- The page's own scripts could `click()` the injected GitHub button and open
+  rdl windows without the user; `alt.js` likewise trusted synthetic Alt
+  clicks. Both check `isTrusted` now (e2e (i), `TestBuild`).
+- A link rdl can't get (403 needing the browser's login, 404, refused by
+  policy) still offered "Download with rdl" as the main button, which would
+  only fail. Now the reason is a warning, a line says the browser may have
+  the login, and "Let the browser download it" is the main button (e2e
+  (g), (h)).
+- The limits said form-POST downloads stay in the browser; they are
+  captured (the downloads API has no method). Documented here and in
+  BROWSER.md.
+
+Open: cookie forwarding (gated files go through the browser fallback);
+POST downloads need the site excluded; badge + popup polling use ~50 of
+the 60 commands/minute a non-owner gets (fine now, watch it if more
+polling is added); options page: the size field is indented slightly
+differently from the checkboxes; Windows/macOS/Firefox by hand (HANDOFF).
