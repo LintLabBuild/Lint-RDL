@@ -1,5 +1,5 @@
 # 07 · Parallel segments + multiple networks
-**Status:** 🔎 in review · **Issue:** #2 · **PR:** [#20](https://github.com/LintLabBuild/Lint-RDL/pull/20)
+**Status:** 🔶 merged (real multi-uplink speed test pending on the PC) · **Issue:** #2 · **PR:** [#20](https://github.com/LintLabBuild/Lint-RDL/pull/20)
 
 ## Goal
 One connection often doesn't fill the line, because many servers cap each
