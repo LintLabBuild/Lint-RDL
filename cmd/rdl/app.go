@@ -88,6 +88,12 @@ func openApp(needLock bool) (*app, error) {
 		GitHosts:        cfg.GitHosts,
 		GitFullHistory:  cfg.GitFullHistory,
 		ResumeMode:      cfg.ResumeMode,
+		SegmentsPerFile: cfg.SegmentsPerFile,
+		SegmentHosts:    cfg.SegmentHosts,
+		MaxConnsPerHost: cfg.MaxConnsPerHost,
+		MPTCP:           cfg.MPTCP,
+		Adapters:        adaptersFor(cfg),
+		Warn:            func(msg string) { fmt.Fprintln(os.Stderr, "rdl:", msg) },
 		OnEvent: func(ev engine.Event) {
 			if a.onEvent != nil {
 				a.onEvent(ev)

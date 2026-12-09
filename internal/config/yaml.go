@@ -86,7 +86,7 @@ func splitKey(s string, line int) (string, string, error) {
 	}
 	key := strings.TrimSpace(s[:i])
 	for _, r := range key {
-		if !(r == '_' || r == '-' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9')) {
+		if !(r == '_' || r == '-' || r == '.' || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9')) {
 			return "", "", fmt.Errorf("line %d: invalid key %q", line, key)
 		}
 	}

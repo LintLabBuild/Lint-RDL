@@ -248,10 +248,18 @@ func (d *Dispatcher) run(ctx context.Context, name string, c Command) Result {
 			}
 			size = n
 		}
+		var segs int
+		if s := c.Flag("segments"); s != "" {
+			n, err := strconv.Atoi(s)
+			if err != nil || n < 1 || n > engine.MaxSegments {
+				return fail(fmt.Errorf("--segments must be 1..%d", engine.MaxSegments))
+			}
+			segs = n
+		}
 		job, err := d.M.Add(engine.AddRequest{
 			URL: c.Args[0], Dir: c.Flag("to"), Name: c.Flag("name"), SHA256: c.Flag("sha256"),
 			AllowDuplicate: c.Flag("dup") == "copy", Owner: c.Identity.ID, Via: c.Identity.Via,
-			ResumeMode: c.Flag("resume-mode"), DestReason: c.Flag("reason"), ExpectedSize: size,
+			ResumeMode: c.Flag("resume-mode"), DestReason: c.Flag("reason"), ExpectedSize: size, Segments: segs,
 		})
 		if err != nil {
 			return fail(err)
