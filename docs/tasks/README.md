@@ -11,7 +11,7 @@ reviews it. This page is the index.
 | 03 | [Background service + local API (`rdl serve`)](03-daemon-api/) | #7 | ✅ | [#13](https://github.com/LintLabBuild/Lint-RDL/pull/13) |
 | 04 | [Web UI (served by the service)](04-web-ui/) | #7 | ✅ | [#14](https://github.com/LintLabBuild/Lint-RDL/pull/14) |
 | 04b | [UI polish: buttons, status pills, depth, icons, compact finished rows](04b-ui-polish/) | #7 | ✅ | [#15](https://github.com/LintLabBuild/Lint-RDL/pull/15) |
-| 04c | [UI motion, icon buttons, sidebar layout, theme tokens](04c-ui-motion/) | #7 | 🔎 | [#18](https://github.com/LintLabBuild/Lint-RDL/pull/18) |
+| 04c | [UI motion, icon buttons, sidebar layout, theme tokens](04c-ui-motion/) | #7 | ✅ | [#18](https://github.com/LintLabBuild/Lint-RDL/pull/18) |
 | F1 | [Fix: Retry/Relink right after a failure (race)](F1-retry-race/) | — | ✅ | [#16](https://github.com/LintLabBuild/Lint-RDL/pull/16) |
 | 05 | [Browser extension + native messaging](05-browser-extension/) | #1 | ✅ | [#17](https://github.com/LintLabBuild/Lint-RDL/pull/17) |
 | 06 | [Telegram bot](06-telegram/) | spec section 9.3 | ⏳ | |
