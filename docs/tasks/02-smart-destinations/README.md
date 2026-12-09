@@ -1,5 +1,5 @@
 # 02 · Smart destinations v1
-**Status:** 🔎 in review · **Issue:** #6 (v1 only) · **PR:** (pending)
+**Status:** 🔎 in review · **Issue:** #6 (v1 only) · **PR:** [#12](https://github.com/LintLabBuild/Lint-RDL/pull/12)
 
 ## Goal
 Every download costs a "where does this go?" decision. rdl now suggests the
