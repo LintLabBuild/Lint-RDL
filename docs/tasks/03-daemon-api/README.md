@@ -88,7 +88,8 @@ of it.
 | `TestAuthRequired` (`internal/api`) | Every route returns 401 without a token, with a wrong token, or without `Bearer`; the owner token works; the token never appears in the log | Nobody without the token controls rdl |
 | `TestFilePermissions` | `rdl.token` holds the 64-hex token; token file and socket are `0600` (skipped on Windows) | Only the user's account can read the token or open the socket |
 | `TestDowngradeToAgent` | A downgraded `mcp:claude` agent can't run `parent add` or stop the service, can't see or cancel the owner's job, sees only its own; the owner sees both | `rdl mcp` through the service keeps every agent limit |
-| `TestUpgradeRejected` | With a user-role credential, agent is allowed but owner is 403; an agent can't become user; `owner`/unknown roles, missing identity or role, malformed identity → 403 | Identities only ever go down |
+| `TestUpgradeRejected` | With a user-role credential, agent is allowed but owner is 403; an agent can't become user; `owner`/unknown roles, missing identity or role, malformed identity → 403; a non-owner credential can't pick another identity (`web:bob` → `web:alice` is 403) | Identities only ever go down, and a user can't reach another user's jobs |
+| `TestListenTightensStateDir` | A `0755` state folder is `0700` after `Listen`; a file in its place is refused | No moment in which another account can open the socket |
 | `TestBadRequests` | 1 MB+ body → 413; broken JSON, unknown fields, two objects, no name → 400; failed command → 200 with `ok:false`; GET on the command route → 405 | Malformed input can't confuse or exhaust the service |
 | `TestHealthAndStop` | Health has pid/version/start time; the owner's stop calls the stop function | `serve status` and `serve --stop` work |
 | `TestEventsDoneAndFiltered` | Both streams get a heartbeat; the owner stream gets `done` for both jobs; the agent stream gets its own `done` and never an event for the owner's job | Live progress for clients, no leaks between users |
@@ -97,9 +98,9 @@ of it.
 | `TestMCPThroughService` | An MCP server using the service client adds a job as `mcp:test-agent` via `mcp`; the agent disconnects while the job is still retrying (429 first), and the job still finishes | The pain point: agent downloads continue after the agent closes |
 | `TestStaleSocket` | A socket file from a crashed listener and a junk file are replaced; a live socket is never taken over (`ErrAnswering`), still answers, and its token stays | A crash doesn't block the next start, and a second service can't hijack a live one |
 | `TestFindNotRunning` (`internal/client`) | Empty folder, a stale token, a stale socket file → `ErrNotRunning` | The CLI falls back to local mode after a crash |
-| `TestServiceAndClientMode` (`cmd/rdl`) | Local `list` without a service; `serve` starts, a second `serve` is refused, `status` works; `add`, `wait`, `get`, `ls` go through the service; `run` says it's already running; `config set` asks for a restart; `rdl mcp` goes through the service as `mcp:test-agent`; the log has `token=REDACTED`, no secret and no token; `serve --stop` stops it, removes socket and token, and local mode sees all 3 jobs | The whole routing works end to end, on Linux and Windows |
+| `TestServiceAndClientMode` (`cmd/rdl`) | Local `list` without a service; `serve` starts, a second `serve` is refused, `status` works; `add`, `wait`, `get`, `ls` go through the service; `run` says it's already running; `config set` asks for a restart; `rdl mcp` goes through the service as `mcp:test-agent`; the log has `token=REDACTED`, no secret and no token; `serve --stop` stops it, has released the single-instance lock when it returns, removes socket and token, and local mode sees all 3 jobs | The whole routing works end to end, on Linux and Windows |
 | `TestServeInstall` | `serve --install` writes the unit with the given path and runs exactly `daemon-reload` and `enable --now rdl.service` (fake runner); `--uninstall` removes it; bad arguments fail | Start at login without touching the real system in tests |
-| `TestSystemdUnit`, `TestSystemctlMissing`, `TestSchtasksArgs` (`internal/service`) | Unit text (quoting of spaces and `%`, `Restart=on-failure`, kept `RDL_*` variables), uninstall calls, the message without systemctl, the exact `schtasks` arguments; macOS says unsupported | The generated unit and task are right on each OS |
+| `TestSystemdUnit`, `TestSystemctlMissing`, `TestSchtasksArgs` (`internal/service`) | Unit text (quoting of spaces, `%` and `$`, `Restart=on-failure`, kept `RDL_*` variables), uninstall calls, the message without systemctl, the exact `schtasks` arguments; macOS says unsupported | The generated unit and task are right on each OS |
 | `TestRotatingFile` | The log rotates at the size limit and keeps 3 old files | The service log can't fill the disk |
 | `TestRemoveAndOwnerNotRateLimited` (`internal/command`) | The owner isn't rate limited; `size` is passed on (negative refused); `remove` is own-jobs only and forgets the job | New command-layer pieces the service relies on |
 
@@ -117,4 +118,51 @@ go test ./internal/api ./internal/client ./internal/service ./cmd/rdl
 ```
 
 ## Review
-(Filled by the reviewer: verdict, what was checked, problems found and fixed.)
+**Verdict: APPROVE WITH NOTES** (after the fixes below).
+
+**Checked:** the whole diff with a security eye (auth, token and socket
+modes, stale-socket handling, downgrade rules, body/header limits, SSE
+filtering and buffering, shutdown order, command-layer changes, autostart
+quoting); `gofmt`, `go vet` for linux/windows/darwin, `go test -race
+./...`, and the new packages with `-count=3`. By hand in a scratch state:
+`serve` in the background, `add`/`list`/`pause`/`cancel`/`get` from another
+shell, `curl --unix-socket` without or with a wrong token (401), an agent
+downgrade calling `/v1/stop` (403), the SSE stream, `kill -9` then restart
+(stale socket replaced, `status` says not running meanwhile), `serve --stop`
+(socket and token gone, jobs intact), file modes with `stat`.
+
+Fine as built: constant-time compare; token file created `0600` by
+`CreateTemp` before the secret is written and renamed into place; a new
+token per start; stale-socket removal can't hijack (the lock is held, a live
+socket is never removed, `os.Remove` on a symlink removes only the link);
+`ReadHeaderTimeout`, 1 MB body limit; SSE buffers are bounded (256 events,
+dropped when slow); owner no longer rate limited and seeing files in `ls`
+(the owner already could locally); `remove` is own-jobs only and refuses
+running jobs; a false `size` on `add` can't bypass the disk or FAT32 checks
+(the engine never writes past the claimed size and refuses a size that
+disagrees with the server's); `/TR` quoting survives `C:\Program Files`
+(Go's Windows argument escaping keeps the inner quotes).
+
+**Problems found and fixed (each with a test):**
+1. A non-owner credential could choose any `X-Rdl-Identity` while
+   downgrading, e.g. a task 04 web user `web:bob` acting as `web:alice` and
+   cancelling her jobs. Now only the owner may name another identity.
+2. `MkdirAll(0700)` does not tighten an existing state folder: with one made
+   by hand (`0755`) the socket was briefly reachable before its chmod.
+   `Listen` now tightens the folder to `0700` and refuses one owned by
+   another account.
+3. `serve --stop` returned while the engine was still closing and the lock
+   still held, so `rdl serve --stop && rdl resume <id>` failed with "another
+   rdl process is already running". The engine now closes before the socket
+   and token go, and `--stop` waits for the lock.
+4. The systemd unit didn't escape `$` in `ExecStart=` (systemd expands it).
+
+**Open items (not blocking):**
+- Windows: the task's `/TR` doesn't carry custom `RDL_*` variables (the
+  systemd unit does); `/TR` is limited to 261 characters; Task Scheduler
+  expands `%VAR%` in a path. Check with the other Windows items in HANDOFF.
+- `http.Server` has no `IdleTimeout`; idle keep-alive connections stay
+  open (only token holders can open them).
+- `rdl get` in client mode ends with an error if the service restarts
+  mid-wait instead of reconnecting; the downloads themselves continue.
+- `cancel` is asynchronous: `list` right after it can still show `running`.
