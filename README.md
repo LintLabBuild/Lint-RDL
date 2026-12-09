@@ -84,7 +84,7 @@ for piracy:
 | Web UI served by the service, phone access over Tailscale | 🔎 in review |
 | Sleep/shutdown when done | next |
 | Browser extension: send downloads from Chrome, Edge, Brave or Firefox to rdl | 🔎 in review ([#1](https://github.com/LintLabBuild/Lint-RDL/issues/1)) |
-| Faster downloads: parallel connections, Wi-Fi + Ethernet + hotspot together, mirrors | [#2](https://github.com/LintLabBuild/Lint-RDL/issues/2) |
+| Faster downloads: parallel connections, Wi-Fi + Ethernet + hotspot together ([NETWORK.md](docs/NETWORK.md)) | 🔎 in review ([#2](https://github.com/LintLabBuild/Lint-RDL/issues/2)); mirrors later |
 | Bring your own torrent client (qBittorrent, Transmission, Deluge, aria2...) | [#4](https://github.com/LintLabBuild/Lint-RDL/issues/4) |
 | AI agents via MCP (`rdl mcp`) | [#9](https://github.com/LintLabBuild/Lint-RDL/issues/9) |
 | Telegram bot | 🔎 in review |

@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"math/rand"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -40,6 +41,15 @@ type Options struct {
 	// server ignores ranges (like a CDN edge without range support) and
 	// after how many body bytes the connection is cut (0 = never).
 	PerRequest func(n int) (ignoreRange bool, cut int64)
+	// BusyAbove > 0: a GET answers 429 (Retry-After: 1) while more than
+	// this many GETs are already in progress.
+	BusyAbove int
+	// Throttle, if set, gives the speed (bytes/s, 0 = full speed) of a
+	// reply that starts at byte start.
+	Throttle func(start int64) int64
+
+	throttle int64           // per request, from Throttle
+	done     <-chan struct{} // the request's context
 }
 
 // Server serves one file at /file.bin (and friends).
@@ -56,6 +66,10 @@ type Server struct {
 	stop     chan struct{}
 	stopOnce sync.Once
 	Log      []string
+
+	active, maxActive int
+	busySent          int
+	peers             map[string]int // source IP -> GET count
 }
 
 // Content returns deterministic pseudo-random bytes.
@@ -73,7 +87,7 @@ func SHA256(b []byte) string {
 
 // New starts a server for content.
 func New(content []byte, o Options) *Server {
-	s := &Server{Opts: o, content: content, signed: map[string]int64{}, stop: make(chan struct{})}
+	s := &Server{Opts: o, content: content, signed: map[string]int64{}, stop: make(chan struct{}), peers: map[string]int{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/file.bin", s.serveFile)
 	mux.HandleFunc("/model.safetensors", s.serveFile)
@@ -129,6 +143,47 @@ func (s *Server) Gets() int {
 	return s.gets
 }
 
+// MaxConcurrent returns the most GETs that were in progress at once.
+func (s *Server) MaxConcurrent() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.maxActive
+}
+
+// BusySent returns how many 429 answers BusyAbove produced.
+func (s *Server) BusySent() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.busySent
+}
+
+// Peers returns the GET count per client IP address.
+func (s *Server) Peers() map[string]int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[string]int{}
+	for k, v := range s.peers {
+		out[k] = v
+	}
+	return out
+}
+
+// Ranges returns the Range header of every GET, in order.
+func (s *Server) Ranges() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []string
+	for _, l := range s.Log {
+		if strings.HasPrefix(l, "GET ") {
+			if i := strings.Index(l, "range=\""); i >= 0 {
+				rest := l[i+len("range=\""):]
+				out = append(out, rest[:strings.IndexByte(rest, '"')])
+			}
+		}
+	}
+	return out
+}
+
 func (s *Server) etag() string {
 	sum := sha256.Sum256(s.content)
 	return `"` + hex.EncodeToString(sum[:8]) + `-` + strconv.Itoa(s.version) + `"`
@@ -158,11 +213,30 @@ func (s *Server) serveFileTok(w http.ResponseWriter, r *http.Request, tok string
 		}
 	}
 	gets := s.gets
+	busy := false
+	if r.Method == http.MethodGet {
+		if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+			s.peers[host]++
+		}
+		if o.BusyAbove > 0 && s.active >= o.BusyAbove {
+			busy = true
+			s.busySent++
+		} else {
+			s.active++
+			s.maxActive = max(s.maxActive, s.active)
+			defer func() {
+				s.mu.Lock()
+				s.active--
+				s.mu.Unlock()
+			}()
+		}
+	}
 	if o.PerRequest != nil && r.Method == http.MethodGet {
 		o.IgnoreRange, o.CutEvery = o.PerRequest(gets)
 	}
 	content := s.content
 	etag := s.etag()
+	version := s.version
 	s.Log = append(s.Log, fmt.Sprintf("%s range=%q if-range=%q", r.Method, r.Header.Get("Range"), r.Header.Get("If-Range")))
 	s.mu.Unlock()
 
@@ -170,7 +244,7 @@ func (s *Server) serveFileTok(w http.ResponseWriter, r *http.Request, tok string
 		http.Error(w, "no HEAD", http.StatusMethodNotAllowed)
 		return
 	}
-	if r.Method == http.MethodGet && gets <= o.BusyFirst {
+	if r.Method == http.MethodGet && (gets <= o.BusyFirst || busy) {
 		w.Header().Set("Retry-After", "1")
 		http.Error(w, "busy", http.StatusTooManyRequests)
 		return
@@ -194,7 +268,7 @@ func (s *Server) serveFileTok(w http.ResponseWriter, r *http.Request, tok string
 	if o.Disposition != "" {
 		h.Set("Content-Disposition", o.Disposition)
 	}
-	lastMod := time.Date(2025, 7, 28, 0, 0, s.version, 0, time.UTC).Format(http.TimeFormat)
+	lastMod := time.Date(2025, 7, 28, 0, 0, version, 0, time.UTC).Format(http.TimeFormat)
 	if !o.NoValidators {
 		if o.WeakETag {
 			h.Set("ETag", "W/"+etag)
@@ -256,6 +330,10 @@ func (s *Server) serveFileTok(w http.ResponseWriter, r *http.Request, tok string
 		w.WriteHeader(http.StatusOK)
 	}
 	if r.Method == http.MethodGet {
+		if o.Throttle != nil {
+			o.throttle = o.Throttle(start)
+			o.done = r.Context().Done()
+		}
 		s.write(w, o, content[start:end+1], tok)
 	}
 }
@@ -277,7 +355,27 @@ func (s *Server) write(w http.ResponseWriter, o Options, b []byte, tok string) {
 		s.signed[tok] += limit
 		s.mu.Unlock()
 	}
-	w.Write(b[:limit])
+	if o.throttle > 0 {
+		const step = 8 << 10
+		for off := int64(0); off < limit; off += step {
+			n := min(step, limit-off)
+			if _, err := w.Write(b[off : off+n]); err != nil {
+				return
+			}
+			if f, ok := w.(http.Flusher); ok {
+				f.Flush()
+			}
+			select {
+			case <-s.stop:
+				return
+			case <-o.done:
+				return
+			case <-time.After(time.Duration(float64(n) / float64(o.throttle) * float64(time.Second))):
+			}
+		}
+	} else {
+		w.Write(b[:limit])
+	}
 	if f, ok := w.(http.Flusher); ok {
 		f.Flush()
 	}

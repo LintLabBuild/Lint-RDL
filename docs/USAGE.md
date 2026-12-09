@@ -19,6 +19,8 @@ MCP (see [SPEC.md §4](SPEC.md#4-the-shared-command-set)).
 | `rdl retry <id> [--resume-mode m]` | Tries a failed job again, optionally with another resume mode |
 | `rdl relink <id> <new-url> [--sha256 h] [--resume-mode m]` | Continues a job from a new link to the same file, e.g. when a temporary link expired. The part already saved is kept. |
 | `rdl remove <id>` | Forgets a finished, failed or cancelled job (the file stays) |
+| `rdl get/add <url> --segments N` | Downloads over N parallel connections (1–16) when the server allows it. See [Faster downloads](#faster-downloads). |
+| `rdl net list [--json]` | Network adapters: addresses, gateway, default route, metered hint, and which ones rdl uses |
 
 `--to` takes:
 - an absolute folder inside a save folder or a pinned favorite;
@@ -69,6 +71,24 @@ suggests `rdl relink <id> <new-url>`:
   only sends the missing bytes, and the final hash proves it was the same file.
 - Without one, rdl first checks the saved part against the new link
   (`--resume-mode ratchet` costs that part's bandwidth once).
+
+### Segmented downloads
+
+A segmented download (`--segments N`, `segments_per_file`, `segment_hosts`)
+keeps each segment's progress, so it resumes after a crash like any other.
+Two differences:
+- If the file **changes on the server** (new ETag, date or size), all segments
+  stop and the download **restarts from 0** with one connection, whatever the
+  resume mode. Pieces of two versions are never mixed.
+- If the server **stops answering ranges**, rdl keeps the part that is
+  complete from the start and continues with one connection; the resume mode
+  above then applies.
+
+## Faster downloads
+
+Parallel segments and several network adapters (Wi-Fi + Ethernet + hotspot)
+are off by default. [NETWORK.md](NETWORK.md) explains when they help, how to
+set them up on Windows and Linux, and their limits.
 
 ## Folders
 

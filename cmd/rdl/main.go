@@ -93,6 +93,10 @@ At the PC only (config):
 Flags for get/add: --to <folder|@favorite>  --name <file>  --sha256 <hash>  --dup copy
                    --all (web folders: every file)  -y (don't ask)  --json
                    --resume-mode auto|ratchet|missing-only|restart (server can't resume)
+                   --segments N (1..16 parallel connections; only used when the server allows it)
+
+Networks:
+  rdl net list [--json]                 network adapters: address, gateway, default route, metered hint
 
 rdl get shows what a link is (type, size, files inside) and, in a terminal,
 asks where to save it: up to 5 suggestions learned from where you saved
@@ -179,6 +183,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdNativeHost(b, stdout)
 	case "telegram":
 		err = cmdTelegram(rest, stdout)
+	case "net":
+		err = cmdNet(rest, stdout)
 	case "pair":
 		err = cmdPair(rest, stdout)
 	case "unpair":
@@ -456,8 +462,8 @@ func cmdProbe(args []string, w io.Writer) error {
 }
 
 type addFlags struct {
-	to, name, sha, dup, rmode *string
-	asJSON, all, yes          *bool
+	to, name, sha, dup, rmode, segs *string
+	asJSON, all, yes                *bool
 }
 
 func newAddFlags(name string) (*flag.FlagSet, addFlags) {
@@ -468,6 +474,7 @@ func newAddFlags(name string) (*flag.FlagSet, addFlags) {
 		sha:    fs.String("sha256", "", ""),
 		dup:    fs.String("dup", "", ""),
 		rmode:  fs.String("resume-mode", "", ""),
+		segs:   fs.String("segments", "", ""),
 		asJSON: fs.Bool("json", false, ""),
 		all:    fs.Bool("all", false, ""),
 		yes:    fs.Bool("y", false, ""),
@@ -510,7 +517,7 @@ func cmdAdd(args []string, w io.Writer) error {
 			dup = "copy"
 		}
 		// The command layer learns from an explicit --to.
-		r := a.dispatch(ctx, "add", []string{u}, map[string]string{"to": *f.to, "name": *f.name, "sha256": *f.sha, "dup": dup, "resume-mode": *f.rmode})
+		r := a.dispatch(ctx, "add", []string{u}, map[string]string{"to": *f.to, "name": *f.name, "sha256": *f.sha, "dup": dup, "resume-mode": *f.rmode, "segments": *f.segs})
 		if err := resultErr(r); err != nil {
 			return fmt.Errorf("%s: %w", u, err)
 		}
@@ -636,7 +643,7 @@ func cmdGet(args []string, w, ew io.Writer) error {
 		if p.probed != nil && p.probed.Type != nil {
 			kind = p.probed.Type.Kind
 		}
-		flags := map[string]string{"name": *f.name, "sha256": sha, "resume-mode": *f.rmode, "reason": reason, "kind": kind}
+		flags := map[string]string{"name": *f.name, "sha256": sha, "resume-mode": *f.rmode, "reason": reason, "kind": kind, "segments": *f.segs}
 		if p.size > 0 {
 			flags["size"] = strconv.FormatInt(p.size, 10)
 		}

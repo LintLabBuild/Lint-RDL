@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -30,6 +31,16 @@ type Config struct {
 	DiskMinFreeGB   float64
 	MaxParallelJobs int
 	SegmentsPerFile int
+	// SegmentHosts overrides segments_per_file per host (and subdomains).
+	SegmentHosts map[string]int
+	// MaxConnsPerHost caps connections to one host across all jobs.
+	MaxConnsPerHost int
+	// Interfaces: "off" (the OS routes), "auto" (every up adapter with a
+	// default route), or the adapters in InterfaceNames.
+	Interfaces      string
+	InterfaceNames  []string
+	Metered         string // avoid | allow
+	MPTCP           bool
 	SpeedLimit      string // "off" or e.g. "5MB/s"
 	BrowseShowFiles bool
 	BlockExtensions string // off | warn | block
@@ -92,6 +103,9 @@ func Default() *Config {
 		DiskMinFreeGB:    10,
 		MaxParallelJobs:  3,
 		SegmentsPerFile:  1,
+		MaxConnsPerHost:  4,
+		Interfaces:       "off",
+		Metered:          "avoid",
 		SpeedLimit:       "off",
 		BlockExtensions:  "warn",
 		FavoriteFolders:  true,
@@ -293,6 +307,34 @@ func (c *Config) set(key string, v *yamlValue) error {
 		err = scalarInt(&c.MaxParallelJobs)
 	case "segments_per_file":
 		err = scalarInt(&c.SegmentsPerFile)
+	case "max_connections_per_host":
+		err = scalarInt(&c.MaxConnsPerHost)
+	case "segment_hosts":
+		var m map[string]string
+		if m, err = wantMap(v); err == nil {
+			c.SegmentHosts = map[string]int{}
+			for h, s := range m {
+				n, e := strconv.Atoi(s)
+				if e != nil {
+					return fmt.Errorf("segment_hosts.%s: %v", h, e)
+				}
+				c.SegmentHosts[strings.ToLower(h)] = n
+			}
+		}
+	case "interfaces":
+		if v.isList {
+			c.Interfaces, c.InterfaceNames = "list", append([]string{}, v.list...)
+		} else {
+			c.Interfaces, err = wantScalar(v)
+			c.InterfaceNames = nil
+		}
+	case "metered":
+		c.Metered, err = wantScalar(v)
+	case "mptcp":
+		var s string
+		if s, err = wantScalar(v); err == nil {
+			c.MPTCP, err = parseBool(s)
+		}
 	case "chunk_mb":
 		err = scalarInt(&c.ChunkMB)
 	case "stall_seconds":
@@ -399,6 +441,36 @@ func (c *Config) Validate() error {
 	}
 	if c.SegmentsPerFile < 1 || c.SegmentsPerFile > 16 {
 		return fmt.Errorf("segments_per_file must be 1..16")
+	}
+	if c.MaxConnsPerHost < 1 || c.MaxConnsPerHost > 32 {
+		return fmt.Errorf("max_connections_per_host must be 1..32")
+	}
+	for h, n := range c.SegmentHosts {
+		if !validHostName(h) {
+			return fmt.Errorf("segment_hosts: %q must be a plain host name like huggingface.co", h)
+		}
+		if n < 1 || n > 16 {
+			return fmt.Errorf("segment_hosts.%s must be 1..16", h)
+		}
+	}
+	switch c.Interfaces {
+	case "off", "auto":
+	case "list":
+		if len(c.InterfaceNames) == 0 {
+			return fmt.Errorf("interfaces: give adapter names (see `rdl net list`), auto, or off")
+		}
+		for _, n := range c.InterfaceNames {
+			if strings.TrimSpace(n) == "" || len(n) > 128 || strings.ContainsAny(n, "\x00\r\n") {
+				return fmt.Errorf("interfaces: %q is not an adapter name", n)
+			}
+		}
+	default:
+		return fmt.Errorf("interfaces must be off, auto or a list of adapter names")
+	}
+	switch c.Metered {
+	case "avoid", "allow":
+	default:
+		return fmt.Errorf("metered must be avoid or allow")
 	}
 	if c.ChunkMB < 1 || c.ChunkMB > 1024 {
 		return fmt.Errorf("chunk_mb must be 1..1024")
@@ -587,6 +659,29 @@ func (c *Config) Render() string {
 	kv("disk_min_free_gb", strconv.FormatFloat(c.DiskMinFreeGB, 'f', -1, 64))
 	kv("max_parallel_jobs", strconv.Itoa(c.MaxParallelJobs))
 	kv("segments_per_file", strconv.Itoa(c.SegmentsPerFile))
+	kv("max_connections_per_host", strconv.Itoa(c.MaxConnsPerHost))
+	b.WriteString("# Connections per download for these hosts (and their subdomains), e.g. huggingface.co: 4\n")
+	b.WriteString("segment_hosts:\n")
+	segHosts := make([]string, 0, len(c.SegmentHosts))
+	for h := range c.SegmentHosts {
+		segHosts = append(segHosts, h)
+	}
+	sort.Strings(segHosts)
+	for _, h := range segHosts {
+		b.WriteString("  " + h + ": " + strconv.Itoa(c.SegmentHosts[h]) + "\n")
+	}
+	b.WriteString("# Network adapters for segmented downloads: off (as the OS routes) | auto | [Wi-Fi, Ethernet] (see `rdl net list`)\n")
+	if c.Interfaces == "list" {
+		names := make([]string, len(c.InterfaceNames))
+		for i, n := range c.InterfaceNames {
+			names[i] = quoteYAML(n)
+		}
+		kv("interfaces", "["+strings.Join(names, ", ")+"]")
+	} else {
+		kv("interfaces", quoteYAML(c.Interfaces))
+	}
+	kv("metered", quoteYAML(c.Metered)+"  # avoid = auto skips likely metered adapters (phone tethering, mobile broadband)")
+	kv("mptcp", strconv.FormatBool(c.MPTCP)+"  # Linux Multipath TCP; only helps if the server supports it")
 	kv("speed_limit", quoteYAML(c.SpeedLimit))
 	kv("browse_show_files", strconv.FormatBool(c.BrowseShowFiles))
 	kv("block_extensions", quoteYAML(c.BlockExtensions))

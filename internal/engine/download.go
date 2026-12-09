@@ -138,8 +138,18 @@ func (m *Manager) commit(jr *jobRun, j *state.Job) error {
 	*jr.job = *j
 	jr.job.State = keep
 	jr.job.UpdatedAt = time.Now().UTC()
-	jr.written.Store(j.Written)
+	jr.written.Store(savedBytes(j))
 	return m.o.Journal.Save(jr.job)
+}
+
+// savedBytes is how much of the file is on disk, for progress: the sum
+// of all segments for a segmented job (Written is only its in-order
+// prefix).
+func savedBytes(j *state.Job) int64 {
+	if j.Seg != nil {
+		return j.Seg.DoneBytes()
+	}
+	return j.Written
 }
 
 // checkpointPart fsyncs the part file and records its length and hash
@@ -187,6 +197,10 @@ func (m *Manager) attempt(ctx context.Context, jr *jobRun) error {
 		return &attemptError{kind: kindPermanent, err: err}
 	} else if !strings.EqualFold(real, j.Dir) {
 		return permErr("save folder %s now points to %s; refusing", j.Dir, real)
+	}
+
+	if handled, err := m.trySegmented(ctx, jr, &j); handled {
+		return err
 	}
 
 	p, err := m.openPart(&j)
@@ -245,7 +259,16 @@ func (m *Manager) attempt(ctx context.Context, jr *jobRun) error {
 			req.Header.Set("If-Range", j.LastModified)
 		}
 	}
-	resp, err := m.client.Do(req)
+	paths, err := m.netPaths(false)
+	if err != nil {
+		return retryErr("%v", err)
+	}
+	release, err := m.hostSlot(ctx, hostOf(j.URL))
+	if err != nil {
+		return err
+	}
+	defer release()
+	resp, err := paths[0].client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -436,30 +459,41 @@ func (m *Manager) checkStatus(jr *jobRun, j *state.Job, p *partFile, resp *http.
 		}
 		return 0, restart("server says the range is invalid (file shrank or changed); restarting from 0")
 
+	default:
+		if err := statusErr(j.ID, code, h, p.written); err != nil {
+			return 0, err
+		}
+		return 0, permErr("server answered %d %s", code, http.StatusText(code))
+	}
+}
+
+// statusErr maps the error statuses shared by single-stream and segmented
+// downloads (busy, access denied, gone, server error). It returns nil for
+// any other status. have is the number of bytes already saved.
+func statusErr(id string, code int, h http.Header, have int64) error {
+	switch {
 	case code == http.StatusTooManyRequests || code == http.StatusServiceUnavailable:
 		w := parseRetryAfter(h.Get("Retry-After"), time.Now())
-		return 0, &attemptError{kind: kindRetry, wait: w, err: fmt.Errorf("server busy (%d)", code)}
+		return &attemptError{kind: kindRetry, wait: w, busy: true, err: fmt.Errorf("server busy (%d)", code)}
 
 	case code == http.StatusUnauthorized || code == http.StatusForbidden:
 		msg := fmt.Sprintf("access denied (%d); if this was a signed link it expired, re-requesting the original URL", code)
-		if p.written > 0 {
-			msg += fmt.Sprintf(". If it keeps failing, give a new link with: rdl relink %s <url> (the %s already saved is kept)", j.ID, policy.HumanBytes(p.written))
+		if have > 0 {
+			msg += fmt.Sprintf(". If it keeps failing, give a new link with: rdl relink %s <url> (the %s already saved is kept)", id, policy.HumanBytes(have))
 		}
-		return 0, &attemptError{kind: kindRetry, auth: true, err: errors.New(msg)}
+		return &attemptError{kind: kindRetry, auth: true, err: errors.New(msg)}
 
 	case code == http.StatusNotFound || code == http.StatusGone:
-		if p.written > 0 {
-			return 0, permErr("the file is no longer at this link (%d): an expired temporary link, or it was removed. "+
-				"The %s already saved is kept; continue with a new link: rdl relink %s <url>", code, policy.HumanBytes(p.written), j.ID)
+		if have > 0 {
+			return permErr("the file is no longer at this link (%d): an expired temporary link, or it was removed. "+
+				"The %s already saved is kept; continue with a new link: rdl relink %s <url>", code, policy.HumanBytes(have), id)
 		}
-		return 0, permErr("the file doesn't exist at this link (%d): wrong link, removed, or an expired temporary link", code)
+		return permErr("the file doesn't exist at this link (%d): wrong link, removed, or an expired temporary link", code)
 
 	case code == http.StatusRequestTimeout || code >= 500:
-		return 0, retryErr("server error %d", code)
-
-	default:
-		return 0, permErr("server answered %d %s", code, http.StatusText(code))
+		return retryErr("server error %d", code)
 	}
+	return nil
 }
 
 // acceptHeaders checks content type and picks the file name on the first
@@ -685,7 +719,7 @@ func (m *Manager) finish(jr *jobRun, j *state.Job, p *partFile) error {
 	sum := hex.EncodeToString(p.h.Sum(nil))
 	if j.ExpectedSHA256 != "" && !strings.EqualFold(sum, j.ExpectedSHA256) {
 		p.reset()
-		j.Written, j.HashState = 0, nil
+		j.Written, j.HashState, j.Seg = 0, nil, nil
 		m.commit(jr, j)
 		return permErr("SHA-256 mismatch: got %s, expected %s (partial data discarded)", sum, j.ExpectedSHA256)
 	}
@@ -719,6 +753,7 @@ func (m *Manager) finish(jr *jobRun, j *state.Job, p *partFile) error {
 	j.SHA256 = sum
 	j.Verified = j.ExpectedSHA256 != ""
 	j.HashState = nil
+	j.Seg = nil
 	j.DoneAt = time.Now().UTC()
 	j.Error = ""
 	m.commit(jr, j)

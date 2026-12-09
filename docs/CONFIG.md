@@ -15,7 +15,12 @@ remote interface can change it.
 | `default_root` | first root | Where `--to` is relative to, and the default destination |
 | `disk_min_free_gb` | `10` | Safety margin that must stay free on the drive |
 | `max_parallel_jobs` | `3` | Concurrent downloads (1–32) |
-| `segments_per_file` | `1` | Reserved for parallel ranges (not used yet) |
+| `segments_per_file` | `1` | Connections per download (1–16). Above 1, downloads use parallel segments when the server allows it ([NETWORK.md](NETWORK.md)). `rdl get/add --segments N` sets it per job. |
+| `segment_hosts` | (none) | Per-host override, a section of `host: N` lines (subdomains included), e.g. `huggingface.co: 4`. Wins over `segments_per_file`. Edit the file to change it. |
+| `max_connections_per_host` | `4` | Connections to one host across all jobs (1–32) |
+| `interfaces` | `off` | Network adapters for segmented downloads: `off` (the OS routes), `auto` (every up adapter with a default route; no VPNs, and nothing while a VPN is up), or a list like `[Ethernet, Wi-Fi]` from `rdl net list` (VPNs only this way). See [NETWORK.md](NETWORK.md). |
+| `metered` | `avoid` | `avoid`: `auto` skips adapters that look metered (phone tethering, mobile broadband). `allow`: use them. |
+| `mptcp` | `false` | Linux Multipath TCP on every connection. Only helps when the server supports MPTCP; falls back to TCP otherwise. |
 | `speed_limit` | `off` | Global cap, e.g. `5MB/s` |
 | `browse_show_files` | `false` | Whether remote `ls` shows file names (the CLI always does) |
 | `block_extensions` | `warn` | `off` / `warn` / `block` for executable types (`.exe`, `.msi`, `.ps1`, `.lnk`, ...) |

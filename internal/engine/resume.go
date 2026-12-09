@@ -115,6 +115,10 @@ func (m *Manager) Relink(id, rawURL, sha256 string) error {
 		return fmt.Errorf("job %s can't be relinked (%s)", id, jr.job.State)
 	}
 	j := jr.job
+	// A new server may not answer ranges like the old one: keep the
+	// in-order prefix and let the next attempt decide about segments.
+	segToSingle(j)
+	j.SegOff = false
 	if sha256 != "" {
 		if j.ExpectedSHA256 != "" && j.ExpectedSHA256 != sha256 {
 			return fmt.Errorf("job %s already expects SHA-256 %s", id, j.ExpectedSHA256)

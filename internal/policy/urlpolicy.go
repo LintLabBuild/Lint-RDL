@@ -5,6 +5,7 @@ package policy
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"net"
@@ -383,6 +384,17 @@ type ClientOptions struct {
 	ResponseHeaderTimeout time.Duration
 	// OnRedirect is called for every redirect hop that passed policy.
 	OnRedirect func(req *http.Request, via []*http.Request)
+	// Pin, if set, runs on every socket right after the policy's own
+	// address check passed (e.g. pinning it to a network adapter). It can
+	// never replace the check.
+	Pin func(network, address string, c syscall.RawConn) error
+	// LocalAddr is the source address (e.g. of the pinned adapter).
+	LocalAddr net.Addr
+	// HTTP1 turns HTTP/2 off, so that every request of a segmented
+	// download gets its own TCP connection.
+	HTTP1 bool
+	// MPTCP asks for Multipath TCP (Linux; falls back to TCP).
+	MPTCP bool
 }
 
 // NewClient returns an http.Client that enforces the policy on every hop
@@ -398,6 +410,10 @@ func (p *URLPolicy) NewClient(o ClientOptions) *http.Client {
 		Timeout:   o.ConnectTimeout,
 		KeepAlive: 30 * time.Second,
 		Control:   p.Control,
+		LocalAddr: o.LocalAddr,
+	}
+	if o.MPTCP {
+		dialer.SetMultipathTCP(true)
 	}
 	tr := &http.Transport{
 		Proxy:                 nil, // never the system proxy (spec §6 rule 7)
@@ -410,6 +426,10 @@ func (p *URLPolicy) NewClient(o ClientOptions) *http.Client {
 		ExpectContinueTimeout: time.Second,
 		DisableCompression:    true, // we ask for identity and handle encoding ourselves
 	}
+	if o.HTTP1 {
+		tr.ForceAttemptHTTP2 = false
+		tr.TLSNextProto = map[string]func(string, *tls.Conn) http.RoundTripper{}
+	}
 	if p.Proxy != nil {
 		proxyURL := p.Proxy
 		tr.Proxy = func(*http.Request) (*url.URL, error) { return proxyURL, nil }
@@ -420,6 +440,17 @@ func (p *URLPolicy) NewClient(o ClientOptions) *http.Client {
 			dialer.Control = pp.Control
 		} else {
 			dialer.Control = nil
+		}
+	}
+	if o.Pin != nil {
+		check, pin := dialer.Control, o.Pin
+		dialer.Control = func(network, address string, c syscall.RawConn) error {
+			if check != nil {
+				if err := check(network, address, c); err != nil {
+					return err
+				}
+			}
+			return pin(network, address, c)
 		}
 	}
 	return &http.Client{

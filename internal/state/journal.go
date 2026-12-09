@@ -71,6 +71,18 @@ type Job struct {
 	Written   int64  `json:"written"`              // bytes durably on disk (fsync'd)
 	HashState []byte `json:"hash_state,omitempty"` // sha256 state at Written
 
+	// Segments is the number of parallel connections asked for this job
+	// (0 = config default). See Seg.
+	Segments int `json:"segments,omitempty"`
+	// SegOff: this server can't be downloaded in segments (no working
+	// ranges, no strong validator, unknown size); use one connection.
+	SegOff bool `json:"seg_off,omitempty"`
+	// Seg is the state of a segmented download. While it is set, Written
+	// is still the in-order durable prefix [0, Written) (so any code, or
+	// an older rdl, that ignores Seg stays correct), and HashState is
+	// unused (Seg has its own hash state for the in-order prefix).
+	Seg *SegState `json:"seg,omitempty"`
+
 	State    JobState `json:"state"`
 	Error    string   `json:"error,omitempty"`
 	Notice   string   `json:"notice,omitempty"` // e.g. "file changed on server, restarted"
@@ -89,6 +101,69 @@ type Job struct {
 	SHA256     string    `json:"sha256,omitempty"` // computed hash of the finished file
 	Verified   bool      `json:"verified,omitempty"`
 	DoneAt     time.Time `json:"done_at,omitempty"`
+}
+
+// SegState is a segmented download: Parts split [0, Size) into ranges;
+// each part has its own durable progress.
+type SegState struct {
+	Size  int64     `json:"size"`
+	Parts []SegPart `json:"parts"`
+	// Hashed: the SHA-256 covers bytes [0, Hashed), which are durable and
+	// in order; HashState is the hash state there.
+	Hashed    int64  `json:"hashed"`
+	HashState []byte `json:"hash_state,omitempty"`
+	// Conns is how many connections the job may use now (lowered when the
+	// server answers 429/503).
+	Conns int `json:"conns"`
+}
+
+// SegPart is one range [Start, End). Done bytes from Start are durable.
+type SegPart struct {
+	Start int64 `json:"start"`
+	End   int64 `json:"end"`
+	Done  int64 `json:"done"`
+}
+
+// DoneBytes is the sum of the durable bytes of all parts.
+func (s *SegState) DoneBytes() int64 {
+	var t int64
+	for _, p := range s.Parts {
+		t += p.Done
+	}
+	return t
+}
+
+// Complete reports whether the part is fully on disk.
+func (p SegPart) Complete() bool { return p.Done >= p.End-p.Start }
+
+// Prefix returns the end of the in-order durable prefix [0, x).
+func (s *SegState) Prefix() int64 {
+	var cur int64
+	for _, p := range s.Parts { // parts are sorted by Start
+		if p.Start != cur {
+			break
+		}
+		cur = p.Start + p.Done
+		if !p.Complete() {
+			break
+		}
+	}
+	return cur
+}
+
+// Valid reports whether the parts are sorted and exactly cover [0, Size).
+func (s *SegState) Valid() bool {
+	if s == nil || s.Size <= 0 || len(s.Parts) == 0 {
+		return false
+	}
+	var cur int64
+	for _, p := range s.Parts {
+		if p.Start != cur || p.End <= p.Start || p.Done < 0 || p.Done > p.End-p.Start {
+			return false
+		}
+		cur = p.End
+	}
+	return cur == s.Size && s.Hashed >= 0 && s.Hashed <= s.Prefix()
 }
 
 var idRe = regexp.MustCompile(`^[a-z0-9]{4,32}$`)
