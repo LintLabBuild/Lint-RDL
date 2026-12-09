@@ -160,6 +160,11 @@ func (d *decoder) integer() (int64, error) {
 	if s == "" || s == "-" || s == "-0" || (len(s) > 1 && s[0] == '0') || (len(s) > 2 && s[0] == '-' && s[1] == '0') {
 		return 0, bad("malformed integer %q", s)
 	}
+	for i, c := range s {
+		if (c < '0' || c > '9') && !(i == 0 && c == '-') {
+			return 0, bad("malformed integer %q", s)
+		}
+	}
 	n, err := strconv.ParseInt(s, 10, 64)
 	if err != nil {
 		return 0, bad("malformed integer %q", s)
@@ -246,4 +251,3 @@ func Encode(v any) []byte {
 	enc(v)
 	return out
 }
-
