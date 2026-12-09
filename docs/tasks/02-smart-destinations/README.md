@@ -1,5 +1,5 @@
 # 02 · Smart destinations v1
-**Status:** 🔎 in review · **Issue:** #6 (v1 only) · **PR:** [#12](https://github.com/LintLabBuild/Lint-RDL/pull/12)
+**Status:** 🔎 in review (reviewed: approve with notes) · **Issue:** #6 (v1 only) · **PR:** [#12](https://github.com/LintLabBuild/Lint-RDL/pull/12)
 
 ## Goal
 Every download costs a "where does this go?" decision. rdl now suggests the
@@ -107,4 +107,50 @@ go test ./internal/places ./internal/command ./internal/adapters/mcp
 ```
 
 ## Review
-(Filled by the reviewer.)
+**Verdict: APPROVE WITH NOTES** (after the fixes below).
+
+**Checked**
+- Read the whole diff against #6 and HANDOFF step 2.
+- Security: suggestions, parents, children and moves all go through
+  `ResolveDir` / `CheckFinalPath`, so `..`, hidden, denied and symlinked-out
+  folders are refused (also tried by hand: `move <id> ../`, `.hidden`, a link
+  to `/etc`). Moves never overwrite. Only the owner marks parents, and users
+  and agents move only their own jobs. Agents never teach the ranker, and MCP
+  `add` can't set a reason. `places.json` is written atomically, `0600`.
+- Ranking: decay and pruning maths, cap 5, nested parents (the longest
+  wins), a choice exactly at the parent, children newest first, reason and
+  label text, deleted folders.
+- By hand in a scratch state with the test server: `suggest`, `add --to`,
+  `suggest` again, `folders parent add`, the `rdl get` picker (Enter, then
+  the parent's newest child), `move` (same folder, outside, hidden, symlink),
+  `why`.
+- `gofmt`; `go vet` for linux, windows and darwin; `go test -race ./...`;
+  `places`, `command` and `engine` with `-count=2`. CI on Ubuntu and Windows
+  (including staticcheck).
+
+**Problems found and fixed** (commit "02 review: ...")
+- Marking the default save folder as a parent collapsed every suggestion
+  into one `dl ▸` entry. It is now refused (`TestParentOwnerOnly`).
+- `places.json` was read whole at any size, and recorded paths were
+  resolved (stat'ed, and on Windows a `\\server\share` path would reach the
+  network) before being refused. Now a file over 4 MB is ignored, and only
+  folders inside a save folder are resolved (`TestHostileFile`).
+- A failed move always said "another drive, or in use?". It now tells
+  cross-drive (EXDEV / `ERROR_NOT_SAME_DEVICE`) apart from a file that
+  vanished, for example in a concurrent move (`TestMoveErrorMessages`,
+  `TestConcurrentMoves`).
+- Added a Windows test that the Mark of the Web stays on a moved file
+  (`TestMoveKeepsMarkOfTheWeb`).
+
+**Open items (not blocking)**
+- Two processes recording at once: the last write wins (already listed; the
+  daemon fixes it).
+- A choice is learned when the job is queued, even if the download then
+  fails (for example a 404).
+- `suggest_folder` shows an agent which sites the user downloaded from, but
+  only for the link it asks about. It is read-only and shows only folders
+  that `folders`/`ls` already show.
+- A user's `rdl move` can replace a matching choice the owner made, because
+  the store is shared. That is fine for now.
+- Typed folders still go to `ResolveDir` directly, so a typed UNC path is
+  looked up before it is refused. That code is older than this task.
