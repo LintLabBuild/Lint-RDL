@@ -1,5 +1,5 @@
 # 09 · Power actions: sleep / hibernate / shut down when done
-**Status:** ✅ reviewed · **Issue:** spec section 10 · **PR:** [#22](https://github.com/LintLabBuild/Lint-RDL/pull/22)
+**Status:** 🔶 merged (real sleep/shutdown test pending on the PC) · **Issue:** spec section 10 · **PR:** [#22](https://github.com/LintLabBuild/Lint-RDL/pull/22)
 
 ## Goal
 Start a big model set overnight or from the train, then let the PC sleep,
