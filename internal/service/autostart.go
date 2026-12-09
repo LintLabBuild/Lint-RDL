@@ -83,7 +83,9 @@ func (a *Autostart) Unit() string {
 	for _, k := range keys {
 		b.WriteString("Environment=" + systemdQuote(k+"="+a.Env[k]) + "\n")
 	}
-	b.WriteString("ExecStart=" + systemdQuote(a.Exe) + " serve\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=default.target\n")
+	// systemd expands $VAR in ExecStart= (not in Environment=): a literal
+	// "$" in the path is written "$$".
+	b.WriteString("ExecStart=" + strings.ReplaceAll(systemdQuote(a.Exe), "$", "$$") + " serve\nRestart=on-failure\nRestartSec=5\n\n[Install]\nWantedBy=default.target\n")
 	return b.String()
 }
 
