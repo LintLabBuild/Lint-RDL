@@ -374,11 +374,13 @@
     document: [['path', 'M6 3h8l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v4h4'], ['path', 'M8.5 12h7M8.5 15.5h7']],
     program: [['rect', { x: 3, y: 4.5, width: 18, height: 15, rx: 2 }], ['path', 'M3 8.5h18M7 12.5l2.5 2-2.5 2M12 16.5h4']],
     repository: [['circle', { cx: 7, cy: 5.5, r: 2 }], ['circle', { cx: 7, cy: 18.5, r: 2 }], ['circle', { cx: 17, cy: 7.5, r: 2 }], ['path', 'M7 7.5v9M17 9.5c0 4-4 4-8.5 7.5']],
+    torrent: [['path', 'M6 4v7a6 6 0 0 0 12 0V4h-4v7a2 2 0 0 1-4 0V4zM6 8h4M14 8h4']],
     other: [['path', 'M6 3h8l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v4h4']],
     done: [['path', 'M5 12.5l4.5 4.5L19 7.5']],
   };
   function fileKind(j) {
     if (j.kind === 'git') return 'repository';
+    if (j.kind === 'torrent') return 'torrent';
     const m = /\.([a-z0-9]+)$/i.exec(j.name || '');
     if (!m) return 'other';
     const ext = m[1].toLowerCase();
@@ -668,6 +670,11 @@
     else bar.firstChild.style.width = st === 'running' ? '100%' : '0%';
 
     const rate = [];
+    if (st === 'running' && j.kind === 'torrent') {
+      if (j.torrent_state === 'metadata') rate.push('getting the file list from peers');
+      else if (j.torrent_state && j.torrent_state !== 'downloading') rate.push(j.torrent_state);
+      rate.push((j.peers || 0) + (j.peers === 1 ? ' peer' : ' peers'));
+    }
     if (st === 'running' && j.speed > 0) rate.push(bytes(j.speed) + '/s');
     if (st === 'running' && j.eta > 0) rate.push(duration(j.eta) + ' left');
     if (st === 'retrying' && j.next_retry) {
@@ -676,6 +683,7 @@
     }
     let amount;
     if (j.kind === 'git') amount = 'Git clone';
+    else if (j.kind === 'torrent' && !done) amount = (size > 0 ? bytes(j.downloaded) + ' of ' + bytes(size) + ' · ' + Math.floor(pct) + '%' : 'torrent') + ' · ' + (j.torrent_client || 'torrent client');
     else if (done) amount = bytes(size > 0 ? size : j.downloaded) + ' · done';
     else amount = size > 0 ? bytes(j.downloaded) + ' of ' + bytes(size) + ' · ' + Math.floor(pct) + '%' : bytes(j.downloaded);
 
@@ -734,7 +742,8 @@
     }
     if (p.kind !== 'folder') {
       f.push(fact('Size', bytes(p.size)));
-      if (p.kind !== 'git') f.push(fact('Resumable', p.can_resume ? 'yes' : 'no', p.can_resume ? 'good' : '', p.resumable));
+      if (p.kind === 'torrent' && p.torrent) f.push(fact('Client', p.torrent.client || 'off (rdl torrent setup)', p.torrent.client ? 'good' : ''));
+      else if (p.kind !== 'git') f.push(fact('Resumable', p.can_resume ? 'yes' : 'no', p.can_resume ? 'good' : '', p.resumable));
       if (p.sha256) f.push(fact('SHA-256', p.sha256.slice(0, 12) + '…', 'good', p.sha256));
     }
     if (p.signed) f.push(fact('Signed link', p.expires_in ? 'expires in ' + duration(p.expires_in / 1e9) : 'yes'));
@@ -860,6 +869,7 @@
     b.disabled = true;
     const kind = r.type ? r.type.kind : '';
     const common = { to: p.choice.path, reason: p.choice.reason, kind };
+    if (r.kind === 'torrent') common.as = 'torrent';
     let urls = [[p.url, { sha256: r.sha256, size: r.kind === 'file' && r.size > 0 && !r.encoding ? r.size : '' }]];
     if (r.kind === 'folder') urls = r.contents.entries.filter((e) => !e.dir && e.url).map((e) => [e.url, {}]);
     let ok = 0;
