@@ -128,3 +128,39 @@ func TestWebHosts(t *testing.T) {
 		t.Error("hosts without brackets accepted")
 	}
 }
+
+func TestTorrentSection(t *testing.T) {
+	c := Default()
+	if c.TorrentEnabled() || c.Torrent.Remote {
+		t.Fatal("torrents must be off by default, remote add off")
+	}
+	src := c.Render()
+	src = strings.Replace(src, "client: none", "client: qbittorrent", 1)
+	c2, err := Parse(src, "x.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !c2.TorrentEnabled() || c2.TorrentURL() != "http://127.0.0.1:8080" || c2.Torrent.Remote {
+		t.Fatalf("%+v %s", c2.Torrent, c2.TorrentURL())
+	}
+	// A client that is not on this PC needs allow_remote_client.
+	bad := strings.Replace(src, "url: ''", "url: http://192.168.1.20:8080", 1)
+	if _, err := Parse(bad, "x.yaml"); err == nil || !strings.Contains(err.Error(), "torrent.url") {
+		t.Fatalf("LAN client accepted: %v", err)
+	}
+	ok := strings.Replace(bad, "allow_remote_client: false", "allow_remote_client: true", 1)
+	if _, err := Parse(ok, "x.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	ftp := strings.Replace(ok, "http://192.168.1.20:8080", "ftp://192.168.1.20", 1)
+	if _, err := Parse(ftp, "x.yaml"); err == nil {
+		t.Fatal("ftp client URL accepted")
+	}
+	if _, err := Parse(strings.Replace(src, "client: qbittorrent", "client: deluge", 1), "x.yaml"); err == nil {
+		t.Fatal("unknown client accepted")
+	}
+	// No password key exists: it would be refused as unknown.
+	if _, err := Parse(src+"  password: x\n", "x.yaml"); err == nil {
+		t.Fatal("torrent.password accepted in config.yaml")
+	}
+}

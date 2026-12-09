@@ -21,6 +21,7 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/favorites"
 	"github.com/lintlabbuild/lint-rdl/internal/policy"
 	"github.com/lintlabbuild/lint-rdl/internal/state"
+	"github.com/lintlabbuild/lint-rdl/internal/torrent"
 )
 
 // Config mirrors config.yaml. See docs/CONFIG.md.
@@ -64,6 +65,7 @@ type Config struct {
 	Web      WebConfig
 	Telegram TelegramConfig
 	Power    PowerConfig
+	Torrent  TorrentConfig
 
 	path string
 }
@@ -89,6 +91,21 @@ type TelegramConfig struct {
 	// NotifyOwnerAll sends paired owners a message when any job finishes
 	// or fails, not only jobs they added from Telegram.
 	NotifyOwnerAll bool
+}
+
+// TorrentConfig is the torrent section (task 08). rdl has no BitTorrent
+// engine: it hands magnet links and .torrent files to the client named
+// here. The client's password or RPC secret lives in its own user-only
+// file in the config folder (`rdl torrent setup`), never here.
+type TorrentConfig struct {
+	Client string // none | qbittorrent | transmission | aria2
+	URL    string // "" = the client's usual local address
+	User   string
+	// Remote lets Telegram, web, MCP and browser users add torrents
+	// (default: only the owner at the PC's command line can).
+	Remote bool
+	// AllowRemoteClient allows a client address that is not on this PC.
+	AllowRemoteClient bool
 }
 
 // PowerConfig is the power section (phase 2).
@@ -119,6 +136,7 @@ func Default() *Config {
 		RetryAfterCapSec: 3600,
 		Web:              WebConfig{Enabled: false, Bind: "127.0.0.1:8765"},
 		Power:            PowerConfig{CountdownSeconds: 60},
+		Torrent:          TorrentConfig{Client: "none"},
 	}
 }
 
@@ -401,6 +419,29 @@ func (c *Config) set(key string, v *yamlValue) error {
 				}
 			}
 		}
+	case "torrent":
+		var m map[string]string
+		if m, err = wantMap(v); err == nil {
+			for k, s := range m {
+				switch k {
+				case "client":
+					c.Torrent.Client = strings.ToLower(s)
+				case "url":
+					c.Torrent.URL = s
+				case "user":
+					c.Torrent.User = s
+				case "remote":
+					c.Torrent.Remote, err = parseBool(s)
+				case "allow_remote_client":
+					c.Torrent.AllowRemoteClient, err = parseBool(s)
+				default:
+					err = fmt.Errorf("unknown key torrent.%s", k)
+				}
+				if err != nil {
+					return err
+				}
+			}
+		}
 	case "power":
 		var m map[string]string
 		if m, err = wantMap(v); err == nil {
@@ -505,7 +546,33 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("web.hosts: %q must be a plain host name like rdl.example.ts.net (no scheme, port or path)", h)
 		}
 	}
+	switch c.Torrent.Client {
+	case "", torrent.KindNone:
+	case torrent.KindQBittorrent, torrent.KindTransmission, torrent.KindAria2:
+		if _, err := torrent.CheckEndpoint(c.TorrentURL(), c.Torrent.AllowRemoteClient); err != nil {
+			return fmt.Errorf("torrent.url: %v", err)
+		}
+	default:
+		return fmt.Errorf("torrent.client must be none, qbittorrent, transmission or aria2")
+	}
+	if strings.ContainsAny(c.Torrent.User, "\r\n\x00") {
+		return fmt.Errorf("torrent.user: invalid characters")
+	}
 	return nil
+}
+
+// TorrentEnabled reports whether a torrent client is configured.
+func (c *Config) TorrentEnabled() bool {
+	return c.Torrent.Client != "" && c.Torrent.Client != torrent.KindNone
+}
+
+// TorrentURL is the client address (the client's usual local address if
+// torrent.url is empty).
+func (c *Config) TorrentURL() string {
+	if c.Torrent.URL != "" {
+		return c.Torrent.URL
+	}
+	return torrent.DefaultURL(c.Torrent.Client)
 }
 
 func validHostName(h string) bool {
@@ -712,6 +779,17 @@ func (c *Config) Render() string {
 	b.WriteString("  enabled: " + strconv.FormatBool(c.Telegram.Enabled) + "  # bot token: `rdl telegram setup` (kept in its own file, never here)\n")
 	b.WriteString("  allow_groups: " + strconv.FormatBool(c.Telegram.AllowGroups) + "  # false = group chats are ignored\n")
 	b.WriteString("  notify_owner_all: " + strconv.FormatBool(c.Telegram.NotifyOwnerAll) + "  # true = owners hear about every finished job\n")
+	b.WriteString("# Torrents go to your own client (see docs/TORRENTS.md); off by default. Password: `rdl torrent setup` (own file, never here)\n")
+	b.WriteString("torrent:\n")
+	tc := c.Torrent.Client
+	if tc == "" {
+		tc = "none"
+	}
+	b.WriteString("  client: " + quoteYAML(tc) + "  # none | qbittorrent | transmission | aria2\n")
+	b.WriteString("  url: " + quoteYAML(c.Torrent.URL) + "  # empty = the client's usual address on 127.0.0.1\n")
+	b.WriteString("  user: " + quoteYAML(c.Torrent.User) + "\n")
+	b.WriteString("  remote: " + strconv.FormatBool(c.Torrent.Remote) + "  # true = Telegram, web, MCP and browser users may add torrents too\n")
+	b.WriteString("  allow_remote_client: " + strconv.FormatBool(c.Torrent.AllowRemoteClient) + "  # true = the client may be on another computer\n")
 	b.WriteString("power:\n")
 	b.WriteString("  countdown_seconds: " + strconv.Itoa(c.Power.CountdownSeconds) + "\n")
 	b.WriteString("  agent_can_power: " + strconv.FormatBool(c.Power.AgentCanPower) + "\n")
