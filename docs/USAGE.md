@@ -304,6 +304,28 @@ In Telegram: send a link (or `/add <link>`), then `/list`, `/status`,
 `/whoami`, `/help`. Each paired account acts as `telegram:<user id>` with its
 role: a user sees only their own downloads.
 
+## Torrents
+
+Off by default. rdl hands magnet links and `.torrent` files to **your own**
+torrent client (qBittorrent, Transmission or aria2 on this PC) and shows the
+progress; the client downloads, checks every piece and seeds. Full guide:
+[TORRENTS.md](TORRENTS.md). rdl is not built for piracy: you are responsible
+for what you download.
+
+| Command | What it does |
+|---|---|
+| `rdl torrent setup [--client c] [--url u] [--user n]` | Asks for the client, address, user and password (hidden), tests the connection, stores the password in `torrent-secret` (`0600`) in the config folder and sets `torrent.client`. Restart `rdl serve` afterwards |
+| `rdl torrent status` | Client, address, whether the connection works, remote add on or off (the password is never shown) |
+| `rdl torrent disable` | Torrents off, stored password deleted (torrents stay in your client) |
+| `rdl probe <magnet\|.torrent link\|file.torrent>` | A `.torrent`'s name, files, sizes, info-hash and trackers before anything starts; for a magnet the name and trackers |
+| `rdl get\|add <magnet\|.torrent link\|file.torrent>` | Hands it to the client with the chosen save folder; `rdl list` shows `running (torrent: stalled, 4 peers)` |
+| `rdl pause\|resume <id>` | Also paused / resumed in the client |
+| `rdl cancel <id> [--delete-data]` | Removes it from the client; the downloaded data is kept unless `--delete-data` (owner only) |
+
+Only the owner at the PC's command line can add torrents unless
+`torrent.remote: true`. `rdl verify` and `rdl move` don't apply to torrents:
+the client checked every piece, and moving is done in the client.
+
 ## AI agents
 
 `rdl mcp` is an MCP server for AI agents; `rdl mcp --print-config` prints the

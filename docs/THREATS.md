@@ -235,3 +235,25 @@ the PC can load one.
 folder paths in the chat. Whoever holds a paired phone, unlocked, controls
 that account's downloads. Pending pairing codes and buttons are kept in
 memory only: a service restart cancels them.
+
+## Torrents (`internal/torrent`, task 08)
+
+| Threat | Defence | Test |
+|---|---|---|
+| rdl becomes a piracy tool, or torrents reach the PC by surprise | Off by default (`torrent.client: none`): magnet links and "as torrent" requests are refused with `ErrTorrentOff`; only the owner turns it on at the PC. rdl has no BitTorrent engine, doesn't search and lists no sites | `TestTorrentOffByDefault`, `TestTorrentRefusedWithoutClient`, `TestTorrentCLI` |
+| A remote user (Telegram, web, MCP, browser) adds torrents | Only the owner at the PC's command line (role owner, via `cli`) unless `torrent.remote: true`; probe of a magnet too. A local `.torrent` file is accepted only from the PC, always | `TestTorrentRemoteAdd`, `TestMagnetRefusedFromTelegram` |
+| SSRF through the torrent client address (`torrent.url` pointing at the router, a NAS or cloud metadata) | The address must be `http`/`https`, without user info, query or fragment, and loopback (`127.0.0.0/8`, `::1`, `localhost`) unless `allow_remote_client`; the dialer re-checks the real address is loopback (no DNS tricks), redirects are never followed, no proxy; rdl only builds URLs under that one address | `TestCheckEndpoint`, `TestNoRedirectsNoPivot`, `TestTorrentSection` |
+| `.torrent` link fetched from a private address | Fetched with the engine's policy-checked client (public addresses only, ≤ 10 MB, 1 min) | `TestTorrentLinkFetchAndProbe` |
+| Hostile `.torrent` files: huge, deeply nested, millions of values, overlong numbers, bad structure | Bencode parser: ≤ 10 MB, depth ≤ 64, ≤ 2 million values, integers and lengths checked, sorted unique keys, nothing after the end; fuzzed | `TestRejectsMalformed`, `FuzzBencode` |
+| A torrent's file paths escape the save folder (`..`, absolute, `\`, `:`) in a buggy client | Such torrents are refused before they are handed over | `TestRejectsMalformed` |
+| The save folder is outside the save folders | `ResolveDir` at add time, re-checked (real path unchanged) before the hand-over | `TestTorrentSaveFolderPolicy` |
+| The client password leaks (config, logs, journal, URLs, error messages) | Stored in `torrent-secret` (`0600`), never in `config.yaml`; sent only in the request body or Authorization header, never in a URL; every adapter error has the secret replaced by `***`; never printed by `setup`/`status` | `TestSecretFile`, `TestRedactsSecret`, `TestAdaptersFullCycle`, `TestTorrentCLI` (audit log, journal, output) |
+| A cancel deletes someone's downloaded data | Cancel removes the torrent from the client and keeps the data; `--delete-data` is owner-only | `TestTorrentLifecycle`, `TestTorrentCancelDeleteData`, `TestTorrentRemoteAdd` |
+| rdl reads or runs what the client downloaded | rdl never opens the files: done means the client reported it complete (its piece hashes), `verify` and `move` refuse torrent jobs | `TestTorrentJobLifecycle` |
+| A down client makes rdl spin | Client errors use the normal back-off; wrong credentials fail the job | `TestTorrentClientDownBacksOff`, `TestTorrentWrongPasswordFails` |
+
+**Honest limits:** the client itself talks to peers and trackers, which see
+your IP address; that is how BitTorrent works and is the client's
+business (use its own proxy/VPN settings). With `allow_remote_client: true`
+over plain `http`, the password crosses the network in the clear: use
+`https` or a tunnel.

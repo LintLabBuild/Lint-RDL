@@ -72,6 +72,10 @@ for piracy:
   playlists (`.m3u8`, `.mpd`) are refused. They offer playback, not files.
 - **Web pages** (login pages, social posts) are refused as "not a file". Use the
   direct file link.
+- **Torrents** go to **your own** torrent client (qBittorrent, Transmission or
+  aria2), only if you turn that on at the PC (`rdl torrent setup`); rdl has no
+  BitTorrent engine, doesn't search for torrents and lists no sites. You are
+  responsible for what you download. See [TORRENTS.md](docs/TORRENTS.md).
 - **MEGA** is not supported yet: its files are encrypted on the server and only
   your browser can decrypt them.
 
@@ -85,7 +89,7 @@ for piracy:
 | Sleep/shutdown when done | next |
 | Browser extension: send downloads from Chrome, Edge, Brave or Firefox to rdl | 🔎 in review ([#1](https://github.com/LintLabBuild/Lint-RDL/issues/1)) |
 | Faster downloads: parallel connections, Wi-Fi + Ethernet + hotspot together ([NETWORK.md](docs/NETWORK.md)) | 🔎 in review ([#2](https://github.com/LintLabBuild/Lint-RDL/issues/2)); mirrors later |
-| Bring your own torrent client (qBittorrent, Transmission, Deluge, aria2...) | [#4](https://github.com/LintLabBuild/Lint-RDL/issues/4) |
+| Bring your own torrent client (qBittorrent, Transmission, aria2; [TORRENTS.md](docs/TORRENTS.md)) | 🔎 in review ([#4](https://github.com/LintLabBuild/Lint-RDL/issues/4)); Deluge later |
 | AI agents via MCP (`rdl mcp`) | [#9](https://github.com/LintLabBuild/Lint-RDL/issues/9) |
 | Telegram bot | 🔎 in review |
 | More chat apps (Discord, Slack, Matrix) | planned |
@@ -111,6 +115,7 @@ go test -race ./...
 [Reporting vulnerabilities](docs/SECURITY.md) ·
 [Browser extension](docs/BROWSER.md) ·
 [Telegram bot](docs/TELEGRAM.md) ·
+[Torrents](docs/TORRENTS.md) ·
 [AI agents (MCP)](docs/MCP.md) ·
 [Remote access](docs/TUNNELS.md) ·
 [Writing adapters](docs/ADAPTERS.md) ·

@@ -43,6 +43,11 @@ remote interface can change it.
 | `telegram.enabled` | `false` | Start the Telegram bot in `rdl serve` ([TELEGRAM.md](TELEGRAM.md)); `rdl telegram setup` sets it. The token is never in this file |
 | `telegram.allow_groups` | `false` | Answer paired users in group chats too (off: group chats are ignored) |
 | `telegram.notify_owner_all` | `false` | Paired owners get a message for every finished or failed job, not only their own |
+| `torrent.client` | `none` | `none`, `qbittorrent`, `transmission` or `aria2`: the client magnet links and `.torrent` files are handed to ([TORRENTS.md](TORRENTS.md)). `rdl torrent setup` sets it |
+| `torrent.url` | `''` | The client's address; empty = its usual local one (`http://127.0.0.1:8080`, `:9091/transmission/rpc`, `:6800/jsonrpc`). Must be loopback unless `allow_remote_client` |
+| `torrent.user` | `''` | User name for qBittorrent or Transmission. The password is never in this file |
+| `torrent.remote` | `false` | `true` lets Telegram, web, MCP and browser users add torrents; otherwise only the owner at the PC's command line can |
+| `torrent.allow_remote_client` | `false` | `true` allows a client address on another computer (still `http`/`https` only) |
 | `power.countdown_seconds`, `power.agent_can_power` | `60`, `false` | Phase 2 |
 
 The **web password** is never in this file: `rdl web password` stores a
@@ -53,6 +58,10 @@ The **Telegram bot token** is never in this file either: `rdl telegram setup`
 stores it in `telegram-token` (`0600`) in the config folder, encrypted for
 your Windows account with DPAPI on Windows. Paired Telegram accounts are in
 `telegram-paired.json` (`0600`) in the state folder.
+
+The **torrent client's password or RPC secret** is never in this file:
+`rdl torrent setup` stores it in `torrent-secret` (`0600`) in the config
+folder; `rdl torrent disable` deletes it.
 
 State (journal, audit log, lock) lives in `%LOCALAPPDATA%\rdl` or
 `~/.local/state/rdl`; `RDL_STATE_DIR` overrides it. Partial files live in a
