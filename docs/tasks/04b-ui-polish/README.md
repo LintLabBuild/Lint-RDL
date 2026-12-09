@@ -57,11 +57,13 @@ All in `internal/webui/static` (`app.css`, `app.js`, `index.html`):
 - **Paths relative to their save folder**: `to Downloads › Projects ›
   Lint-RDL` (deepest matching save folder or pinned folder, its label first;
   outside any save folder the path is shown as it is). The full path is in
-  the tooltip. When a path is too long it is cut at the **start**
-  (`…jects › A very long folder`), so the last folder stays visible (review
-  note from task 04): a right-to-left box with an isolated left-to-right
-  text inside. The same in the add card ("to Downloads › Models"), the
-  folder dialog, and the folders view.
+  the tooltip. When a path is too long, **whole segments** are dropped
+  from the start (`… › Games › Cyberpunk 2077 › Mods`), so the last folder
+  stays visible (review note from task 04); only when the last segment
+  alone doesn't fit is its end cut with "…". Done in `app.js` by measuring
+  the element (a `ResizeObserver` re-fits it on resize). The same in the
+  add card ("to Downloads › Models"), the folder dialog, and the folders
+  view (`…/Downloads/Projects`).
 - **"Remove" is now "Clear"**, with the tooltip "Clear from the list. The
   file stays where it is."
 
@@ -82,7 +84,8 @@ All in `internal/webui/static` (`app.css`, `app.js`, `index.html`):
 | `web.e2e.js`: buttons | Every job action is a `<button>` with a visible border, one height per layout; Cancel / Clear are not filled red | Actions look like what they are |
 | `web.e2e.js`: depth | Light cards have a box shadow; in dark the card surface differs from the page and has an inset top highlight | The owner asked "where are the shadows?" |
 | `web.e2e.js`: compact rows | Finished jobs are `.compact` rows under "Finished (n)" and < 72 px tall at 1280 px; no finished job among the full cards; at 390 px each row is one line (< 64 px), its actions hidden until "⋯" is pressed, and opening it overflows nothing | Attention goes to what's moving |
-| `web.e2e.js`: paths | A finished job shows `Downloads › Models` with the absolute path as `title`; the long one shows `Downloads › Projects › A very long…`; at 390 px the end of the long path is visible and the start is the part cut | Short, readable paths; the useful end is never hidden (task 04 review note) |
+| `web.e2e.js`: paths | A finished job shows `Downloads › Models` with the absolute path as `title`; the long one shows the whole relative path at 1280 px; at 390 px (also in the phone light/dark runs) every path starts with `… ›` or a whole first segment, every shown segment is whole, only a lone last segment may be cut at its end; "to" and the path are ≤ 8 px apart; back at 1280 px the full path returns | Short, readable paths; never a cut word at the start ("…loads"); the useful end is never hidden (task 04 review note, 04b review) |
+| `web.e2e.js`: keyboard (review) | Enter on "⋯" (aria-label "Actions for …") opens the row and keeps focus, Tab reaches "Move…" with a visible focus ring, Escape closes it and returns focus | The phone menu works without a mouse |
 | `web.e2e.js`: icons, Clear | Jobs carry `model` / `other` icons; no button says "Remove", every "Clear" on a done job says the file stays | Small cues; no one fears losing a file |
 | `web.e2e.js` (kept) | No overflow at 1280 / 1024 / 853 / 640 / 390 px; hostile `<img onerror>` folder and 200-character names render as text without overflow; no CSP violations or console errors; sign-in, probe, picker, pause/resume, password | The old guarantees still hold |
 
@@ -94,4 +97,30 @@ SHOTS=1 node internal/webui/e2e/web.e2e.js   # rewrites docs/tasks/04b-ui-polish
 ```
 
 ## Review
-(Filled by the reviewer.)
+**Verdict: APPROVE** (after the fixes below).
+
+**Checked:** the whole diff; all 9 screenshots against task 04's and the
+UI rules (one accent, no gradients, visible but soft depth, pills read as
+tags, actions as buttons, no clipping); CSP unchanged, no inline
+styles/scripts/handlers in the HTML, JS only sets CSSOM styles (allowed by
+`style-src 'self'`, no CSP violations logged), no HTML sinks; the hostile
+name step; pill contrast ≥ 4.5:1 light and dark; "⋯" has an aria-label;
+focus ring visible; add flow, parent children, download, pause/resume,
+folders view, sign-in (link and password). `gofmt`, `go vet`
+(linux/windows/darwin), `go test -race -count=1 ./...`, Playwright with
+screenshots: all pass.
+
+**Found and fixed:**
+- Long paths were cut **mid-word at the start** ("to …loads › Games ›
+  Cyberpunk 2077 › Mods", "…ust not clip the layout"), and the RTL box
+  left an extra gap after "to". Now whole segments are dropped from the
+  start in JS (DOM measurement, re-run on resize); only a lone last
+  segment is cut at its end. Playwright checks it at 390 px, in both
+  phone runs, and that 1280 px restores the full path. The old code fails
+  the new checks.
+- "⋯" re-rendered the row, so keyboard focus was lost and Escape did
+  nothing: it now toggles in place, keeps focus, and Escape closes it
+  (Playwright keyboard check).
+
+**Open:** Playwright still not in CI; "Why here?" still re-renders its
+card (focus goes back to the page), as before this task.
