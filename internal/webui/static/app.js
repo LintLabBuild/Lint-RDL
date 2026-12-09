@@ -201,10 +201,45 @@
     const rest = p.slice(best.fp.length).split(/[\\/]+/).filter(Boolean);
     return [best.label, ...rest].join(' › ');
   }
-  // One line; when too long the START is cut, so the last folder or file
-  // name stays readable. Full path on hover.
+  // One line; when too long, WHOLE segments are dropped from the start
+  // ("… › Games › Mods"), so the last folder or file name stays readable.
+  // Only when the last segment alone doesn't fit is its end cut with "…"
+  // (CSS). Full path on hover. Measured in the DOM, again on every resize.
+  const pathWidths = new WeakMap();
+  const pathRO = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => {
+    for (const e of entries) {
+      if (!e.target.isConnected) { pathRO.unobserve(e.target); continue; }
+      const w = Math.round(e.contentRect.width);
+      if (w > 0 && pathWidths.get(e.target) !== w) { pathWidths.set(e.target, w); fitPath(e.target); }
+    }
+  }) : null;
+  const pathParts = new WeakMap(); // element → {segs, join}
+  function fitPath(el) {
+    const pp = pathParts.get(el);
+    const span = el.firstChild;
+    if (!pp || !span) return;
+    const { segs, join: j } = pp;
+    span.textContent = segs.join(j);
+    if (el.scrollWidth <= el.clientWidth) return;
+    for (let i = 1; i < segs.length; i++) {
+      span.textContent = '…' + j + segs.slice(i).join(j);
+      if (el.scrollWidth <= el.clientWidth) return;
+    }
+    // Only the last segment is left: it stays, and CSS cuts its end.
+  }
   const pathEl = (p, prefix, raw) => {
-    const el = h('span', { class: 'tail-path', title: p }, h('span', {}, raw ? p : relPath(p)));
+    let segs, j;
+    if (raw || relPath(p) === p) {
+      j = sepOf(p);
+      segs = p.split(j);
+      while (segs.length > 1 && segs[segs.length - 1] === '') segs.pop();
+    } else {
+      j = ' › ';
+      segs = relPath(p).split(j);
+    }
+    const el = h('span', { class: 'tail-path', title: p }, h('span', {}, segs.join(j)));
+    pathParts.set(el, { segs, join: j });
+    if (pathRO) pathRO.observe(el);
     return prefix ? h('span', { class: 'where' }, h('span', { class: 'where-to' }, prefix), el) : el;
   };
 
@@ -291,10 +326,23 @@
 
     if (isFinished(j)) {
       const open = openRows.has(j.id);
+      // Toggled in place (not re-rendered) so keyboard focus stays on "⋯";
+      // Tab then reaches the actions, Escape closes them again.
+      const setOpen = (li, on) => {
+        if (on) openRows.add(j.id); else openRows.delete(j.id);
+        li.classList.toggle('open', on);
+        li.querySelector('.more-btn').setAttribute('aria-expanded', String(on));
+      };
       const more = h('button', { type: 'button', class: 'btn small more-btn', 'aria-expanded': String(open), 'aria-label': 'Actions for ' + (j.name || 'this download'), title: 'Actions',
-        onclick: () => { if (open) openRows.delete(j.id); else openRows.add(j.id); upsert(j); } }, '⋯');
+        onclick: (e) => setOpen(e.currentTarget.closest('li'), !openRows.has(j.id)) }, '⋯');
       const sz = j.kind === 'git' ? (j.file_count ? j.file_count + ' files' : 'cloned') : (done ? bytes(size > 0 ? size : j.downloaded) : '');
-      return h('li', { class: 'job compact' + (open ? ' open' : ''), id: 'job-' + j.id },
+      return h('li', { class: 'job compact' + (open ? ' open' : ''), id: 'job-' + j.id,
+        onkeydown: (e) => {
+          if (e.key !== 'Escape' || !openRows.has(j.id)) return;
+          const li = e.currentTarget;
+          setOpen(li, false);
+          li.querySelector('.more-btn').focus();
+        } },
         kindIcon(fileKind(j)),
         h('div', { class: 'text' }, ell(j.name || j.url, 'job-name'),
           h('div', { class: 'sub' }, sz ? h('span', { class: 'size' }, sz) : null, sz && where ? h('span', { 'aria-hidden': 'true' }, '·') : null, where ? pathEl(done ? (j.dir || where) : where) : null)),

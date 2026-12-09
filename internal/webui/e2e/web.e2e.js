@@ -238,13 +238,14 @@ async function main() {
     check(icons.length > 0 && icons.includes('model') && icons.includes('other'), 'file-type icons per job: ' + [...new Set(icons)].join(', '));
     await page.setViewportSize({ width: 390, height: 900 });
     await sleep(250);
-    const ends = await page.evaluate((l) => [...document.querySelectorAll('.tail-path[title^="' + l.slice(0, 20) + '"]')].filter((e) => e.offsetParent).map((e) => {
-      const r = e.getBoundingClientRect();
-      const ir = e.firstChild.getBoundingClientRect();
-      return { cut: e.scrollWidth > e.clientWidth + 1 || ir.width > r.width + 1, endVisible: ir.right <= r.right + 1 && ir.right > r.left, text: e.textContent };
-    }), path.join(root, 'Projects'));
-    check(ends.length > 0 && ends.every((e) => e.endVisible), 'at 390 px the end of long paths stays visible (' + ends.map((e) => (e.cut ? 'cut at the start' : 'fits')).join(', ') + ')');
-    check(ends.some((e) => e.cut), 'the long path is actually shortened at 390 px');
+    const narrow = await page.evaluate(paths);
+    const badCut = narrow.filter((x) => !x.ok);
+    check(narrow.length > 0 && badCut.length === 0, 'at 390 px every path starts with "… ›" or a whole first segment, never a cut word' +
+      (badCut.length ? ': ' + badCut.map((x) => JSON.stringify(x.text) + ' (' + x.why + ')').join('; ') : ''));
+    const longCut = narrow.filter((x) => x.title === longDir);
+    check(longCut.length > 0 && longCut.every((x) => x.text.startsWith('… › ')), 'the long path is shortened by whole segments at 390 px: ' + longCut.map((x) => JSON.stringify(x.text)).join(', '));
+    const gaps = narrow.filter((x) => x.gap !== null).map((x) => x.gap);
+    check(gaps.length > 0 && gaps.every((g) => g >= 0 && g <= 8), '"to" and the path are one space apart: ' + [...new Set(gaps)].join(', ') + ' px');
     const rows = await page.$$eval('#finished li.job.compact', (els) => els.filter((li) => !li.querySelector('.job-why')).map((li) => Math.round(li.getBoundingClientRect().height)));
     check(rows.length > 0 && rows.every((x) => x < 64), 'phone: finished rows are one line each: ' + rows.join(', ') + ' px');
     const firstRow = '#finished li.job.compact:not(:has(.job-why))';
@@ -252,9 +253,28 @@ async function main() {
     await page.click(firstRow + ' .more-btn');
     check(await page.isVisible('#finished li.job.compact.open button:has-text("Clear")'), 'phone: ⋯ (a <button>) shows Move… / Why here? / Clear');
     const badOpen = await page.evaluate(overflowing);
+    await page.click('#finished li.job.compact.open .more-btn');
+    // Keyboard: Enter on "⋯" opens the row and keeps focus there, Tab reaches its
+    // first action, Escape closes it and puts focus back on "⋯".
+    await page.focus(firstRow + ' .more-btn');
+    await page.keyboard.press('Enter');
+    const kb1 = await page.evaluate(() => ({ open: !!document.querySelector('#finished li.job.compact.open'), focus: document.activeElement.classList.contains('more-btn'),
+      expanded: document.activeElement.getAttribute('aria-expanded'), label: document.activeElement.getAttribute('aria-label') || '' }));
+    await page.keyboard.press('Tab');
+    const kb2 = await page.evaluate(() => ({ text: document.activeElement.textContent, outline: getComputedStyle(document.activeElement).outlineStyle }));
+    await page.keyboard.press('Escape');
+    const kb3 = await page.evaluate(() => ({ open: !!document.querySelector('#finished li.job.compact.open'), focus: document.activeElement.classList.contains('more-btn'), expanded: document.activeElement.getAttribute('aria-expanded') }));
+    check(kb1.open && kb1.focus && kb1.expanded === 'true' && /^Actions for /.test(kb1.label), 'keyboard: Enter on "⋯" (aria-label "' + kb1.label + '") opens the row, focus stays');
+    check(/Move/.test(kb2.text) && kb2.outline !== 'none', 'keyboard: Tab reaches "' + kb2.text + '" with a visible focus ring');
+    check(!kb3.open && kb3.focus && kb3.expanded === 'false', 'keyboard: Escape closes the row and returns focus to "⋯"');
+    await page.click(firstRow + ' .more-btn');
     check(badOpen.length === 0, 'phone: an opened row does not overflow' + (badOpen.length ? ': ' + badOpen.slice(0, 5).join('; ') : ''));
     await page.click('#finished li.job.compact.open .more-btn');
     await page.setViewportSize({ width: 1280, height: 860 });
+    await sleep(250);
+    const wide = await page.evaluate(paths);
+    check(wide.filter((x) => x.title === longDir).every((x) => !x.text.startsWith('…')) && wide.every((x) => x.ok),
+      'back at 1280 px the paths are shown whole again (re-fitted on resize)');
   }
 
   if (process.env.SHOTS) {
@@ -393,6 +413,8 @@ async function main() {
       await sleep(600);
       const bad = await php.evaluate(overflowing);
       check(bad.length === 0, 'phone ' + scheme + ': no overflow' + (bad.length ? ': ' + bad.slice(0, 5).join('; ') : ''));
+      const pc = (await php.evaluate(paths)).filter((x) => !x.ok);
+      check(pc.length === 0, 'phone ' + scheme + ': paths cut by whole segments' + (pc.length ? ': ' + pc.map((x) => JSON.stringify(x.text) + ' (' + x.why + ')').join('; ') : ''));
       await hideToast(php);
       await php.screenshot({ path: path.join(shotsDir, 'phone-' + scheme + '.png'), fullPage: true });
       if (scheme === 'light') {
@@ -446,6 +468,32 @@ function overflowing() {
 }
 
 // Status pills, job actions and card depth (task 04b).
+// Every visible relative path (.tail-path): what it shows, and whether that
+// is "… › rest", the whole path, or "… › last" cut at its END only.
+function paths() {
+  return [...document.querySelectorAll('.tail-path')].filter((e) => e.offsetParent && e.textContent.includes(' › ')).map((e) => {
+    const text = e.textContent;
+    const parts = text.split(' › ');
+    const segs = e.title.split(/[\\/]+/).filter(Boolean);
+    const first = parts[0];
+    let ok = true, why = '';
+    if (first === '…') { if (parts.length < 2 || !parts[1]) { ok = false; why = 'nothing after "… ›"'; } }
+    else if (first.includes('…') || !(first === 'Downloads' || segs.includes(first))) { ok = false; why = 'first segment "' + first + '" is not whole'; }
+    for (const p of parts.slice(1, -1)) if (!segs.includes(p)) { ok = false; why = 'middle segment "' + p + '" is not whole'; }
+    const cutEnd = e.scrollWidth > e.clientWidth + 1;
+    if (cutEnd && !(parts.length === 2 && first === '…')) { ok = false; why = 'cut at the end while more than the last segment is shown'; }
+    if (!cutEnd && parts.length && !segs.includes(parts[parts.length - 1]) && parts[parts.length - 1] !== 'Downloads') { ok = false; why = 'last segment is not whole'; }
+    const to = e.previousElementSibling && e.previousElementSibling.classList.contains('where-to') ? e.previousElementSibling : null;
+    let gap = null;
+    if (to) {
+      const r = document.createRange();
+      r.selectNodeContents(e.firstChild);
+      gap = Math.round(r.getBoundingClientRect().left - to.getBoundingClientRect().right);
+    }
+    return { text, title: e.title, ok, why, gap };
+  });
+}
+
 function pillsAndButtons() {
   const rgb = (c) => {
     const m = c.match(/[\d.]+/g);

@@ -299,13 +299,13 @@ input:focus-visible, button:focus-visible, .choice:focus-within {
 .job-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .job-why { font-size: .86rem; color: var(--muted); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 6px 9px; overflow-wrap: anywhere; }
 
-/* Paths: relative to the save folder; when cut, the END stays visible
-   (right-to-left box, left-to-right text inside, so "…" goes at the start). */
+/* Paths: relative to the save folder. When too long, app.js drops whole
+   segments from the start ("… › Games › Mods"); only a last segment that
+   alone doesn't fit is cut at its end. Its width comes from the container
+   (flex-basis 0), never from the text, so measuring it can't loop. */
 .tail-path {
-  display: block; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-  direction: rtl; text-align: left;
+  display: block; flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
-.tail-path > span { direction: ltr; unicode-bidi: isolate; }
 
 /* Finished downloads: one compact row each. */
 .job.compact {
