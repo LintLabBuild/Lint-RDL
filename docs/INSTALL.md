@@ -20,13 +20,31 @@ rdl deny add "D:\files\A_Project_folder\secrets"
 
 ## Autostart
 
-The background daemon and its Task Scheduler entry arrive in phase 2. Until then,
-you can resume the queue at logon by creating a Task Scheduler task that runs
-`rdl run` "At log on". On Linux, use a user systemd unit running
-`systemd-inhibit --what=sleep rdl run`, which also keeps the PC awake.
+`rdl serve --install` starts the background service (`rdl serve`) when you
+log in. `rdl serve --uninstall` undoes it. Both use the absolute path of the
+`rdl` you run, so install the binary where it will stay first.
+
+- **Linux:** writes the systemd *user* unit `~/.config/systemd/user/rdl.service`
+  (`ExecStart=<path to rdl> serve`, `Restart=on-failure`; `RDL_CONFIG`,
+  `RDL_CONFIG_DIR` and `RDL_STATE_DIR` are kept if set), then runs
+  `systemctl --user daemon-reload` and `systemctl --user enable --now rdl`.
+  Logs: `journalctl --user -u rdl`, or `rdl-service.log` in the state folder.
+  To keep it running while you're logged out (a home server), also run
+  `loginctl enable-linger $USER`. Without systemd, rdl writes the unit file,
+  tells you where, and you start `rdl serve` with your own init system.
+- **Windows:** creates a Task Scheduler entry named `rdl` that runs
+  `"<path to rdl.exe>" serve` at logon
+  (`schtasks /Create /SC ONLOGON /TN rdl /TR "\"<exe>\" serve" /F`;
+  removed with `schtasks /Delete /TN rdl /F`). For now it runs in a console
+  window you can minimise; a windowless start comes with the desktop app.
+- **macOS:** not automated yet; start `rdl serve` from a launchd agent.
+
+`rdl serve status` shows whether it runs; `rdl serve --stop` stops it.
+Unfinished downloads resume whenever it starts again.
 
 ## Uninstall
 
-Delete `rdl.exe`, the config folder (`rdl config path`), the state folder
+Run `rdl serve --uninstall` first if you installed the service. Then delete
+`rdl.exe`, the config folder (`rdl config path`), the state folder
 (`%LOCALAPPDATA%\rdl` or `~/.local/state/rdl`), and any `.rdl` folders left inside
 your save folders (these hold unfinished downloads).

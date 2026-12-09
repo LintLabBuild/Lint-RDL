@@ -42,6 +42,7 @@ proves it), `docs/USAGE.md`, `docs/CONFIG.md`.
 | `internal/favorites` | Explorer Quick access (PowerShell) and GTK/KDE bookmarks |
 | `internal/state` | Journal (one JSON file per job), audit log, single-instance lock |
 | `internal/command` | Shared command set + roles: the layer every adapter (web, Telegram, MCP) will use |
+| `internal/api`, `internal/client`, `internal/service` | `rdl serve`: local API over a Unix socket + token (task 03), the client the CLI and `rdl mcp` use when it runs, log file and start-at-login |
 | `internal/config` | `config.yaml` (strict YAML subset) |
 | `internal/winsec`, `internal/power` | Mark of the Web; keep-awake (Windows API, `systemd-inhibit`, `caffeinate`) |
 | `testserver` | Fake HTTP server that misbehaves on purpose (cuts, ignores ranges, changes files...) |
@@ -140,6 +141,30 @@ Enter accepts the best guess.
 | Three projects under `Projects\` | One entry `Projects ▸`, with the newest project first inside |
 
 ## Step 3: the background service + desktop (#7)
+
+**Done in the cloud (task 03, [`tasks/03-daemon-api`](tasks/03-daemon-api/)):**
+`rdl serve` (engine + local API over the `rdl.sock` Unix socket with a token
+in `rdl.token`), the CLI and `rdl mcp` as clients of it, `rdl serve --stop` /
+`status`, `--install` / `--uninstall` (systemd user unit, Task Scheduler at
+logon), `rdl-service.log`. The tests run on the Windows CI runner too, but
+nothing was tried by hand on a real Windows desktop.
+
+**Left for the PC:**
+- [ ] Windows: `rdl serve --install`, log out and in: does the task start,
+  does `rdl serve status` see it, does `rdl get` go through it? (The task
+  opens a console window; decide on a hidden start or a real Windows
+  service, open decision 1.)
+- [ ] Windows: is the AF_UNIX socket in `%LOCALAPPDATA%\rdl` enough, or do
+  we need a named pipe with a user-only ACL (`golang.org/x/sys`)? Check that
+  another local account can't open it.
+- [ ] Linux: `rdl serve --install` with a real systemd user session, reboot,
+  `loginctl enable-linger` for a headless box.
+- [ ] Use `rdl mcp` from a real Claude Code while the service runs, close the
+  agent mid-download, and check the download finishes.
+- [ ] The tray app and desktop window (libraries, a screen), and task 04's
+  web UI on top of the same API.
+
+The plan below is still the design for the rest.
 
 Decisions made in the cloud session. Re-check them; they're not sacred.
 

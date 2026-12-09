@@ -56,13 +56,20 @@ this: 15 files over flaky links, every file SHA-256 verified, ≤ 5 tool calls.
 Every call goes through the same command layer as the CLI and the chat apps:
 roles, rate limit, and audit log (`rdl audit` shows what the agent did).
 
-## How it runs today
+## How it runs
 
-Until the background service exists (#7), `rdl mcp` runs the download engine
-itself:
+**With the background service (recommended).** If `rdl serve` is running
+(see [USAGE.md](USAGE.md#background-service-rdl-serve)), `rdl mcp` connects to
+it over its local socket instead of running its own engine:
+- every tool call goes to the service as `mcp:<client>` with the `agent`
+  role (the service checks the role can only go down, never up);
+- downloads continue after the agent closes;
+- several agents and the CLI can work at the same time; each agent sees only
+  its own jobs.
+
+**Without the service**, `rdl mcp` runs the download engine itself:
 - downloads run while the agent keeps it open;
-- unfinished ones resume later with `rdl run`;
+- unfinished ones resume later with `rdl run` or `rdl serve`;
 - `rdl run` and `rdl mcp` can't run at the same time (single-instance lock).
 
-When the service arrives, `rdl mcp` will connect to it instead, and downloads
-will continue after the agent closes.
+Nothing changes in the agent's config: it always starts `rdl mcp`.

@@ -14,7 +14,7 @@ MCP (see [SPEC.md §4](SPEC.md#4-the-shared-command-set)).
 | `rdl run [--exit-when-done]` | Processes the queue; picks up jobs added meanwhile with `rdl add` |
 | `rdl list [--json]` / `rdl status <id>` | Show jobs |
 | `rdl wait [<id>...] [--timeout 30m]` | Runs the queue and blocks until the jobs settle, then prints one summary line |
-| `rdl pause|resume|cancel|retry <id>` | Job control (while no other rdl is running; live control arrives with the daemon) |
+| `rdl pause|resume|cancel|retry <id>` | Job control. With the background service running it acts on the live jobs; without it, only while no other rdl is running |
 | `rdl verify <id>` | Recomputes the SHA-256 of the finished file |
 | `rdl retry <id> [--resume-mode m]` | Tries a failed job again, optionally with another resume mode |
 | `rdl relink <id> <new-url> [--sha256 h] [--resume-mode m]` | Continues a job from a new link to the same file, e.g. when a temporary link expired. The part already saved is kept. |
@@ -120,6 +120,60 @@ Choose a number, or type a folder path [1]:
   `rdl why <id>` explains where a file went.
 
 The choices live in `places.json` in the state folder.
+
+## Background service (`rdl serve`)
+
+`rdl serve` runs the download engine in the background, so downloads don't
+depend on a terminal or an agent staying open.
+
+| Command | What it does |
+|---|---|
+| `rdl serve` | Runs the service in this window (logs to the terminal and to `rdl-service.log` in the state folder). Ctrl+C stops it; unfinished downloads stay in the journal and resume on the next start. |
+| `rdl serve status` | Running or not, with its pid, version, start time and job count (exit code 3 when not running) |
+| `rdl serve --stop` | Stops the running service cleanly (owner only) |
+| `rdl serve --install` / `--uninstall` | Start it when you log in: a systemd user unit on Linux, a Task Scheduler entry on Windows ([INSTALL.md](INSTALL.md#autostart)) |
+
+**Client mode.** While the service runs, these commands are sent to it
+instead of running their own engine: `add`, `add-batch`, `get`, `list`,
+`status`, `wait`, `pause`, `resume`, `cancel`, `retry`, `relink`, `move`,
+`why`, `suggest`, `probe`, `folders`, `ls`, `mkdir`, `disk`, `verify`,
+`remove`, `whoami`. They print the same thing either way. Without a service
+they work locally as before.
+- `rdl get` adds the downloads to the service and shows their progress.
+  Ctrl+C stops *watching*; the downloads continue in the service.
+- `rdl add` queues and the service starts the download right away.
+- `rdl run` says the service is already running.
+- `rdl mcp` connects to the service as `mcp:<client>` with the agent role,
+  so an agent's downloads continue after it closes ([MCP.md](MCP.md)).
+- Config commands (`setup`, `config set`, `roots`, `deny`, `allow-private`,
+  `limit`) stay at the PC and change the file; they remind you to restart
+  the service (`rdl serve --stop`, then `rdl serve`, or
+  `systemctl --user restart rdl`) so it picks up the change.
+
+**How clients reach it.** The service listens only on a Unix domain socket,
+`rdl.sock` in the state folder (`0600`; Windows 10 and later support these
+sockets too), never on a TCP port. Each start writes a new random token to
+`rdl.token` (`0600`) next to it, and every request must carry it. Both files
+are removed on a clean stop; a socket left by a crash is replaced on the next
+start, but only if nothing answers on it.
+
+**Local API** (for the web UI, the browser extension and chat bots to come),
+JSON over HTTP on that socket, `Authorization: Bearer <token>` on every request:
+
+| Route | |
+|---|---|
+| `POST /v1/command` `{"name","args","flags"}` | Runs one shared command ([SPEC.md §4](SPEC.md#4-the-shared-command-set)) and returns `{"ok","message","data"}`. HTTP 200 even when `ok` is false; 4xx only for auth or a bad request. Bodies are limited to 1 MB. |
+| `GET /v1/events` | Server-Sent Events: `queued`, `state`, `progress` (about once a second per job), `done`, `failed`, `notice`, each with the job. The owner sees every job, others only their own. A `: ping` comment every 15 s. |
+| `GET /v1/health` | `{"version","pid","started","jobs"}` |
+| `POST /v1/stop` | Stops the service (owner only) |
+
+The token acts as the owner. A client can act with a *lower* role by adding
+`X-Rdl-Identity: via:name` and `X-Rdl-Role: user|agent` (never higher).
+
+```sh
+curl --unix-socket ~/.local/state/rdl/rdl.sock -H "Authorization: Bearer $(cat ~/.local/state/rdl/rdl.token)" \
+     -d '{"name":"list"}' http://rdl/v1/command
+```
 
 ## AI agents
 

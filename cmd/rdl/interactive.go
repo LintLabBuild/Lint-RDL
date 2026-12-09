@@ -13,6 +13,7 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/lintlabbuild/lint-rdl/internal/config"
 	"github.com/lintlabbuild/lint-rdl/internal/engine"
 	"github.com/lintlabbuild/lint-rdl/internal/inspect"
 	"github.com/lintlabbuild/lint-rdl/internal/places"
@@ -172,9 +173,18 @@ func pickFolder(a *app, w io.Writer, plan []planned) (dir, reason string, err er
 			}
 		}
 	}
-	sg, err := a.disp.Suggest(u, name, kind)
-	if err != nil {
-		sg = a.disp.Places.Suggest(a.paths, places.Features{})
+	var sg []places.Suggestion
+	if u != "" {
+		args := []string{u}
+		if name != "" {
+			args = append(args, name)
+		}
+		r := a.dispatch(context.Background(), "suggest", args, map[string]string{"kind": kind})
+		sg, _ = r.Data.([]places.Suggestion)
+	}
+	if sg == nil {
+		// No link to rank for: the save folders and the default.
+		sg = places.Open(filepath.Join(config.StateDir(), places.FileName)).Suggest(a.paths, places.Features{})
 	}
 	if len(sg) == 0 || (len(sg) == 1 && !sg[0].IsParent) {
 		return "", "", nil
@@ -308,7 +318,7 @@ type planned struct {
 func planDownloads(ctx context.Context, a *app, urls []string, all, quiet bool, w io.Writer) ([]planned, error) {
 	var out []planned
 	for _, u := range urls {
-		r, err := a.m.Probe(ctx, u)
+		r, err := a.probe(ctx, u)
 		if err != nil {
 			if errors.Is(err, policy.ErrBlocked) {
 				return nil, fmt.Errorf("%s: %w", u, err)

@@ -14,12 +14,14 @@ import (
 	"os/signal"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"syscall"
 	"text/tabwriter"
 	"time"
 
+	"github.com/lintlabbuild/lint-rdl/internal/client"
 	"github.com/lintlabbuild/lint-rdl/internal/command"
 	"github.com/lintlabbuild/lint-rdl/internal/config"
 	"github.com/lintlabbuild/lint-rdl/internal/engine"
@@ -50,6 +52,13 @@ Folders:
   rdl why <id>                          why a download went to its folder
   rdl folders parent [list|add|remove] <folder>
                                         a parent shows as one entry; picking it lists its subfolders
+
+Background service:
+  rdl serve                             run downloads in the background (Ctrl+C stops; jobs resume next start)
+  rdl serve status | --stop             is it running? / stop it
+  rdl serve --install | --uninstall     start it when you log in (systemd user unit / Task Scheduler)
+  While it runs, every command above talks to it, and downloads keep going
+  after the command (or your agent) exits.
 
 AI agents:
   rdl mcp                               MCP server over stdio (started by your agent)
@@ -130,6 +139,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdLimit(rest, stdout)
 	case "mcp":
 		err = cmdMCP(rest, stdout, stderr)
+	case "serve":
+		err = cmdServe(rest, stdout, stderr)
 	case "when-done", "power", "cancel-power", "pair", "unpair", "daemon":
 		err = fmt.Errorf("%s arrives in a later phase (see docs/USAGE.md)", cmd)
 	default:
@@ -209,6 +220,7 @@ func cmdSetup(args []string, w io.Writer) error {
 	if err := cfg.Save(); err != nil {
 		return err
 	}
+	defer noteRestart(w)
 	fmt.Fprintf(w, "Config:  %s\nState:   %s\nSave folders:\n", cfg.Path(), config.StateDir())
 	for _, r := range cfg.Roots {
 		fmt.Fprintln(w, "  "+r)
@@ -280,6 +292,7 @@ func cmdConfig(args []string, w io.Writer) error {
 			return err
 		}
 		fmt.Fprintf(w, "%s = %s\n", key, val)
+		noteRestart(w)
 	default:
 		return fmt.Errorf("unknown config command %q", sub)
 	}
@@ -366,6 +379,7 @@ func cmdList(args []string, w io.Writer, which string) error {
 		return err
 	}
 	fmt.Fprintf(w, "%s %s: %s\n", which, map[string]string{"add": "added", "remove": "removed"}[sub], val)
+	defer noteRestart(w)
 	if which == "allow-private" && sub == "add" {
 		fmt.Fprintln(w, "Warning: rdl may now download from this private address. Remove it with `rdl allow-private remove`.")
 	}
@@ -381,14 +395,14 @@ func cmdProbe(args []string, w io.Writer) error {
 	if err != nil || len(pos) != 1 {
 		return errors.New("usage: rdl probe <url> [--json]")
 	}
-	a, err := openApp(false)
+	a, err := openAny(false)
 	if err != nil {
 		return err
 	}
 	defer a.close()
 	ctx, cancel := signalContext()
 	defer cancel()
-	r, err := a.m.Probe(ctx, pos[0])
+	r, err := a.probe(ctx, pos[0])
 	if err != nil {
 		return err
 	}
@@ -427,7 +441,7 @@ func cmdAdd(args []string, w io.Writer) error {
 	if len(pos) > 1 && *f.name != "" {
 		return errors.New("--name works with one URL only")
 	}
-	a, err := openApp(false)
+	a, err := openAny(false)
 	if err != nil {
 		return err
 	}
@@ -435,10 +449,10 @@ func cmdAdd(args []string, w io.Writer) error {
 	if len(a.paths.Roots) == 0 {
 		return errNoRoots
 	}
+	ctx, cancel := signalContext()
+	defer cancel()
 	if *f.all {
-		ctx, cancel := signalContext()
 		plan, err := planDownloads(ctx, a, pos, true, true, w)
-		cancel()
 		if err != nil {
 			return err
 		}
@@ -449,13 +463,18 @@ func cmdAdd(args []string, w io.Writer) error {
 	}
 	var jobs []*state.Job
 	for _, u := range pos {
-		job, err := a.m.Add(engine.AddRequest{URL: u, Dir: *f.to, Name: *f.name, SHA256: *f.sha,
-			AllowDuplicate: *f.dup == "copy", Owner: a.me.ID, Via: "cli", ResumeMode: *f.rmode})
-		if err != nil {
+		dup := ""
+		if *f.dup == "copy" {
+			dup = "copy"
+		}
+		// The command layer learns from an explicit --to.
+		r := a.dispatch(ctx, "add", []string{u}, map[string]string{"to": *f.to, "name": *f.name, "sha256": *f.sha, "dup": dup, "resume-mode": *f.rmode})
+		if err := resultErr(r); err != nil {
 			return fmt.Errorf("%s: %w", u, err)
 		}
-		if *f.to != "" {
-			a.disp.Learn(a.me, job.URL, job.Name, "", job.Dir)
+		job, _ := r.Data.(*state.Job)
+		if job == nil {
+			return fmt.Errorf("%s: %s", u, r.Message)
 		}
 		jobs = append(jobs, job)
 		if !*f.asJSON {
@@ -465,7 +484,11 @@ func cmdAdd(args []string, w io.Writer) error {
 	if *f.asJSON {
 		return printJSON(w, jobs)
 	}
-	fmt.Fprintln(w, "Run `rdl run` to start (or it is picked up by a running `rdl run`).")
+	if a.remote() {
+		fmt.Fprintln(w, "The rdl service downloads it now (`rdl list`, `rdl wait`).")
+	} else {
+		fmt.Fprintln(w, "Run `rdl run` to start (or it is picked up by a running `rdl run`).")
+	}
 	return nil
 }
 
@@ -490,19 +513,23 @@ func cmdAddBatch(args []string, w io.Writer) error {
 	if err := json.Unmarshal(data, &entries); err != nil {
 		return fmt.Errorf("manifest must be a JSON list of {url,to,name,sha256}: %w", err)
 	}
-	a, err := openApp(false)
+	a, err := openAny(false)
 	if err != nil {
 		return err
 	}
 	defer a.close()
+	ctx, cancel := signalContext()
+	defer cancel()
 	for i, e := range entries {
-		job, err := a.m.Add(engine.AddRequest{URL: e.URL, Dir: e.To, Name: e.Name, SHA256: e.SHA256, ExpectedSize: e.Size, Owner: a.me.ID, Via: "cli"})
-		if err != nil {
-			fmt.Fprintf(w, "#%d %s: %v\n", i+1, e.URL, err)
-			continue
+		size := ""
+		if e.Size > 0 {
+			size = strconv.FormatInt(e.Size, 10)
 		}
-		if e.To != "" {
-			a.disp.Learn(a.me, job.URL, job.Name, "", job.Dir)
+		r := a.dispatch(ctx, "add", []string{e.URL}, map[string]string{"to": e.To, "name": e.Name, "sha256": e.SHA256, "size": size})
+		job, _ := r.Data.(*state.Job)
+		if !r.OK || job == nil {
+			fmt.Fprintf(w, "#%d %s: %s\n", i+1, e.URL, r.Message)
+			continue
 		}
 		fmt.Fprintf(w, "queued %s  %s -> %s\n", job.ID, job.Name, job.Dir)
 	}
@@ -518,7 +545,7 @@ func cmdGet(args []string, w, ew io.Writer) error {
 	if len(pos) > 1 && *f.name != "" {
 		return errors.New("--name works with one URL only")
 	}
-	a, err := openApp(true)
+	a, err := openAny(true)
 	if err != nil {
 		return err
 	}
@@ -536,13 +563,11 @@ func cmdGet(args []string, w, ew io.Writer) error {
 	}
 	dir := *f.to
 	reason := ""
-	learn := dir != "" // a folder the user named is a choice to learn from
 	if interactive {
 		if dir == "" {
 			if dir, reason, err = pickFolder(a, w, plan); err != nil {
 				return err
 			}
-			learn = dir != ""
 		}
 		what := fmt.Sprintf("%d downloads", len(plan))
 		if len(plan) == 1 {
@@ -556,6 +581,8 @@ func cmdGet(args []string, w, ew io.Writer) error {
 			return exitError{code: 1, msg: "cancelled"}
 		}
 	}
+	ctx, cancel := signalContext()
+	defer cancel()
 	var ids []string
 	for _, p := range plan {
 		u := p.url
@@ -563,39 +590,53 @@ func cmdGet(args []string, w, ew io.Writer) error {
 		if sha == "" {
 			sha = p.sha
 		}
-		job, err := a.m.Add(engine.AddRequest{URL: u, Dir: dir, Name: *f.name, SHA256: sha, ExpectedSize: p.size,
-			AllowDuplicate: *f.dup == "copy", Owner: a.me.ID, Via: "cli", ResumeMode: *f.rmode, DestReason: reason})
-		if err == nil && learn {
-			kind := ""
-			if p.probed != nil && p.probed.Type != nil {
-				kind = p.probed.Type.Kind
-			}
-			a.disp.Learn(a.me, job.URL, job.Name, kind, job.Dir)
+		kind := ""
+		if p.probed != nil && p.probed.Type != nil {
+			kind = p.probed.Type.Kind
 		}
+		flags := map[string]string{"name": *f.name, "sha256": sha, "resume-mode": *f.rmode, "reason": reason, "kind": kind}
+		if p.size > 0 {
+			flags["size"] = strconv.FormatInt(p.size, 10)
+		}
+		if *f.dup == "copy" {
+			flags["dup"] = "copy"
+		}
+		if dir != "" {
+			// A folder the user named or picked is a choice the command
+			// layer learns from.
+			flags["to"] = dir
+		}
+		r := a.dispatch(ctx, "add", []string{u}, flags)
+		err := resultErr(r)
 		if errors.Is(err, engine.ErrDuplicate) {
 			// Same URL already known: resume that job instead.
-			if nu, perr := a.urls.CheckRawURL(u); perr == nil {
-				if v, ok := a.m.FindByURL(nu.String()); ok {
-					switch v.State {
-					case state.StateDone:
-						fmt.Fprintf(w, "%s already downloaded: %s (use --dup copy for another copy)\n", v.ID, v.FinalPath)
-						continue
-					case state.StatePaused:
-						a.m.Resume(v.ID)
-					}
-					fmt.Fprintf(w, "resuming %s  %s (%s already on disk)\n", v.ID, v.Name, policy.HumanBytes(v.Downloaded))
-					ids = append(ids, v.ID)
+			if v, ok := a.findByURL(ctx, u); ok {
+				switch v.State {
+				case state.StateDone:
+					fmt.Fprintf(w, "%s already downloaded: %s (use --dup copy for another copy)\n", v.ID, v.FinalPath)
 					continue
+				case state.StatePaused:
+					a.dispatch(ctx, "resume", []string{v.ID}, nil)
 				}
+				fmt.Fprintf(w, "resuming %s  %s (%s already on disk)\n", v.ID, v.Name, policy.HumanBytes(v.Downloaded))
+				ids = append(ids, v.ID)
+				continue
 			}
 		}
 		if err != nil {
 			return fmt.Errorf("%s: %w", u, err)
 		}
+		job, _ := r.Data.(*state.Job)
+		if job == nil {
+			return fmt.Errorf("%s: %s", u, r.Message)
+		}
 		ids = append(ids, job.ID)
 	}
 	if len(ids) == 0 {
 		return nil
+	}
+	if a.remote() {
+		return watchRemote(a, ids, *f.asJSON, w)
 	}
 	if *f.asJSON {
 		return runJobsJSON(a, ids, w)
@@ -603,11 +644,110 @@ func cmdGet(args []string, w, ew io.Writer) error {
 	return runJobs(a, ids, w, ew)
 }
 
+// findByURL finds a job with the same (normalized) link.
+func (a *app) findByURL(ctx context.Context, u string) (engine.JobView, bool) {
+	nu, err := a.urls.CheckRawURL(u)
+	if err != nil {
+		return engine.JobView{}, false
+	}
+	if !a.remote() {
+		return a.m.FindByURL(nu.String())
+	}
+	views, _ := a.dispatch(ctx, "list", nil, nil).Data.([]engine.JobView)
+	for _, v := range views {
+		if v.URL == nu.String() {
+			return v, true
+		}
+	}
+	return engine.JobView{}, false
+}
+
+// watchRemote shows the progress of jobs that run in the service. Ctrl+C
+// stops watching only: the downloads continue in the service.
+func watchRemote(a *app, ids []string, asJSON bool, w io.Writer) error {
+	ctx, cancel := signalContext()
+	defer cancel()
+	want := map[string]bool{}
+	for _, id := range ids {
+		want[id] = true
+	}
+	var mu sync.Mutex
+	views := map[string]engine.JobView{}
+	for _, id := range ids {
+		if v, ok := a.dispatch(ctx, "status", []string{id}, nil).Data.(engine.JobView); ok {
+			views[id] = v
+		}
+	}
+	p := newProgress(w)
+	if !asJSON {
+		go a.cl.Events(ctx, func(ev engine.Event) {
+			if !want[ev.Job.ID] {
+				return
+			}
+			mu.Lock()
+			views[ev.Job.ID] = ev.Job
+			mu.Unlock()
+			p.event(ev)
+		})
+	}
+	done := make(chan command.Result, 1)
+	go func() {
+		done <- a.dispatch(ctx, "wait", ids, map[string]string{"timeout": "87600h"})
+	}()
+	tick := time.NewTicker(500 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		select {
+		case r := <-done:
+			if !asJSON {
+				p.finish()
+			}
+			if ctx.Err() != nil {
+				fmt.Fprintln(w, "\nStopped watching. The downloads continue in the rdl service (`rdl list`, `rdl wait`).")
+				return exitError{code: 130}
+			}
+			vs, _ := r.Data.([]engine.JobView)
+			if vs == nil {
+				return errors.New(r.Message)
+			}
+			if asJSON {
+				printJSON(w, vs)
+				for _, v := range vs {
+					if v.State != state.StateDone {
+						return exitError{code: 1}
+					}
+				}
+				return nil
+			}
+			return summaryExit(vs, w)
+		case <-tick.C:
+			if asJSON {
+				continue
+			}
+			mu.Lock()
+			var vs []engine.JobView
+			for _, id := range ids {
+				if v, ok := views[id]; ok {
+					vs = append(vs, v)
+				}
+			}
+			mu.Unlock()
+			p.draw(vs)
+		}
+	}
+}
+
 func cmdRun(args []string, w, ew io.Writer) error {
 	fs := newFlags("run")
 	exit := fs.Bool("exit-when-done", false, "")
 	if _, err := parseInterspersed(fs, args); err != nil {
 		return errors.New("usage: rdl run [--exit-when-done]")
+	}
+	if cl, err := client.Find(config.StateDir()); err == nil {
+		h, _ := cl.Health(context.Background())
+		cl.Close()
+		fmt.Fprintf(w, "The rdl service is already running (pid %d) and runs the queue.\nUse `rdl list`, `rdl wait` or `rdl get`; stop it with `rdl serve --stop`.\n", h.PID)
+		return nil
 	}
 	a, err := openApp(true)
 	if err != nil {
@@ -738,12 +878,16 @@ func cmdJobs(args []string, w io.Writer) error {
 	if _, err := parseInterspersed(fs, args); err != nil {
 		return err
 	}
-	a, err := openApp(false)
+	a, err := openAny(false)
 	if err != nil {
 		return err
 	}
 	defer a.close()
-	views := a.m.List()
+	r := a.dispatch(context.Background(), "list", nil, nil)
+	if err := resultErr(r); err != nil {
+		return err
+	}
+	views, _ := r.Data.([]engine.JobView)
 	if *asJSON {
 		return printJSON(w, views)
 	}
@@ -777,7 +921,7 @@ func cmdDispatch(name string, args []string, w io.Writer) error {
 		return err
 	}
 	mutating := name == "pause" || name == "resume" || name == "cancel" || name == "retry" || name == "relink" || name == "move"
-	a, err := openApp(mutating)
+	a, err := openAny(mutating)
 	if err != nil {
 		return err
 	}
@@ -794,7 +938,7 @@ func cmdDispatch(name string, args []string, w io.Writer) error {
 	if *sha != "" {
 		flags["sha256"] = *sha
 	}
-	res := a.disp.Dispatch(ctx, command.Command{Name: name, Args: pos, Flags: flags, Identity: a.me})
+	res := a.dispatch(ctx, name, pos, flags)
 	if *asJSON {
 		printJSON(w, res)
 	} else {
@@ -838,13 +982,13 @@ func cmdRemove(args []string, w io.Writer) error {
 	if len(args) == 0 {
 		return errors.New("usage: rdl remove <id>... (forgets finished/failed/cancelled jobs; files stay)")
 	}
-	a, err := openApp(true)
+	a, err := openAny(true)
 	if err != nil {
 		return err
 	}
 	defer a.close()
 	for _, id := range args {
-		if err := a.m.Remove(id); err != nil {
+		if err := resultErr(a.dispatch(context.Background(), "remove", []string{id}, nil)); err != nil {
 			return fmt.Errorf("%s: %w", id, err)
 		}
 		fmt.Fprintln(w, "removed", id)
@@ -859,14 +1003,26 @@ func cmdWait(args []string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	// Waiting needs a runner; in phase 1 that is this process.
-	a, err := openApp(true)
+	// Waiting needs a runner: the service if it runs, else this process.
+	a, err := openAny(true)
 	if err != nil {
 		return err
 	}
 	defer a.close()
 	ctx, cancel := signalContext()
 	defer cancel()
+	if a.remote() {
+		r := a.dispatch(ctx, "wait", pos, map[string]string{"timeout": timeout.String()})
+		views, ok := r.Data.([]engine.JobView)
+		if !ok && !r.OK {
+			return errors.New(r.Message)
+		}
+		fmt.Fprintln(w, command.Summarize(views))
+		if !r.OK {
+			return exitError{code: 1, msg: "timeout"}
+		}
+		return nil
+	}
 	a.m.Start()
 	ctx, cancel2 := context.WithTimeout(ctx, *timeout)
 	defer cancel2()

@@ -1,0 +1,197 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"runtime"
+	"time"
+
+	"github.com/lintlabbuild/lint-rdl/internal/api"
+	"github.com/lintlabbuild/lint-rdl/internal/client"
+	"github.com/lintlabbuild/lint-rdl/internal/command"
+	"github.com/lintlabbuild/lint-rdl/internal/config"
+	"github.com/lintlabbuild/lint-rdl/internal/engine"
+	"github.com/lintlabbuild/lint-rdl/internal/service"
+	"github.com/lintlabbuild/lint-rdl/internal/state"
+)
+
+// stdin is what `rdl mcp` reads (a variable so tests can feed it).
+var stdin io.Reader = os.Stdin
+
+// newAutostart is replaced in tests so they never run systemctl/schtasks.
+var newAutostart = func() (*service.Autostart, error) { return service.DefaultAutostart(runtime.GOOS) }
+
+func cmdServe(args []string, w, ew io.Writer) error {
+	fs := newFlags("serve")
+	stop := fs.Bool("stop", false, "")
+	install := fs.Bool("install", false, "")
+	uninstall := fs.Bool("uninstall", false, "")
+	pos, err := parseInterspersed(fs, args)
+	usageErr := errors.New("usage: rdl serve [status | --stop | --install | --uninstall]")
+	if err != nil || len(pos) > 1 || (len(pos) == 1 && pos[0] != "status") {
+		return usageErr
+	}
+	sd := config.StateDir()
+	switch {
+	case len(pos) == 1:
+		cl, err := client.Find(sd)
+		if err != nil {
+			fmt.Fprintln(w, "rdl service: not running")
+			return exitError{code: 3}
+		}
+		defer cl.Close()
+		h, err := cl.Health(context.Background())
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(w, "rdl service: running\n  pid      %d\n  version  %s\n  since    %s\n  jobs     %d\n  socket   %s\n",
+			h.PID, h.Version, h.Started.Local().Format("2006-01-02 15:04:05"), h.Jobs, filepath.Join(sd, api.SocketName))
+		return nil
+	case *stop:
+		cl, err := client.Find(sd)
+		if err != nil {
+			fmt.Fprintln(w, "rdl service: not running")
+			return nil
+		}
+		defer cl.Close()
+		if err := cl.Stop(context.Background()); err != nil {
+			return err
+		}
+		// Wait until it no longer answers (jobs are saved first).
+		for i := 0; i < 300; i++ {
+			c, err := client.Find(sd)
+			if err != nil {
+				fmt.Fprintln(w, "rdl service: stopped. Unfinished downloads resume when it starts again.")
+				return nil
+			}
+			c.Close()
+			time.Sleep(100 * time.Millisecond)
+		}
+		return errors.New("the service did not stop within 30 s")
+	case *install || *uninstall:
+		as, err := newAutostart()
+		if err != nil {
+			return err
+		}
+		var msg string
+		if *install {
+			msg, err = as.Install()
+		} else {
+			msg, err = as.Uninstall()
+		}
+		if err != nil {
+			return err
+		}
+		fmt.Fprintln(w, msg)
+		return nil
+	}
+	ctx, cancel := signalContext()
+	defer cancel()
+	return serveForeground(ctx, ew)
+}
+
+// serveForeground runs the engine and the local API until ctx ends or an
+// owner calls POST /v1/stop. Jobs stay in the journal and resume on the
+// next start.
+func serveForeground(ctx context.Context, ew io.Writer) error {
+	sd := config.StateDir()
+	if cl, err := client.Find(sd); err == nil {
+		cl.Close()
+		return errors.New("the rdl service is already running (`rdl serve status`)")
+	}
+	a, err := openApp(true)
+	if err != nil {
+		return err
+	}
+	defer a.close()
+	if len(a.paths.Roots) == 0 {
+		return errNoRoots
+	}
+	lf := &service.RotatingFile{Path: filepath.Join(sd, service.LogName)}
+	defer lf.Close()
+	logger := log.New(io.MultiWriter(ew, lf), "rdl serve: ", log.LstdFlags)
+	// Everything logged goes through RedactText: signed links lose their
+	// secrets. The token is never logged.
+	logf := func(format string, args ...any) { logger.Print(state.RedactText(fmt.Sprintf(format, args...))) }
+
+	l, tok, err := api.Listen(sd)
+	if err != nil {
+		return err
+	}
+	defer api.Cleanup(sd)
+
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	// Clients see what remote users would see; the owner sees everything.
+	a.disp.ShowFiles = a.cfg.BrowseShowFiles
+	a.disp.Limits = command.Limits{CommandsPerMinute: 300, AgentCanPower: a.cfg.Power.AgentCanPower}
+	srv := &api.Server{
+		D:       a.disp,
+		Auth:    []api.Authenticator{api.TokenAuth{Token: tok, Owner: a.me}},
+		Version: version,
+		Started: time.Now(),
+		Stop:    stop,
+		Logf:    logf,
+	}
+	a.onEvent = func(ev engine.Event) {
+		srv.Publish(ev)
+		switch ev.Type {
+		case engine.EvDone:
+			logf("done %s %s", ev.Job.ID, ev.Job.Name)
+		case engine.EvFailed:
+			logf("failed %s %s: %s", ev.Job.ID, ev.Job.Name, ev.Message)
+		case engine.EvQueued:
+			logf("queued %s %s (by %s)", ev.Job.ID, ev.Job.Name, ev.Job.Owner)
+		}
+	}
+	a.m.Start()
+
+	// Request contexts derive from base, so stopping cancels running
+	// waits and event streams at once.
+	base, cancelBase := context.WithCancel(context.Background())
+	defer cancelBase()
+	hs := &http.Server{Handler: srv, ReadHeaderTimeout: 10 * time.Second, BaseContext: func(net.Listener) context.Context { return base }}
+	errc := make(chan error, 1)
+	go func() { errc <- hs.Serve(l) }()
+	logf("running (pid %d, version %s); socket %s", os.Getpid(), version, filepath.Join(sd, api.SocketName))
+
+	rescan := time.NewTicker(3 * time.Second)
+	defer rescan.Stop()
+	var serr error
+loop:
+	for {
+		select {
+		case <-ctx.Done():
+			break loop
+		case serr = <-errc:
+			break loop
+		case <-rescan.C:
+			a.m.Rescan()
+		}
+	}
+	logf("stopping; unfinished downloads resume on the next start")
+	cancelBase()
+	sctx, scancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer scancel()
+	hs.Shutdown(sctx)
+	if serr != nil && !errors.Is(serr, http.ErrServerClosed) {
+		return serr
+	}
+	return nil
+}
+
+// noteRestart tells the user that a running service still uses the old
+// config.
+func noteRestart(w io.Writer) {
+	if cl, err := client.Find(config.StateDir()); err == nil {
+		cl.Close()
+		fmt.Fprintln(w, "Note: the rdl service is running with the old settings. Restart it to apply: `rdl serve --stop`, then `rdl serve` (or `systemctl --user restart rdl`).")
+	}
+}

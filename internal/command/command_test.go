@@ -123,3 +123,35 @@ func TestWaitNeverLeaksOtherJobs(t *testing.T) {
 		t.Fatalf("agent with no jobs saw: %q %v", r.Message, r.Data)
 	}
 }
+
+func TestRemoveAndOwnerNotRateLimited(t *testing.T) {
+	d, srv := setup(t)
+	d.Limits.CommandsPerMinute = 2
+	ctx := context.Background()
+	owner := Identity{ID: "cli:me", Via: "cli", Role: RoleOwner}
+	alice := Identity{ID: "web:alice", Via: "web", Role: RoleUser}
+	// The owner (the person at the PC) is never rate limited.
+	for i := 0; i < 10; i++ {
+		if r := d.Dispatch(ctx, Command{Name: "whoami", Identity: owner}); !r.OK {
+			t.Fatalf("owner limited: %s", r.Message)
+		}
+	}
+	r := d.Dispatch(ctx, Command{Name: "add", Args: []string{srv.FileURL()}, Flags: map[string]string{"size": "4096"}, Identity: owner})
+	if !r.OK || r.Data.(*state.Job).ExpectedSize != 4096 {
+		t.Fatalf("add with size: %+v", r)
+	}
+	id := r.Data.(*state.Job).ID
+	if r := d.Dispatch(ctx, Command{Name: "add", Args: []string{srv.FileURL() + "?x"}, Flags: map[string]string{"size": "-1"}, Identity: owner}); r.OK {
+		t.Fatal("negative size accepted")
+	}
+	if r := d.Dispatch(ctx, Command{Name: "remove", Args: []string{id}, Identity: alice}); r.OK {
+		t.Fatal("alice removed the owner's job")
+	}
+	d.M.Cancel(id)
+	if r := d.Dispatch(ctx, Command{Name: "remove", Args: []string{id}, Identity: owner}); !r.OK {
+		t.Fatalf("remove: %s", r.Message)
+	}
+	if _, err := d.M.Get(id); err == nil {
+		t.Fatal("job still there")
+	}
+}

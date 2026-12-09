@@ -139,5 +139,22 @@ file on Windows, but not inside `.git`.
 | No accountability | Every state-changing command and every finished or failed download goes to the append-only audit log, with rotation | `rdl audit` |
 | Signed-URL secrets leak through the audit log | `Audit.Log` (the single write path) redacts the values of signature/token/credential query parameters and URL passwords, in the URL field and in links quoted inside the result text (error messages). The journal keeps the full URL to resume, in the user-only state folder. | `TestRedactURL`, `TestRedactText`, `TestAuditRedactsURL`, `TestJournalKeepsFullURL` |
 
-Pairing, web login, CSRF and Host checks arrive with phases 2 and 3; their
+## Background service (`rdl serve`, `internal/api`, task 03)
+
+| Threat | Defence | Test |
+|---|---|---|
+| Another program or user on the network controls rdl | No TCP listener at all: the API is only a Unix domain socket in the user-only state folder, chmod `0600` (on Windows the state folder's ACL is user-only) | `TestFilePermissions` |
+| Another local account (or a page in the browser) sends commands | Every request needs the random 256-bit token from `rdl.token` (`0600`, new on every start), compared in constant time; missing or wrong → 401 | `TestAuthRequired`, `TestFilePermissions` |
+| A client claims more power than its credential | `X-Rdl-Identity`/`X-Rdl-Role` can only *lower* the role (owner → user → agent); `owner`, unknown roles, an identity without a role or a malformed identity → 403. Credentials are checked by `Authenticator`s, so later ones (web session, pairing) map to a fixed role | `TestUpgradeRejected` |
+| An agent connected through the service oversteps | `rdl mcp` acts as `mcp:<client>` with the agent role; the shared dispatcher then applies own-jobs-only, no owner commands (`parent`, `limit`), no power, rate limits and the audit log; only the owner can stop the service | `TestDowngradeToAgent`, `TestMCPThroughService` |
+| The event stream leaks other users' downloads | `/v1/events` sends a job's events only to the owner and to the identity that added the job | `TestEventsDoneAndFiltered` |
+| Huge or malformed requests | Bodies over 1 MB → 413; unknown fields, trailing data or no command name → 400; header read timeout | `TestBadRequests` |
+| A cancelled client leaves work running | `wait` runs on the request's context, so a closed connection ends it; stopping the service cancels every open request | `TestWaitStopsOnDisconnect` |
+| A second service takes over a live one's socket | The single-instance lock is taken first, and a socket file is only removed when nothing answers on it; a crashed service's socket is replaced | `TestStaleSocket`, `TestServiceAndClientMode` |
+| Secrets in the service log | The token is never logged; every log line goes through `RedactText`; the log is `0600` and rotates at 10 MB (3 kept) | `TestServiceAndClientMode`, `TestRotatingFile` |
+
+**Honest limit:** a program already running as your user account can read
+`rdl.token` just like you. The OS account is the boundary, as for every app.
+
+Pairing, web login, CSRF and Host checks arrive with tasks 04 and 06; their
 tests will be added here.
