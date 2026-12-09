@@ -31,6 +31,7 @@ rdl mcp --print-config    # prints the snippet for your agent
 | `pause`, `resume`, `cancel`, `retry`, `relink` | Job control; `relink` continues from a new link |
 | `verify` | Recomputes a finished file's SHA-256 (returns only the hash) |
 | `folders`, `ls`, `disk` | Where files can go, and free space |
+| `suggest_folder` | Up to 5 folders for a link (`url`, optional `name`), learned from where the user saved similar files, each with a reason. `parent: true` entries are parent folders: `ls` them to pick a subfolder. Read-only. |
 
 A typical session is three calls:
 `add_batch` (15 model files) → `wait` → `list`. The test suite checks exactly
@@ -46,7 +47,9 @@ this: 15 files over flaky links, every file SHA-256 verified, ≤ 5 tool calls.
   through the path rules.
 - **Power actions** (sleep, shutdown), unless you set
   `power.agent_can_power: true`.
-- Change config: roots, allow-private, site rules.
+- Change config: roots, allow-private, site rules, parent folders.
+- Teach the folder suggestions: an agent's `to` is never learned (only the
+  user's own choices are), and `add` never picks a folder by itself.
 - See or control jobs it didn't add. Each agent is `mcp:<client name>` with the
   `agent` role.
 

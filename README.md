@@ -30,7 +30,7 @@ rest**, and that I can trust with a 30 GB file on a bad connection.
 | **Knows what a link is before downloading** | The real file type, the size, whether resume will work, and what's inside: ZIP contents, model tensors, web-folder files, repository files. It warns about a `.jpg` that is really a program. |
 | **Smart resume** | Choose what happens when a server can't resume: keep and verify (ratchet), never re-download (for data plans), or all-or-nothing. Expired temporary link? `rdl relink` continues from a new one. |
 | **Verified files** | Checks the SHA-256 automatically. When the server publishes the hash (Hugging Face does), `rdl get` picks it up by itself. |
-| **Saves where you want** | Your save folders plus the folders you pinned in **File Explorer** or your **Linux file manager**. |
+| **Knows where it goes** | Suggests up to 5 folders, learned from where you saved files from the same site or of the same kind, each with its reason. Enter takes the best guess; `rdl move` fixes a mistake and teaches it. Your save folders and the folders pinned in **File Explorer** or your **Linux file manager** are always offered. |
 | **Git links** | Paste a GitHub, GitLab or Codeberg repository link: it's cloned with your Git, if installed. |
 | **Hugging Face and GitHub links just work** | Paste the file link (`.../resolve/main/model.safetensors`) like any other download. The browser extension (coming) will hand rdl the link you clicked and suggest a folder. |
 | **Safe by default** | Never runs what it downloads. Never fetches from your private network. Never writes outside your chosen folders. |

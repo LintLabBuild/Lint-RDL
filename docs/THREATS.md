@@ -54,6 +54,21 @@ NAS, cloud metadata), and the PC itself (nothing downloaded is ever run).
   it fully needs handle-relative APIs (openat / `NtCreateFile` with a root
   handle), which is planned.
 
+## Smart destinations (`internal/places`, task 02)
+
+rdl remembers which folder the user chose for which site and kind of file, and
+suggests it next time.
+
+| Threat | Defence | Test |
+|---|---|---|
+| A suggestion points outside the save folders (a recorded folder that was outside, later denied, hidden, or replaced by a link) | Every suggested folder, parent and child is re-checked with `ResolveDir` each time; failing ones are silently skipped. The store never widens access: it only ranks folders the path policy already allows. | `TestNeverSuggestsOutsideSaveFolders`, `TestDeletedFolderSkipped`, `TestChildrenUsesPathPolicy` |
+| An agent (or a prompt-injected page it read) teaches rdl to send future downloads somewhere | Only owner and user choices are learned; an agent's `to` is never recorded. Marking parents is owner-only. `add` never picks a folder by itself. | `TestAddLearnsOnlyExplicitUserChoices`, `TestParentOwnerOnly`, `TestSuggestFolder` |
+| `rdl move` overwrites a file or moves it out of the save folders | The target folder goes through `ResolveDir`, the name through `ReserveUniqueName` (`name (1).ext`) and `CheckFinalPath` right before the rename; the source must still pass `CheckFinalPath`. Git repositories are refused. Users and agents move only their own jobs. | `TestMove`, `TestMoveRefusals` |
+| The choice history leaks browsing habits | `places.json` holds only sites, first path folders, categories and folder paths (no full links, no file contents) and lives in the user-only state folder (`0600`, folder `0700` on Linux/macOS) | `TestCorruptFileTolerated` (mode check) |
+| A damaged `places.json` breaks downloads | A missing or corrupt file is read as empty and rewritten atomically on the next choice | `TestCorruptFileTolerated` |
+| A hostile `places.json` (huge, `..` paths, paths outside the save folders, `\\server\share` on Windows) | Files over 4 MB are not read (treated as empty). Recorded folders and parents are only resolved when they lie inside a save folder on paper, so rdl never even stats other paths; the rest still goes through `ResolveDir`. | `TestHostileFile` |
+| `rdl move` races with itself, or the target is on another drive | Moves run one at a time inside rdl (on Windows two renames of one file can both succeed), and the CLI's `move` holds the single-instance lock; a file that vanished meanwhile is reported as gone. A cross-drive rename (EXDEV / `ERROR_NOT_SAME_DEVICE`) is refused with a clear message, nothing is copied. On the same volume the Mark of the Web stream moves with the file. | `TestConcurrentMoves`, `TestMoveErrorMessages`, `TestMoveKeepsMarkOfTheWeb` (Windows) |
+
 ## Favorite folders (`internal/favorites`, `PathPolicy.validFavorites`)
 
 Pinned folders become save folders without the owner typing `rdl roots add`.

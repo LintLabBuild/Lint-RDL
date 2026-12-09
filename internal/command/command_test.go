@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/lintlabbuild/lint-rdl/internal/engine"
+	"github.com/lintlabbuild/lint-rdl/internal/places"
 	"github.com/lintlabbuild/lint-rdl/internal/policy"
 	"github.com/lintlabbuild/lint-rdl/internal/state"
 	"github.com/lintlabbuild/lint-rdl/testserver"
@@ -25,7 +26,7 @@ func setup(t *testing.T) (*Dispatcher, *testserver.Server) {
 	t.Cleanup(m.Close)
 	srv := testserver.New(testserver.Content(4096, 1), testserver.Options{})
 	t.Cleanup(srv.Close)
-	return &Dispatcher{M: m, Paths: paths, URLs: up}, srv
+	return &Dispatcher{M: m, Paths: paths, URLs: up, Places: places.Open(filepath.Join(t.TempDir(), places.FileName))}, srv
 }
 
 func TestRolesAndOwnership(t *testing.T) {

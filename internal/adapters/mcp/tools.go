@@ -10,6 +10,7 @@ import (
 
 	"github.com/lintlabbuild/lint-rdl/internal/command"
 	"github.com/lintlabbuild/lint-rdl/internal/engine"
+	"github.com/lintlabbuild/lint-rdl/internal/places"
 	"github.com/lintlabbuild/lint-rdl/internal/policy"
 	"github.com/lintlabbuild/lint-rdl/internal/state"
 )
@@ -84,6 +85,9 @@ func init() {
 			Schema: obj(map[string]any{}), run: runFolders},
 		{Name: "ls", ReadOnly: true, Description: "List subfolders (and file names, if allowed) inside a save folder. Never shows file contents.",
 			Schema: obj(map[string]any{"path": str("Folder; omit for the default save folder")}), run: runLs},
+		{Name: "suggest_folder", ReadOnly: true,
+			Description: "Suggest up to 5 save folders for a link, learned from where the user saved similar files (same site, same site folder, same kind of file). Each has a short reason. Entries with parent=true are parent folders: use ls on them to pick a subfolder. Nothing is downloaded; pass the chosen path as add's \"to\".",
+			Schema:      obj(map[string]any{"url": pURL, "name": str("File name, if known (improves the file-kind match)")}, "url"), run: runSuggest},
 		{Name: "disk", ReadOnly: true, Description: "Free space on each save folder's drive.", Schema: obj(map[string]any{}), run: runDisk},
 	}
 }
@@ -536,4 +540,32 @@ func runDisk(ctx context.Context, s *Server, args json.RawMessage) (any, error) 
 		return nil, err
 	}
 	return r.Data, nil
+}
+
+func runSuggest(ctx context.Context, s *Server, args json.RawMessage) (any, error) {
+	var a struct {
+		URL  string `json:"url"`
+		Name string `json:"name"`
+	}
+	if err := decode(args, &a); err != nil {
+		return nil, err
+	}
+	argv := []string{a.URL}
+	if a.Name != "" {
+		argv = append(argv, a.Name)
+	}
+	r := s.dispatch(ctx, "suggest", argv, nil)
+	if err := resErr(r); err != nil {
+		return nil, err
+	}
+	sg, _ := r.Data.([]places.Suggestion)
+	out := []map[string]any{}
+	for _, x := range sg {
+		m := map[string]any{"path": x.Path, "label": x.Label, "reason": x.Reason}
+		if x.IsParent {
+			m["parent"] = true
+		}
+		out = append(out, m)
+	}
+	return map[string]any{"suggestions": out}, nil
 }

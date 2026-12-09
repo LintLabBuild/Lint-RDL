@@ -12,6 +12,7 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/config"
 	"github.com/lintlabbuild/lint-rdl/internal/engine"
 	"github.com/lintlabbuild/lint-rdl/internal/gitdl"
+	"github.com/lintlabbuild/lint-rdl/internal/places"
 	"github.com/lintlabbuild/lint-rdl/internal/policy"
 	"github.com/lintlabbuild/lint-rdl/internal/state"
 )
@@ -94,7 +95,8 @@ func openApp(needLock bool) (*app, error) {
 		name = u.Username
 	}
 	a.me = command.Identity{ID: "cli:" + name, Via: "cli", Role: command.RoleOwner}
-	a.disp = &command.Dispatcher{M: a.m, Paths: a.paths, URLs: a.urls, Disk: a.disk, Audit: a.audit, ShowFiles: true}
+	a.disp = &command.Dispatcher{M: a.m, Paths: a.paths, URLs: a.urls, Disk: a.disk, Audit: a.audit, ShowFiles: true,
+		Places: places.Open(filepath.Join(sd, places.FileName))}
 	return a, nil
 }
 

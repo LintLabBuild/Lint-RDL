@@ -124,6 +124,11 @@ type Manager struct {
 	limiter *rateLimiter
 	awake   power.Awake
 
+	// moveMu serializes Move: on Windows two renames of one file can
+	// both succeed (each through its own open handle), so concurrent
+	// moves of a job could leave it pointing at the wrong path.
+	moveMu sync.Mutex
+
 	mu      sync.Mutex
 	jobs    map[string]*jobRun
 	changed chan struct{}
@@ -312,6 +317,7 @@ type AddRequest struct {
 	Owner          string
 	Via            string
 	ResumeMode     string // optional per-job resume mode
+	DestReason     string // optional: why this folder (shown by `rdl why`)
 }
 
 // Add validates and queues a download. Policy checks happen here and
@@ -370,8 +376,8 @@ func (m *Manager) Add(r AddRequest) (*state.Job, error) {
 	}
 	now := time.Now().UTC()
 	job := &state.Job{
-		ResumeMode: r.ResumeMode,
-		ID:         id, URL: u.String(), Dir: dir, Name: name, NameFixed: fixed,
+		ResumeMode: r.ResumeMode, DestReason: capReason(r.DestReason),
+		ID: id, URL: u.String(), Dir: dir, Name: name, NameFixed: fixed,
 		Owner: r.Owner, Via: r.Via, CreatedAt: now, UpdatedAt: now,
 		ExpectedSize: size, ExpectedSHA256: sha, State: state.StateQueued, Resumable: true,
 	}
