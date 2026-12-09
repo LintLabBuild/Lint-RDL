@@ -133,7 +133,8 @@ go test -race -run 'Segment|Pin|Select' ./internal/engine ./internal/netif ./int
   are still running only write data the old validator matched, and the
   part is truncated after `wg.Wait`. The fallback keeps only `Prefix()`,
   which is contiguous and either hashed or re-hashed by `openPart`.
-- Single-stream path: it only changes when segments are on. The ratchet,
+- Single-stream path: the only changes are the host slot and the first
+  adapter (when `interfaces` is set). The ratchet,
   missing-only, restart and relink tests pass unchanged. The host slot has
   no hold-and-wait cycle: slots are only taken inside an attempt, and
   each holder holds one slot.
