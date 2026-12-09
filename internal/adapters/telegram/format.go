@@ -274,4 +274,5 @@ const helpText = `<b>rdl</b>: send me a link and your PC downloads it.
 /list · /status &lt;id&gt; · /why &lt;id&gt;
 /pause · /resume · /cancel · /retry &lt;id&gt;
 /folders · /ls [folder] · /disk
+/whendone sleep|hibernate|shutdown|nothing · /cancelpower (owner)
 /whoami · /help`

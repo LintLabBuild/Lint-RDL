@@ -54,6 +54,9 @@ type Config struct {
 	MinEditGap    time.Duration // state changes: at most one edit per message this often
 	ActionTTL     time.Duration // inline buttons expire after this
 	FlushEvery    time.Duration // how often queued edits are sent (default 1 s)
+	// PowerEditEvery: how often the power countdown message is edited
+	// (default 10 s).
+	PowerEditEvery time.Duration
 
 	Now  func() time.Time
 	Logf func(format string, a ...any)
@@ -71,6 +74,10 @@ type Bot struct {
 	trackers map[string]*tracker
 	recent   map[int64]*window // updates per account (flood limit)
 
+	powerActs map[string]*powerAct
+	powerKeys map[int64]string // owner -> tracker key of the countdown message
+	powerSeq  int
+
 	// addMu is held while a job is added and its progress message
 	// attached, and while flush picks work, so a fast job's first events
 	// never produce a second message.
@@ -79,7 +86,8 @@ type Bot struct {
 
 // New returns a bot.
 func New(c Config) *Bot {
-	return &Bot{Config: c, actions: map[string]*action{}, awaiting: map[int64]*awaitName{}, trackers: map[string]*tracker{}, recent: map[int64]*window{}}
+	return &Bot{Config: c, actions: map[string]*action{}, awaiting: map[int64]*awaitName{}, trackers: map[string]*tracker{}, recent: map[int64]*window{},
+		powerActs: map[string]*powerAct{}, powerKeys: map[int64]string{}}
 }
 
 func (b *Bot) now() time.Time {
@@ -391,6 +399,8 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 		b.reply(ctx, chat, joinCapped(lines, maxMessage))
 	case "wait", "add-batch":
 		b.reply(ctx, chat, "Not available in chat. Progress messages update by themselves.")
+	case "whendone", "power", "cancelpower":
+		b.powerCommand(ctx, chat, pu, name, args)
 	default:
 		if !slices.Contains(command.Names, name) {
 			b.reply(ctx, chat, "Unknown command. /help")
@@ -648,6 +658,9 @@ func (b *Bot) handleCallback(ctx context.Context, q *CallbackQuery) {
 	if !b.admit(q.From.ID, pu, paired) {
 		return
 	}
+	if b.powerCallback(ctx, q, pu, paired) {
+		return
+	}
 	a, why := b.takeAction(q.Data, q.From.ID)
 	if a == nil {
 		b.API.AnswerCallback(ctx, q.ID, why)
@@ -760,6 +773,8 @@ type tracker struct {
 	lastState state.JobState
 	urgent    bool // a state change waits to be shown
 	final     bool // delete after the next send
+	kb        Keyboard
+	every     time.Duration // progress edits at most this often (0: ProgressEvery)
 }
 
 func isFinal(s state.JobState) bool {
@@ -780,6 +795,10 @@ func telegramUser(owner string) (int64, bool) {
 // Publish takes an engine event. It only updates memory; flush sends.
 // It never blocks on the network, so it is safe to call from the engine.
 func (b *Bot) Publish(ev engine.Event) {
+	if ev.Type == engine.EvPower && ev.Power != nil {
+		b.publishPower(*ev.Power)
+		return
+	}
 	if ev.Type == engine.EvNotice {
 		return
 	}
@@ -863,7 +882,7 @@ func (b *Bot) flush(ctx context.Context) {
 			continue
 		case t.msg == 0:
 		case t.urgent && gap >= dur(b.MinEditGap, DefaultMinEditGap):
-		case !t.urgent && gap >= dur(b.ProgressEvery, DefaultProgressEvery):
+		case !t.urgent && gap >= dur(t.every, dur(b.ProgressEvery, DefaultProgressEvery)):
 		default:
 			continue
 		}
@@ -880,7 +899,7 @@ func (b *Bot) flush(ctx context.Context) {
 	b.addMu.Unlock()
 	for _, w := range work {
 		if w.isNew {
-			id, err := b.API.Send(ctx, w.t.chat, w.t.want, nil)
+			id, err := b.API.Send(ctx, w.t.chat, w.t.want, w.t.kb)
 			if err != nil && ctx.Err() == nil {
 				b.logf("telegram: send: %v", err)
 			}
@@ -894,6 +913,6 @@ func (b *Bot) flush(ctx context.Context) {
 			b.mu.Unlock()
 			continue
 		}
-		b.edit(ctx, w.t.chat, w.t.msg, w.t.want, nil)
+		b.edit(ctx, w.t.chat, w.t.msg, w.t.want, w.t.kb)
 	}
 }
