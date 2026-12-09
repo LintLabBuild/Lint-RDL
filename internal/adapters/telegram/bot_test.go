@@ -530,14 +530,14 @@ func validHTML(t *testing.T, s string) {
 }
 
 func TestEscaping(t *testing.T) {
-	hostile := `<b>x</b><a href="tg://evil">&amp;</a>` + "‮" + `gpj.exe` + strings.Repeat("y", 500)
+	hostile := `<b>x</b><a href="tg://evil">&amp;</a>` + "\u202e" + `gpj.exe` + strings.Repeat("y", 500)
 	v := engine.JobView{Job: state.Job{ID: "abc123", Name: hostile, URL: "https://e.com/?q=<i>&x=1", Dir: "/tmp/<code>",
 		Error: "server said <html>&nbsp;</html>", SHA256: strings.Repeat("a", 64)}}
 	for _, st := range []state.JobState{state.StateQueued, state.StateRunning, state.StateDone, state.StateFailed, state.StatePausedDisk, state.StatePaused, state.StateCancelled} {
 		v.State = st
 		out := formatJob(v)
 		validHTML(t, out)
-		if strings.Contains(out, "‮") || strings.Contains(out, "tg://evil\"") || len([]rune(out)) > 4096 {
+		if strings.Contains(out, "\u202e") || strings.Contains(out, "tg://evil\"") || len([]rune(out)) > 4096 {
 			t.Fatalf("%s: %q", st, out)
 		}
 	}
@@ -835,9 +835,8 @@ func TestStore(t *testing.T) {
 		t.Fatal("user dropped")
 	}
 	if !runtimeWindows {
-		st, _ := os.Stat(s.Path)
 		s.Add(PairedUser{ID: 8, Role: command.RoleUser})
-		st, _ = os.Stat(s.Path)
+		st, _ := os.Stat(s.Path)
 		if st.Mode().Perm() != 0o600 {
 			t.Fatalf("mode %v", st.Mode())
 		}
