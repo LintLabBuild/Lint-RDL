@@ -34,7 +34,7 @@ func TestLinuxExecutorCommands(t *testing.T) {
 		t.Fatal(err)
 	}
 	// polkit refusal: the error says how to fix it.
-	l.run = func([]string) error { return errors.New("Interactive authentication required.") }
+	l.run = func([]string) error { return errors.New("interactive authentication required") }
 	if err := l.Run(Shutdown); err == nil || !strings.Contains(err.Error(), "polkit") || !strings.Contains(err.Error(), "power-off") {
 		t.Fatal(err)
 	}

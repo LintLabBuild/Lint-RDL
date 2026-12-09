@@ -81,6 +81,18 @@ broken:
 - [ ] **Single instance:** run two `rdl run` at once; the second must refuse
 - [ ] The PC **doesn't sleep** during a long download (`powercfg /requests`
   shows rdl)
+- [ ] **Power actions (task 09)**, never tested on a real machine (CI only
+  checks the command lines). With `rdl serve` running and
+  `rdl config set power.countdown_seconds 15`:
+  - Windows: `rdl power sleep --confirm` sleeps (not hibernates; check with
+    hybrid sleep / hibernation on and off), `rdl power hibernate --confirm`
+    hibernates or says "hibernate is turned off", `rdl power shutdown
+    --confirm` shuts down; `rdl when-done sleep` with a real download sleeps
+    after it finishes; Cancel in the web UI and in Telegram stops it.
+  - Linux: the same with `systemctl`, from the desktop session and from the
+    `rdl serve --install` user unit (polkit may ask: note the error text).
+  - After waking up: downloads that were running resume, and keep-awake
+    works again for the next job.
 - [ ] **Long paths** (>260 characters) and a **FAT32 USB stick** with a file
   >4 GB (must be refused up front)
 - [ ] Real **kill test**: a 5–10 GB Hugging Face model, killed with Task Manager

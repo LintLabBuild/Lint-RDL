@@ -326,6 +326,51 @@ Only the owner at the PC's command line can add torrents unless
 `torrent.remote: true`. `rdl verify` and `rdl move` don't apply to torrents:
 the client checked every piece, and moving is done in the client.
 
+## Power: sleep, hibernate or shut down when done
+
+Needs the background service (`rdl serve`). Owner only: Telegram users never,
+AI agents only with `power.agent_can_power: true`.
+
+| Command | What it does |
+|---|---|
+| `rdl when-done <sleep\|hibernate\|shutdown>` | When every download is finished, the PC does it (after the countdown) |
+| `rdl when-done nothing` | Clears it |
+| `rdl power <sleep\|hibernate\|shutdown> --confirm` | Now, after the countdown (without `--confirm` it only tells you what would happen) |
+| `rdl power status` | What is set, and the seconds left |
+| `rdl cancel-power` | Stops it; works until the countdown reaches zero |
+
+- **"Finished"** means no job is queued, running, retrying, verifying, or
+  paused by rdl itself (disk full, folder missing). Jobs you paused and
+  failed jobs don't hold it up. A torrent counts until its client reports it
+  done. Set with nothing downloading, it waits for the next downloads to
+  finish. A new download during the countdown stops the countdown; it starts
+  again when that one is done.
+- **Countdown:** `power.countdown_seconds` (default 60). Every interface sees
+  it: the web UI shows a banner with a big **Cancel** button, Telegram owners
+  get a message with a **Cancel** button that is edited every ~10 s, the
+  service log and the SSE stream (event `power`) carry every second.
+- **Memory only:** an armed action is forgotten when `rdl serve` stops or
+  restarts; nothing powers off by surprise after a reboot.
+- Keep-awake is released just before the action. Every arm, cancel,
+  countdown and action is in the audit log (`rdl audit`).
+- **Windows:** sleep and hibernate use `SetSuspendState` (hibernate only when
+  Windows allows it: otherwise "hibernate is turned off", fix with
+  `powercfg /hibernate on` as administrator); shut down runs
+  `%SystemRoot%\System32\shutdown.exe /s /t 0 /c "rdl: downloads finished"`.
+  If hibernation is on, Windows may hibernate on "sleep" (hybrid sleep
+  settings decide).
+- **Linux:** `systemctl suspend|hibernate|poweroff`. In a desktop session this
+  normally just works; from SSH or a system service polkit may refuse
+  ("interactive authentication required"): allow
+  `org.freedesktop.login1.suspend` / `hibernate` / `power-off` for your user
+  with a polkit rule. Hibernate needs swap as large as RAM and a `resume=`
+  setting.
+- **macOS:** best effort and untested: `pmset sleepnow`; shut down needs root;
+  hibernate isn't offered.
+- In the web UI: **When done** in the sidebar (and in Settings on a phone).
+  In Telegram: `/whendone shutdown` asks "Shut down after N job(s) finish?
+  [Confirm] [Cancel]"; `/power sleep`, `/power status`, `/cancelpower`.
+
 ## AI agents
 
 `rdl mcp` is an MCP server for AI agents; `rdl mcp --print-config` prints the
@@ -349,6 +394,7 @@ setup snippet. See [MCP.md](MCP.md).
 |---|---|
 | `RDL_CONFIG` | Config file path |
 | `RDL_CONFIG_DIR` / `RDL_STATE_DIR` | Override the config and state folders |
+| `RDL_POWER_DRYRUN=1` | `rdl serve` only logs power actions instead of running them (tests, demos) |
 
 ## Testing locally
 

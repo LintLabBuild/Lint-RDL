@@ -95,7 +95,7 @@ func setSuspendState(hibernate bool) error {
 	}
 	r, _, err := procSetSuspendState.Call(boolArg(hibernate), 0, 0)
 	if r == 0 {
-		return fmt.Errorf("SetSuspendState failed: %v", err)
+		return fmt.Errorf("suspend failed (SetSuspendState): %v", err)
 	}
 	return nil
 }

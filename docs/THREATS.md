@@ -141,7 +141,11 @@ file on Windows, but not inside `.git`.
 | Threat | Defence | Test |
 |---|---|---|
 | One remote user controls another's jobs | Non-owners see and control only their own jobs | `TestRolesAndOwnership` |
-| An AI agent powers off the PC | Power commands are denied to `agent` unless `power.agent_can_power` is set | `TestRolesAndOwnership` |
+| An AI agent powers off the PC | Power commands are denied to `agent` unless `power.agent_can_power` is set; MCP lists `when_done` / `cancel_power` only then, never a "power now" tool | `TestRolesAndOwnership`, `TestPowerNowConfirmCancelAndRoles`, `TestPowerToolsOnlyWhenAllowed` |
+| Someone else powers off the PC (a paired Telegram user, the browser extension, a web user) | Power commands are owner-only in the dispatcher (users never); Telegram asks Confirm first and its buttons work only for the owner who got them; the extension's allowlist has no power command | `TestPowerNowConfirmCancelAndRoles`, `TestPowerFlow`, `TestAllowlistAndIdentity` |
+| A power action fires by surprise | `power` needs `--confirm`; every action has a countdown (`power.countdown_seconds`, default 60) shown on every interface with a Cancel button that works until zero; new downloads during a when-done countdown stop it; armed actions are kept in memory only, so a restart cancels them | `TestCancelDuringCountdown`, `TestNewWorkStopsWhenDoneCountdown`, `TestPowerCLIViaService` |
+| Who powered off the PC? | Every arm, cancel, countdown start and action (or its error) is in the audit log with the identity | `TestWhenDoneWithRealQueue`, `TestPowerCLIViaService` |
+| The power command is hijacked | Fixed command lines with absolute paths and no shell (`%SystemRoot%\System32\shutdown.exe`, `systemctl` from `PATH` lookup, `/usr/bin/pmset`); `powrprof.dll` loaded by full System32 path (no DLL planting); no user text reaches them | `TestWindowsExecutor`, `TestLinuxExecutorCommands` |
 | An AI agent (MCP) oversteps | MCP calls run as `mcp:<client>` with the `agent` role through the same dispatcher: no power tools exposed, no config, own jobs only, unknown arguments rejected | `TestProtocolBasics`, `TestCancellationAndOwnership` |
 | `wait` leaks other users' jobs | An identity with no jobs gets "no jobs"; the engine is never asked to wait on "all jobs" for a non-owner | `TestWaitNeverLeaksOtherJobs` |
 | Command flooding | Per-identity token bucket (`CommandsPerMinute`) | `TestRateLimit` |

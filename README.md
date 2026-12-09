@@ -41,6 +41,7 @@ rest**, and that I can trust with a 30 GB file on a bad connection.
 | **Web UI, also on your phone** | `rdl web open` and the service's UI opens in your browser: live progress with moving stripes, add a link (it shows what the link is, then suggests the folder), pause, move; every button explains itself. Colours are easy to change ([THEMING.md](docs/THEMING.md)). From a phone through Tailscale with a password. Locked down: local only by default, strict CSP, CSRF and Host checks. [Screenshots and video](docs/tasks/04c-ui-motion/) |
 | **Telegram bot** | On a train? Send a link to your own bot and the PC at home downloads it: it shows what the link is, suggests the folder with buttons, and edits one progress message until ✅ SHA-256 OK. No open port, no tunnel; only phones you paired at the PC with a one-time code. [docs/TELEGRAM.md](docs/TELEGRAM.md) |
 | **AI agents (MCP)** | `rdl mcp` lets Claude Code or any MCP agent download a whole model set in 3 calls (add_batch → wait → list), verified, without babysitting. With `rdl serve` running, downloads continue after the agent closes. [docs/MCP.md](docs/MCP.md) |
+| **Sleep or shut down when done** | Start a big model set at night, set **When done: Shut down** (web UI, Telegram `/whendone`, or `rdl when-done shutdown`), and the PC sleeps, hibernates or shuts down once every download is finished. A countdown (60 s) with a big Cancel button comes first, on every screen and in Telegram. Owner only. [Screenshots](docs/tasks/09-power/) |
 | **Same on Windows and Linux** | One small binary with no dependencies. Keeps the PC awake while downloading. |
 
 ## Quick start
@@ -86,7 +87,7 @@ for piracy:
 | Core: engine, probe, CLI, safety policies, Git, favorites, inspection | ✅ done |
 | Background service with a local API (`rdl serve`), start at login | ✅ done |
 | Web UI served by the service, phone access over Tailscale | 🔎 in review |
-| Sleep/shutdown when done | next |
+| Sleep / hibernate / shut down when done | 🔎 in review |
 | Browser extension: send downloads from Chrome, Edge, Brave or Firefox to rdl | 🔎 in review ([#1](https://github.com/LintLabBuild/Lint-RDL/issues/1)) |
 | Faster downloads: parallel connections, Wi-Fi + Ethernet + hotspot together ([NETWORK.md](docs/NETWORK.md)) | 🔎 in review ([#2](https://github.com/LintLabBuild/Lint-RDL/issues/2)); mirrors later |
 | Bring your own torrent client (qBittorrent, Transmission, aria2; [TORRENTS.md](docs/TORRENTS.md)) | 🔎 in review ([#4](https://github.com/LintLabBuild/Lint-RDL/issues/4)); Deluge later |
