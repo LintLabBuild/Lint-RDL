@@ -2,8 +2,22 @@ package state
 
 import (
 	"net/url"
+	"regexp"
 	"strings"
 )
+
+// botTokenRe matches a Telegram bot token (`<bot id>:<secret>`), which the
+// Bot API puts in the URL path (`/bot<token>/getUpdates`), so it shows up
+// in Go's network error messages.
+var botTokenRe = regexp.MustCompile(`[0-9]{5,}:[A-Za-z0-9_-]{30,}`)
+
+// RedactBotTokens replaces Telegram bot tokens in s.
+func RedactBotTokens(s string) string {
+	if !strings.Contains(s, ":") {
+		return s
+	}
+	return botTokenRe.ReplaceAllString(s, Redacted)
+}
 
 // sensitiveParams are query parameter names (lower case) whose values are
 // secrets in signed or tokenised links (S3, CloudFront, GCS, OAuth, ...).
@@ -29,6 +43,7 @@ func RedactURL(raw string) string {
 	if raw == "" {
 		return raw
 	}
+	raw = RedactBotTokens(raw)
 	rest, frag, hasFrag := strings.Cut(raw, "#")
 	base, query, hasQuery := strings.Cut(rest, "?")
 	base = redactUserinfo(base)
@@ -84,8 +99,10 @@ func redactUserinfo(base string) string {
 
 // RedactText applies RedactURL to every http(s) link inside free text, such
 // as an error message ("Get \"https://...?X-Amz-Signature=...\": ..."). A link
-// ends at white space, a quote or an angle bracket.
+// ends at white space, a quote or an angle bracket. Telegram bot tokens are
+// removed anywhere in the text.
 func RedactText(s string) string {
+	s = RedactBotTokens(s)
 	var b strings.Builder
 	for {
 		i := indexLink(s)

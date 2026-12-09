@@ -98,3 +98,24 @@ func TestJournalKeepsFullURL(t *testing.T) {
 		t.Fatalf("journal URL changed: %v %v", got, err)
 	}
 }
+
+func TestRedactBotToken(t *testing.T) {
+	tok := "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsawZ"
+	for _, in := range []string{
+		`Post "https://api.telegram.org/bot` + tok + `/getUpdates": dial tcp: i/o timeout`,
+		"https://api.telegram.org/bot" + tok + "/sendMessage",
+		"token " + tok + " rejected",
+	} {
+		for name, out := range map[string]string{"RedactText": RedactText(in), "RedactURL": RedactURL(in)} {
+			if strings.Contains(out, tok) || strings.Contains(out, "AAHdqTcv") || !strings.Contains(out, Redacted) {
+				t.Errorf("%s(%q) = %q", name, in, out)
+			}
+		}
+	}
+	// Ordinary text is untouched.
+	for _, s := range []string{"job abc12 done at 12:30", "https://example.com/a:b/file.zip", "sha256:" + strings.Repeat("a", 64)} {
+		if got := RedactText(s); got != s {
+			t.Errorf("RedactText(%q) = %q", s, got)
+		}
+	}
+}

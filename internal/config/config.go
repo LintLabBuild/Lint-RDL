@@ -67,10 +67,17 @@ type WebConfig struct {
 	Hosts []string
 }
 
-// TelegramConfig is the Telegram section (phase 3). The token lives in the
-// OS credential store, never here.
+// TelegramConfig is the Telegram section (task 06). The bot token lives in
+// its own user-only file in the config folder (`rdl telegram setup`),
+// never here.
 type TelegramConfig struct {
 	Enabled bool
+	// AllowGroups lets paired users use the bot in group chats (default:
+	// group chats are ignored).
+	AllowGroups bool
+	// NotifyOwnerAll sends paired owners a message when any job finishes
+	// or fails, not only jobs they added from Telegram.
+	NotifyOwnerAll bool
 }
 
 // PowerConfig is the power section (phase 2).
@@ -340,6 +347,10 @@ func (c *Config) set(key string, v *yamlValue) error {
 				switch k {
 				case "enabled":
 					c.Telegram.Enabled, err = parseBool(s)
+				case "allow_groups":
+					c.Telegram.AllowGroups, err = parseBool(s)
+				case "notify_owner_all":
+					c.Telegram.NotifyOwnerAll, err = parseBool(s)
 				default:
 					err = fmt.Errorf("unknown key telegram.%s", k)
 				}
@@ -603,7 +614,9 @@ func (c *Config) Render() string {
 	}
 	b.WriteString("  hosts: [" + strings.Join(hosts, ", ") + "]  # tunnel host names, e.g. [rdl.example.ts.net]\n")
 	b.WriteString("telegram:\n")
-	b.WriteString("  enabled: " + strconv.FormatBool(c.Telegram.Enabled) + "  # token lives in the OS credential store\n")
+	b.WriteString("  enabled: " + strconv.FormatBool(c.Telegram.Enabled) + "  # bot token: `rdl telegram setup` (kept in its own file, never here)\n")
+	b.WriteString("  allow_groups: " + strconv.FormatBool(c.Telegram.AllowGroups) + "  # false = group chats are ignored\n")
+	b.WriteString("  notify_owner_all: " + strconv.FormatBool(c.Telegram.NotifyOwnerAll) + "  # true = owners hear about every finished job\n")
 	b.WriteString("power:\n")
 	b.WriteString("  countdown_seconds: " + strconv.Itoa(c.Power.CountdownSeconds) + "\n")
 	b.WriteString("  agent_can_power: " + strconv.FormatBool(c.Power.AgentCanPower) + "\n")
