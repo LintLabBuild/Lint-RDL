@@ -26,6 +26,9 @@ func Listen(dir string) (net.Listener, string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, "", err
 	}
+	if err := privateDir(dir); err != nil {
+		return nil, "", err
+	}
 	sock := filepath.Join(dir, SocketName)
 	if len(sock) > 103 { // sun_path is 104 bytes on macOS, 108 elsewhere
 		return nil, "", fmt.Errorf("socket path too long for the OS (%d bytes): %s; use a shorter RDL_STATE_DIR", len(sock), sock)
@@ -44,7 +47,7 @@ func Listen(dir string) (net.Listener, string, error) {
 		return nil, "", err
 	}
 	if runtime.GOOS != "windows" {
-		// The state folder is already user-only; this is belt and braces.
+		// The state folder is user-only (privateDir); this is belt and braces.
 		if err := os.Chmod(sock, 0o600); err != nil {
 			l.Close()
 			return nil, "", err

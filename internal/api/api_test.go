@@ -185,6 +185,35 @@ func TestFilePermissions(t *testing.T) {
 	}
 }
 
+// A state folder that others can enter (made by hand with the default
+// umask) is tightened to 0700 before the socket is created, so there is
+// no moment in which another account can reach the socket.
+func TestListenTightensStateDir(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("file modes are ACLs on Windows")
+	}
+	dir := shortDir(t)
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	l, _, err := api.Listen(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	defer api.Cleanup(dir)
+	st, err := os.Stat(dir)
+	if err != nil || st.Mode().Perm() != 0o700 {
+		t.Fatalf("state folder mode %v %v, want 0700", st.Mode().Perm(), err)
+	}
+	// A file where the folder should be is refused.
+	f := filepath.Join(shortDir(t), "file")
+	os.WriteFile(f, nil, 0o600)
+	if _, _, err := api.Listen(f); err == nil {
+		t.Fatal("Listen in a file accepted")
+	}
+}
+
 func TestDowngradeToAgent(t *testing.T) {
 	f := start(t)
 	srv := testserver.New(testserver.Content(4096, 1), testserver.Options{})
@@ -262,7 +291,12 @@ func TestUpgradeRejected(t *testing.T) {
 		role string
 	}{
 		{map[string]string{"X-Test-User": "bob"}, 200, "user"},
-		{map[string]string{"X-Test-User": "bob", api.HeaderIdentity: "mcp:bot", api.HeaderRole: "agent"}, 200, "agent"},
+		{map[string]string{"X-Test-User": "bob", api.HeaderRole: "agent"}, 200, "agent"},
+		{map[string]string{"X-Test-User": "bob", api.HeaderIdentity: "web:bob", api.HeaderRole: "agent"}, 200, "agent"},
+		// A non-owner can't pick another name: bob must not become alice.
+		{map[string]string{"X-Test-User": "bob", api.HeaderIdentity: "web:alice", api.HeaderRole: "user"}, 403, ""},
+		{map[string]string{"X-Test-User": "bob", api.HeaderIdentity: "mcp:bot", api.HeaderRole: "agent"}, 403, ""},
+		{map[string]string{"X-Test-Agent": "1", api.HeaderIdentity: "mcp:other", api.HeaderRole: "agent"}, 403, ""},
 		{map[string]string{"X-Test-User": "bob", api.HeaderIdentity: "cli:bob", api.HeaderRole: "owner"}, 403, ""},
 		{map[string]string{"X-Test-Agent": "1", api.HeaderIdentity: "web:bob", api.HeaderRole: "user"}, 403, ""},
 		{map[string]string{"Authorization": f.bearer(), api.HeaderIdentity: "cli:me", api.HeaderRole: "owner"}, 403, ""},
@@ -274,7 +308,8 @@ func TestUpgradeRejected(t *testing.T) {
 	}
 	for i, c := range cases {
 		code, body := f.raw(t, "POST", "/v1/command", who, c.hdr)
-		if code != c.code || (c.role != "" && !strings.Contains(body, `"role":"`+c.role+`"`)) {
+		if code != c.code || (c.role != "" && !strings.Contains(body, `"role":"`+c.role+`"`)) ||
+			(c.hdr["X-Test-User"] == "bob" && code == 200 && !strings.Contains(body, `"id":"web:bob"`)) {
 			t.Errorf("case %d: %d %s", i, code, body)
 		}
 	}
