@@ -1,5 +1,5 @@
 # 08 · Torrents: bring your own client
-**Status:** 🔎 in review (real-client test pending on the PC) · **Issue:** #4 · **PR:** [#21](https://github.com/LintLabBuild/Lint-RDL/pull/21)
+**Status:** 🔶 merged (real-client test pending on the PC) · **Issue:** #4 · **PR:** [#21](https://github.com/LintLabBuild/Lint-RDL/pull/21)
 
 ## Goal
 People who use torrents want them next to their other downloads, without rdl
