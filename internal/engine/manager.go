@@ -111,11 +111,16 @@ type jobRun struct {
 	speed     float64
 	nextRetry time.Time
 	running   bool
+	gen       int // increments per launch; a finished run only clears its own state
 	cancel    context.CancelFunc
 	pauseReq  bool
 	cancelReq bool
 	authFails int
 }
+
+// testHookRunEnding, if set by a test, runs when a job's run is about to
+// end (after its final state was set). Tests use it to widen race windows.
+var testHookRunEnding func()
 
 // Manager runs the queue.
 type Manager struct {
@@ -424,6 +429,8 @@ func (m *Manager) launchLocked(jr *jobRun) {
 		return
 	}
 	jr.running = true
+	jr.gen++
+	gen := jr.gen
 	jr.pauseReq, jr.cancelReq = false, false
 	ctx, cancel := context.WithCancel(m.ctx)
 	jr.cancel = cancel
@@ -431,7 +438,7 @@ func (m *Manager) launchLocked(jr *jobRun) {
 	go func() {
 		defer m.wg.Done()
 		defer cancel()
-		m.runLoop(ctx, jr)
+		m.runLoop(ctx, jr, gen)
 	}()
 }
 
@@ -487,6 +494,14 @@ func (m *Manager) audit(cmd, who, via string, j *state.Job, result string) {
 func (m *Manager) setState(jr *jobRun, s state.JobState, msg string) {
 	m.mu.Lock()
 	jr.job.State = s
+	switch s {
+	case state.StateDone, state.StateFailed, state.StateCancelled, state.StatePaused:
+		// The run ends with this state. Mark it not running in the same
+		// step, so whoever sees the new state (Wait, the UI, an agent) can
+		// retry, resume or relink right away.
+		jr.running = false
+		jr.speed = 0
+	}
 	if s == state.StateFailed || s == state.StatePausedDisk || s == state.StatePausedNoDir || s == state.StateRetrying {
 		jr.job.Error = msg
 	} else if s == state.StateRunning || s == state.StateQueued || s == state.StateDone {
@@ -706,11 +721,16 @@ func (m *Manager) Subscribe() <-chan struct{} {
 }
 
 // runLoop drives one job through attempts, back-off and pauses.
-func (m *Manager) runLoop(ctx context.Context, jr *jobRun) {
+func (m *Manager) runLoop(ctx context.Context, jr *jobRun, gen int) {
 	defer func() {
+		if testHookRunEnding != nil {
+			testHookRunEnding()
+		}
 		m.mu.Lock()
-		jr.running = false
-		jr.speed = 0
+		if jr.gen == gen { // a Retry may already have started a new run
+			jr.running = false
+			jr.speed = 0
+		}
 		m.notifyLocked()
 		m.mu.Unlock()
 	}()
