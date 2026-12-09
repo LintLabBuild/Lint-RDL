@@ -43,7 +43,7 @@ func (b *Bot) powerButton(text string, pa *powerAct) Button {
 // /cancelpower. Owners only; the question needs a Confirm tap.
 func (b *Bot) powerCommand(ctx context.Context, chat int64, pu PairedUser, name string, args []string) {
 	if pu.Role != command.RoleOwner {
-		b.reply(ctx, chat, "❌ Power actions are for the owner only.")
+		b.reply(ctx, chat, "❌ Power actions: not allowed for your role (owner only).")
 		return
 	}
 	if name == "cancelpower" {

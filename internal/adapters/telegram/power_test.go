@@ -51,7 +51,7 @@ func TestPowerFlow(t *testing.T) {
 
 	// A user may not.
 	x.f.say(alice, alice, "/whendone shutdown")
-	x.f.waitFor(0, "refusal", func(c call) bool { return c.chat() == alice && strings.Contains(c.text(), "owner only") })
+	x.f.waitFor(0, "refusal", func(c call) bool { return c.chat() == alice && strings.Contains(c.text(), "not allowed") })
 
 	// The owner: question first, nothing armed yet.
 	from := x.f.count()
@@ -68,7 +68,9 @@ func TestPowerFlow(t *testing.T) {
 	}
 	x.f.tap(alice, bt["Confirm"], 1000) // someone else's button: refused
 	x.f.tap(olga, bt["Confirm"], 1000)
-	x.f.waitFor(i, "armed", func(c call) bool { return c.Method == "editMessageText" && strings.Contains(c.text(), "next downloads finish") })
+	x.f.waitFor(i, "armed", func(c call) bool {
+		return c.Method == "editMessageText" && strings.Contains(c.text(), "next downloads finish")
+	})
 	if st := x.disp.Power.Status(); st.State != power.StateArmed || st.Action != power.Shutdown {
 		t.Fatalf("not armed: %+v", st)
 	}
