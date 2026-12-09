@@ -3,11 +3,13 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -49,6 +51,14 @@ func setupEnv(t *testing.T) (stateDir, root string) {
 	}
 	t.Cleanup(func() { os.RemoveAll(base) })
 	stateDir = filepath.Join(base, "st")
+	if runtime.GOOS == "windows" {
+		// The path policy forbids the whole AppData tree, and the temp
+		// folder lives there: point the profile folders elsewhere.
+		prof := filepath.Join(base, "profile")
+		t.Setenv("USERPROFILE", prof)
+		t.Setenv("APPDATA", filepath.Join(prof, "AppData", "Roaming"))
+		t.Setenv("LOCALAPPDATA", filepath.Join(prof, "AppData", "Local"))
+	}
 	root, _ = policy.RealPath(t.TempDir())
 	cfgPath := filepath.Join(base, "config.yaml")
 	t.Setenv("RDL_STATE_DIR", stateDir)
@@ -108,10 +118,15 @@ func TestServiceAndClientMode(t *testing.T) {
 	served := make(chan int, 1)
 	go func() { served <- run([]string{"serve"}, io.Discard, &serveErr) }()
 	t.Cleanup(func() {
+		// t.Context() is already cancelled when cleanups run.
 		if c, err := client.Find(sd); err == nil {
-			c.Stop(t.Context())
+			c.Stop(context.Background())
 			c.Close()
-			<-served
+			select {
+			case <-served:
+			case <-time.After(10 * time.Second):
+				t.Error("service did not stop")
+			}
 		}
 	})
 	deadline := time.Now().Add(10 * time.Second)
