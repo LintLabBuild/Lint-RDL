@@ -1,5 +1,5 @@
 # 04b · UI polish: buttons, status pills, depth, icons, compact finished rows
-**Status:** 🔎 in review · **Issue:** #7 (web UI part) · **PR:** [#15](https://github.com/LintLabBuild/Lint-RDL/pull/15)
+**Status:** ✅ merged · **Issue:** #7 (web UI part) · **PR:** [#15](https://github.com/LintLabBuild/Lint-RDL/pull/15)
 
 ## Goal
 The owner found the web UI "a little too bland": "Why here?" looked like a
