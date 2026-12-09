@@ -266,17 +266,21 @@ func TestTorrentClientDownBacksOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	time.Sleep(450 * time.Millisecond)
-	v, _ := m.Get(j.ID)
+	waitFor(t, func() bool {
+		v, _ := m.Get(j.ID)
+		return v.State == state.StateRetrying && strings.Contains(v.Error, "connection refused")
+	})
 	fc.mu.Lock()
-	calls := fc.calls
+	start := fc.calls
+	fc.mu.Unlock()
+	time.Sleep(500 * time.Millisecond)
+	fc.mu.Lock()
+	calls := fc.calls - start
 	fc.down = nil
 	fc.mu.Unlock()
-	if v.State != state.StateRetrying || !strings.Contains(v.Error, "connection refused") {
-		t.Fatalf("state %s %q", v.State, v.Error)
-	}
-	if calls > 8 {
-		t.Fatalf("%d calls in 450 ms: spinning instead of backing off", calls)
+	// One call per 100 ms back-off: about 5. Spinning would be thousands.
+	if calls > 12 {
+		t.Fatalf("%d calls in 500 ms: spinning instead of backing off", calls)
 	}
 	// The client comes back: the job goes on by itself.
 	waitFor(t, func() bool { return fc.get(j.InfoHash) != nil })

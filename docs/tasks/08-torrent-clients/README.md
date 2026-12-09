@@ -87,7 +87,7 @@ shows the progress. Off by default; rdl is not built for piracy.
 | `engine.TestTorrentOffByDefault`, `command.TestTorrentRefusedWithoutClient` | Magnets and "as torrent" refused without a client; `.torrent` links stay plain files | Off by default |
 | `engine.TestTorrentJobLifecycle` | Handed over with the save folder; duplicate by hash refused; torrents don't take worker slots; progress and peers; pause/resume in the client; done when complete; verify/move refused; stays in the client (seeding); cancel removes and keeps data; no torrent bytes in views | The whole job |
 | `engine.TestTorrentCancelDeleteData` | `--delete-data` reaches the client | Only on request |
-| `engine.TestTorrentClientDownBacksOff` | Retrying with the error, ≤ 8 calls in 450 ms, continues when the client is back | No spinning |
+| `engine.TestTorrentClientDownBacksOff` | Retrying with the error, ≤ 12 calls in 500 ms with a 100 ms back-off, continues when the client is back | No spinning |
 | `engine.TestTorrentWrongPasswordFails`, `TestTorrentRemovedInClient` | Wrong password → failed; removed in the client → failed, Retry re-adds | Clear states |
 | `engine.TestTorrentReattachAfterRestart` | A new manager on the same journal re-attaches by info-hash, never adds twice; name from the client | Restarts are normal |
 | `engine.TestTorrentSaveFolderPolicy` | Folder outside roots, bad magnets, broken `.torrent` refused | Writes only inside save folders |
