@@ -26,7 +26,6 @@ rdl mcp --print-config    # prints the snippet for your agent
 | `probe` | What a link is, without downloading: type, size, resumable, SHA-256, file name, what's inside |
 | `add` | Queue one download; `all: true` queues every file in a web folder |
 | `add_batch` | Queue up to 100 downloads in one call (each may set its own folder and SHA-256) |
-| `hf_add` | Hugging Face: looks up sizes and SHA-256 hashes, then queues |
 | `wait` | Blocks until the jobs finish (or timeout), then returns one summary. **No polling needed.** |
 | `list`, `status` | Compact job rows |
 | `pause`, `resume`, `cancel`, `retry`, `relink` | Job control; `relink` continues from a new link |

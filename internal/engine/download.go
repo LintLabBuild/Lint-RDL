@@ -213,9 +213,6 @@ func (m *Manager) attempt(ctx context.Context, jr *jobRun) error {
 	if err != nil {
 		return permErr("%v", err)
 	}
-	if m.o.Authorize != nil {
-		m.o.Authorize(req)
-	}
 	mode := m.effectiveMode(&j)
 	// Ask only for the missing bytes, unless the server is known to answer
 	// ranges wrongly or the saved part must first be checked against a new

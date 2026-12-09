@@ -277,7 +277,7 @@ func toolResult(data any, err error) map[string]any {
 }
 
 const instructions = `rdl downloads files from public http(s) links onto this PC, resumes after drops and verifies SHA-256.
-Typical flow: probe (optional) -> add or add_batch (or hf_add for Hugging Face) -> wait -> list.
+Typical flow: probe (optional) -> add or add_batch -> wait -> list.
 wait blocks until jobs finish or its timeout, so never poll list in a loop.
 rdl never reads, opens or uploads file contents, only downloads from public addresses (no private network), and refuses streaming services (YouTube, Netflix, Spotify...) and stream playlists.
 Folders: "to" is a save folder path, a path relative to the default folder, or "@Label/sub" (see folders). Folders must exist; rdl never creates them on its own.`

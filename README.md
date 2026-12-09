@@ -29,10 +29,10 @@ rest**, and that I can trust with a 30 GB file on a bad connection.
 | **Resume that never corrupts** | Survives Wi-Fi drops, power cuts and reboots. Resumes only when the server proves the file is unchanged; otherwise it restarts and tells you why. |
 | **Knows what a link is before downloading** | The real file type, the size, whether resume will work, and what's inside: ZIP contents, model tensors, web-folder files, repository files. It warns about a `.jpg` that is really a program. |
 | **Smart resume** | Choose what happens when a server can't resume: keep and verify (ratchet), never re-download (for data plans), or all-or-nothing. Expired temporary link? `rdl relink` continues from a new one. |
-| **Verified files** | Checks the SHA-256 automatically (Hugging Face hashes are looked up for you). |
+| **Verified files** | Checks the SHA-256 automatically. When the server publishes the hash (Hugging Face does), `rdl get` picks it up by itself. |
 | **Saves where you want** | Your save folders plus the folders you pinned in **File Explorer** or your **Linux file manager**. |
 | **Git links** | Paste a GitHub, GitLab or Codeberg repository link: it's cloned with your Git, if installed. |
-| **Hugging Face helper** | `rdl hf <repo> <files>` fetches models with sizes and hashes. |
+| **Hugging Face and GitHub links just work** | Paste the file link (`.../resolve/main/model.safetensors`) like any other download. The browser extension (coming) will hand rdl the link you clicked and suggest a folder. |
 | **Safe by default** | Never runs what it downloads. Never fetches from your private network. Never writes outside your chosen folders. |
 | **AI agents (MCP)** | `rdl mcp` lets Claude Code or any MCP agent download a whole model set in 3 calls (add_batch → wait → list), verified, without babysitting. [docs/MCP.md](docs/MCP.md) |
 | **Same on Windows and Linux** | One small binary with no dependencies. Keeps the PC awake while downloading. |
@@ -50,7 +50,7 @@ Interrupted? Run the same `rdl get` again and it carries on where it stopped.
 ```sh
 rdl get https://github.com/comfyanonymous/ComfyUI               # clone a repository
 rdl get https://example.com/files/ --all --to "@AI Models"      # every file in a web folder
-rdl hf Comfy-Org/Wan_2.2_ComfyUI_Repackaged split_files/vae/wan2.2_vae.safetensors --to models/vae
+rdl get https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan2.2_vae.safetensors --to models/vae
 rdl add <url> && rdl run           # queue now, download later
 ```
 

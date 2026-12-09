@@ -119,7 +119,6 @@ Every interface supports the same commands. In Telegram they are slash commands 
 | `probe <url>` | Report without downloading (see §5) |
 | `add <url> [--to <folder>] [--name <file>] [--sha256 <hash>]` | Queue a download |
 | `add-batch <manifest>` | Queue many (YAML or JSON list of url, folder, name, sha256) |
-| `hf <repo> <path...>` | Hugging Face helper: looks up size and SHA-256 from the HF API, then queues (see §5.3) |
 | `list` | All jobs with state and progress |
 | `status <id>` | One job in detail |
 | `wait [<id>...] [--timeout 30m]` | Blocks until jobs finish or the timeout; returns one summary. Built for AI agents so they don't poll. |
@@ -175,6 +174,8 @@ How it decides "Resumable":
 Optional: split large files into 4 to 8 parallel ranges when the server allows it (off by default; some hosts throttle or ban it).
 
 ### 5.3 Hugging Face helper (the origin use case)
+> **Removed in task 01** (see "Additions requested after phase 1"). Hugging Face file links download like any other link.
+
 `rdl hf Comfy-Org/Wan_2.2_ComfyUI_Repackaged split_files/vae/wan2.2_vae.safetensors --to "D:\...\ComfyUI\models\vae"`
 - Reads size and `lfs.oid` (SHA-256) from `GET https://huggingface.co/api/models/{repo}/tree/{rev}/{folder}`.
 - Downloads from `https://huggingface.co/{repo}/resolve/{rev}/{path}`.
@@ -315,7 +316,7 @@ Normal flags, plus `--json` output for scripts. Progress bar in the terminal. `r
 - Notifications: job finished (with SHA-256 OK), failed, paused for disk space, PC about to sleep.
 
 ### 9.4 MCP server (for AI agents)
-Run as `rdl mcp` (stdio). Tools: `probe`, `add`, `add_batch`, `hf_add`, `list`, `status`, `wait`, `pause`, `resume`, `cancel`, `verify`, `folders`, `ls`, `disk`.
+Run as `rdl mcp` (stdio). Tools: `probe`, `add`, `add_batch`, `list`, `status`, `wait`, `pause`, `resume`, `cancel`, `verify`, `folders`, `ls`, `disk`.
 - **Token-cheap by design:** compact JSON results; `wait` blocks server-side and returns one short summary, so the agent doesn't poll and burn tokens. Example: 6 files queued → one `add_batch` + one `wait` + one `list` ≈ 3 calls.
 - Tool descriptions state the limits clearly (no reading files, public URLs only), so the agent doesn't try workarounds.
 
@@ -454,4 +455,6 @@ Releases: GitHub Actions builds `rdl.exe` (Windows amd64/arm64) and Linux binari
 | Folders pinned in File Explorer are offered as save locations | `internal/favorites` reads Quick access (Windows) and GTK/KDE bookmarks (Linux). Valid ones become save folders (`favorite_folders: true`). System folders, drive roots, home and its parents, and hidden folders are skipped. Pickers list roots first, then favorites. `--to @Label` selects one by name. |
 | Git links download if Git is installed | `internal/gitdl` detects repository links on `git_hosts` and clones with the user's Git under strict `-c` options (see THREATS.md). Blob links become raw file downloads. Not built in: without Git, a clear message. |
 | Not built for piracy; anything a browser can download as a file is allowed | Built-in list of streaming services only (playback, not files); HLS/DASH playlists refused; web pages refused as "not a file"; direct file links anywhere else allowed. MEGA is "not supported yet" for technical reasons (client-side encryption); possible later via MEGAcmd if installed, like Git. |
+| Remove the Hugging Face helper (task 01) | `rdl hf`, the `hf` command, the `hf_add` MCP tool, `internal/hf` and `RDL_HF_TOKEN` are gone; §5.3 and the "HF token" decision above are superseded. Ollama, llama.cpp and LM Studio already pull from Hugging Face themselves, so the helper duplicated them. Plain Hugging Face file links still download like any other link, and the probe still reads `X-Linked-ETag` as the SHA-256. When you click Download on a Hugging Face page, the browser extension (task 05) hands rdl the link and smart destinations (task 02) suggest the folder. |
+| Signed-URL secrets in the audit log (task 01) | `state.Audit.Log` passes every URL through `state.RedactURL`: values of sensitive query/fragment parameters (`X-Amz-Signature`, `token`, `sig`, `key`, ...) and a `user:password@` password become `REDACTED`. The journal keeps the full URL, because resume needs it; it lives in the user-only state folder. | Pre-signed links carry their secret in the query string. |
 | Tell the user what a link is first, torrent-style | `internal/inspect`: type from magic bytes, mismatch warnings, ZIP listing via range requests, safetensors summary, web folder listing (`--all` to download), GitHub repository file list. `rdl get` shows this before downloading and asks in a terminal. |

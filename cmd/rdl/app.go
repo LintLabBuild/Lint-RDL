@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"fmt"
-	"net/http"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -13,7 +12,6 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/config"
 	"github.com/lintlabbuild/lint-rdl/internal/engine"
 	"github.com/lintlabbuild/lint-rdl/internal/gitdl"
-	"github.com/lintlabbuild/lint-rdl/internal/hf"
 	"github.com/lintlabbuild/lint-rdl/internal/policy"
 	"github.com/lintlabbuild/lint-rdl/internal/state"
 )
@@ -88,13 +86,6 @@ func openApp(needLock bool) (*app, error) {
 			}
 		},
 	}
-	if tok := os.Getenv("RDL_HF_TOKEN"); tok != "" {
-		opts.Authorize = func(req *http.Request) {
-			if hf.IsHFHost(req.URL) {
-				req.Header.Set("Authorization", "Bearer "+tok)
-			}
-		}
-	}
 	if a.m, err = engine.New(opts); err != nil {
 		return nil, err
 	}
@@ -103,8 +94,7 @@ func openApp(needLock bool) (*app, error) {
 		name = u.Username
 	}
 	a.me = command.Identity{ID: "cli:" + name, Via: "cli", Role: command.RoleOwner}
-	a.disp = &command.Dispatcher{M: a.m, Paths: a.paths, URLs: a.urls, Disk: a.disk, Audit: a.audit, ShowFiles: true,
-		HFToken: os.Getenv("RDL_HF_TOKEN")}
+	a.disp = &command.Dispatcher{M: a.m, Paths: a.paths, URLs: a.urls, Disk: a.disk, Audit: a.audit, ShowFiles: true}
 	return a, nil
 }
 
