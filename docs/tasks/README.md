@@ -1,0 +1,92 @@
+# Build log: one folder per task
+
+Every feature is a **task**. Each task gets one folder with one short
+`README.md`, kept up to date by the agent that builds it and the agent that
+reviews it. This page is the index.
+
+| # | Task | Issue | Status | PR |
+|---|---|---|---|---|
+| 01 | [Cleanup: remove the Hugging Face helper, fix CI lint, redact secrets in logs](01-cleanup-hf-lint/) | — | ⏳ | |
+| 02 | [Smart destinations v1](02-smart-destinations/) | #6 | ⏳ | |
+| 03 | [Background service + local API (`rdl serve`)](03-daemon-api/) | #7 | ⏳ | |
+| 04 | [Web UI (served by the service)](04-web-ui/) | #7 | ⏳ | |
+| 05 | [Browser extension + native messaging](05-browser-extension/) | #1 | ⏳ | |
+| 06 | [Telegram bot](06-telegram/) | spec section 9.3 | ⏳ | |
+| 07 | [Parallel segments + multiple networks](07-segments-multinet/) | #2 | ⏳ | |
+| 08 | [Torrents: bring your own client](08-torrent-clients/) | #4 | ⏳ | |
+| 09 | [Power actions: sleep / shutdown when done](09-power/) | spec section 10 | ⏳ | |
+
+Status: ⏳ not started · 🔨 building · 🔎 in review · ✅ merged · 🔶 merged with known gaps
+
+**Not buildable in the cloud** (no Go libraries, no Windows, no screen):
+the desktop tray/window app, real multi-network speed tests, the real Windows
+checks. These are listed in [`../HANDOFF.md`](../HANDOFF.md).
+
+## Task page template (keep it short)
+
+```markdown
+# NN · Title
+**Status:** ✅ / 🔶 / ⏳ · **Issue:** #x · **PR:** #y
+
+## Goal
+One to three lines: the user's pain this removes.
+
+## What was built
+- Bullet per piece, with the main files.
+
+## Not done / limits
+- What's missing and why (e.g. needs Windows, needs a library).
+
+## Tests and why
+| Test | What it proves | Why it matters |
+|---|---|---|
+
+## Try it
+Commands a person can run.
+
+## Review
+(Filled by the reviewer: verdict, what was checked, problems found and fixed.)
+```
+
+## Rules for every agent
+
+**Git**
+- Repo-local author is VaibhavBansa1 (already configured).
+- One branch per task: `feature/NN-short-name` from the latest `main`.
+- Never force-push, never delete branches, never merge: the orchestrator merges
+  after review.
+- Commit messages end with the session's attribution trailer lines.
+- No model names in commits, code or docs.
+
+**PRs**
+- Open with `gh api repos/LintLabBuild/Lint-RDL/pulls -f title=... -f head=... -f base=main -f body=...`
+  (`gh pr` doesn't work here).
+- The body starts with `@VaibhavBansa1` and says "Closes #x" if there's an issue.
+- It ends with the generated-by footer.
+
+**Code**
+- **Go standard library only.** Module downloads are blocked in the cloud.
+  `node` and Playwright are available for extension and web UI tests.
+- Before pushing:
+  - `gofmt -l .` must be empty;
+  - `go vet ./...` with `GOOS=linux`, `windows` and `darwin`;
+  - `go test -race ./...` must pass.
+- CI also runs `staticcheck`: no unused code, and error strings start
+  lowercase.
+- Every feature and every bug fix gets a test. The task page says why each
+  test exists.
+- Security rules stay (see `docs/THREATS.md`), and new defences get a row there:
+  - never run, open or upload downloaded content;
+  - only public URLs (the policy package);
+  - writes only inside save folders;
+  - the agent role has no power or config access;
+  - streaming services are refused.
+- UI rules: see "UI rules" in `docs/HANDOFF.md` (no gradient buttons, one
+  accent colour, subtle shadows, comfortable spacing, no clipping).
+- Keep it simple: build the smallest version that solves the pain, and list
+  the rest under "Not done".
+
+**Docs**
+- Update `docs/USAGE.md`, `docs/CONFIG.md` and the README where the feature
+  shows up.
+- Update this index row and the task page.
