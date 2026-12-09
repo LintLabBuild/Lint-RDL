@@ -1,5 +1,5 @@
 # 09 · Power actions: sleep / hibernate / shut down when done
-**Status:** 🔎 in review · **Issue:** spec section 10 · **PR:** [#22](https://github.com/LintLabBuild/Lint-RDL/pull/22)
+**Status:** ✅ reviewed · **Issue:** spec section 10 · **PR:** [#22](https://github.com/LintLabBuild/Lint-RDL/pull/22)
 
 ## Goal
 Start a big model set overnight or from the train, then let the PC sleep,
@@ -102,4 +102,44 @@ SHOTS=1 node internal/webui/e2e/power.e2e.js
 ```
 
 ## Review
-(Filled by the reviewer.)
+**Verdict: approve** (after the fixes below).
+
+Checked: who can arm / fire / cancel on every path (CLI owner, web owner,
+Telegram owner only with Confirm and per-user buttons, MCP only with
+`power.agent_can_power` and never "power now", native host allowlist has no
+power command, downgraded API identities get the user/agent rules); the
+countdown can't be 0 (0 or negative falls back to 60 s), `--confirm` for
+power now, new work stops a when-done countdown, events reach SSE, web and
+Telegram, a restart forgets the action, `RDL_POWER_DRYRUN` is only an
+environment variable of `rdl serve` and is logged at start, keep-awake is
+released before the action, a failed action is reported, audited and leaves
+the state `failed`; Windows (System32 `powrprof.dll`, `IsPwrHibernateAllowed`,
+absolute `shutdown.exe` with fixed args), Linux, macOS executors: no shell,
+no user text on a command line; Telegram texts escaped; screenshots;
+`power.e2e.js` and `web.e2e.js` pass; gofmt, vet (linux/windows/darwin),
+`go test -race ./...`, power and command `-count=3`.
+
+Problems found and fixed:
+- **The action could fire twice.** At zero the state stayed `countdown`
+  while the action ran (`SetSuspendState` returns only after wake-up), so
+  jobs resuming on wake turned it back into `armed` and, once they finished,
+  a second countdown ran and fired again; Cancel also said "Cancelled" for
+  an action already running. Now the state is `running` until it ends:
+  arm / power now are refused, new work is ignored, cancel-power says
+  "too late". `TestActionRunsOnlyOnce`, `TestCancelPowerTooLate`.
+- **`/when-done` and `/cancel-power` in Telegram** (the dispatcher's
+  spellings) skipped the Confirm question and armed directly. They now go
+  through the same flow. Checked in `TestPowerFlow`.
+- **Linux `systemctl` came from a `PATH` lookup** (a writable folder early
+  in `PATH` could plant one). Now `/usr/bin/systemctl` or `/bin/systemctl`
+  first, else a `PATH` match that must be absolute.
+  `TestFindSystemctlPrefersStandardPath`.
+- Web: a `running` toast, then "Ran ..." / the error.
+
+Decided: cancel stays owner-only (agents with `agent_can_power`). A paired
+user cancelling the owner's shutdown would be safe, but it lets a user
+quietly undo the owner's choice; every owner sees the countdown with Cancel.
+
+Open: real sleep / hibernate / shut down on Windows and Linux (HANDOFF);
+the Telegram power Cancel button expires after 1 h (only matters for
+countdowns longer than that).
