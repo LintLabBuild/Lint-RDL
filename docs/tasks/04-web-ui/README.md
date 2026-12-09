@@ -149,4 +149,44 @@ SHOTS=1 node internal/webui/e2e/web.e2e.js   # also refreshes the screenshots
 ```
 
 ## Review
-(Filled by the reviewer.)
+**Verdict: APPROVE WITH NOTES** (after the fixes below).
+
+**Checked:** the whole diff; login codes (POST only, single use, 5 min,
+GET can't spend them), PBKDF2 (random salt, 600 000 rounds, constant-time,
+`0600`, never logged), sessions (256-bit, new on sign-in so no fixation,
+`HttpOnly`/`SameSite=Strict`/`Secure` on HTTPS, idle + absolute expiry,
+logout kills it), non-loopback refused without a password, tunnel headers
+refused without one, Host allowlist, Origin + CSRF on every non-GET
+(all of `/v1/command`, login, logout), SSE needs a session, no `/v1/stop`
+or `/v1/web/link` on the web listener, web owner = CLI owner with no config
+commands. Every JS render path (no `innerHTML`/`eval`, no `href`/`src`
+from data), CSP and headers on every response. All 7 screenshots against
+the UI rules (one accent, no gradients, light borders/shadows, ellipsis,
+phone and dark fine). `gofmt`, `go vet` (linux/windows/darwin),
+`go test -race ./...`, webui/api `-count=3`, Playwright (all pass).
+
+**Found and fixed:**
+- **Parallel guesses skipped the backoff**: the throttle was checked
+  before the (serialized) PBKDF2, so 40 parallel wrong passwords were all
+  verified. Throttle check, verification and failure count now share one
+  lock (`TestLoginRateLimitParallel`: at most 6 checked).
+- IPv6 clients could rotate addresses to reset the budget: now counted per
+  /64 (`TestLoginRateLimitIPv6Prefix`).
+- More tunnel headers count (`Tailscale-Funnel-Request`,
+  `X-Forwarded-Proto`/`-Port`, `Via`); TUNNELS/THREATS say a forwarder
+  that adds no header and rewrites Host to localhost (`ssh -R`) can't be
+  detected, so set the password first.
+- Added `TestNoHTMLSinksInScripts` and an e2e step with a hostile
+  `<img onerror>` folder name and a 200-character file name (renders as
+  text, no overflow).
+
+**Open items (not blocking):**
+- Paths end in "…" on a phone, so the last (most useful) folder is the
+  part hidden; the full path is in the tooltip. A middle ellipsis would be
+  nicer.
+- The web session is a full owner, so once task 09 lands it can sleep or
+  shut down the PC; decide then whether that needs a confirm step.
+- The failed-login map is pruned only after 24 h (bounded by the number
+  of addresses/64s an attacker controls); the cookie could use the
+  `__Host-` prefix on HTTPS.
+- Playwright stays out of CI.
