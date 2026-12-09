@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"text/tabwriter"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/lintlabbuild/lint-rdl/internal/engine"
 	"github.com/lintlabbuild/lint-rdl/internal/inspect"
+	"github.com/lintlabbuild/lint-rdl/internal/places"
 	"github.com/lintlabbuild/lint-rdl/internal/policy"
 )
 
@@ -154,41 +156,138 @@ func max0(n int) int {
 	return n
 }
 
-// pickFolder offers the save folders (configured roots and pinned
-// favorites) and returns the chosen path, or "" for the default.
-func pickFolder(a *app, w io.Writer) (string, error) {
-	sf := a.paths.SaveFolders()
-	if len(sf) <= 1 {
-		return "", nil
+// pickFolder offers up to 5 suggested folders (learned from earlier
+// choices, plus the save folders and the default), each with its reason.
+// Enter takes the first. A parent folder opens its subfolders. It returns
+// the chosen folder ("" = default, nothing asked) and, when a suggestion
+// was used, why (stored on the job for `rdl why`).
+func pickFolder(a *app, w io.Writer, plan []planned) (dir, reason string, err error) {
+	u, name, kind := "", "", ""
+	if len(plan) > 0 {
+		u = plan[0].url
+		if r := plan[0].probed; r != nil {
+			name = r.Filename
+			if r.Type != nil {
+				kind = r.Type.Kind
+			}
+		}
+	}
+	sg, err := a.disp.Suggest(u, name, kind)
+	if err != nil {
+		sg = a.disp.Places.Suggest(a.paths, places.Features{})
+	}
+	if len(sg) == 0 || (len(sg) == 1 && !sg[0].IsParent) {
+		return "", "", nil
 	}
 	fmt.Fprintln(w, "\nSave to:")
-	for i, f := range sf {
-		tag := ""
-		switch {
-		case i == 0:
-			tag = "  (default)"
-		case f.Source != "root":
-			tag = "  (pinned in " + map[string]string{"explorer": "File Explorer", "gtk": "file manager", "kde": "Dolphin"}[f.Source] + ")"
+	width := 0
+	for _, s := range sg {
+		if n := len([]rune(s.Label)); n > width {
+			width = n
 		}
-		fmt.Fprintf(w, "  %d) %-20s %s%s\n", i+1, f.Label, f.Path, tag)
+	}
+	for i, s := range sg {
+		fmt.Fprintf(w, "  %d) %s%s  %s\n", i+1, s.Label, strings.Repeat(" ", width-len([]rune(s.Label))), s.Reason)
+	}
+	fmt.Fprintln(w, "  o) Other folder (type a path)")
+	for {
+		ans := ask(w, "Choose a number, or type a folder path [1]: ")
+		if strings.EqualFold(ans, "o") {
+			ans = ask(w, "Folder (inside a save folder, or @Label/sub): ")
+			if ans == "" {
+				continue
+			}
+		}
+		pick := -1
+		if ans == "" {
+			pick = 0
+		} else if n, err := strconv.Atoi(ans); err == nil {
+			if n < 1 || n > len(sg) {
+				fmt.Fprintln(w, "No such number.")
+				continue
+			}
+			pick = n - 1
+		}
+		if pick < 0 {
+			d, err := a.paths.ResolveDir(ans)
+			if err != nil {
+				fmt.Fprintln(w, "Can't use that folder:", err)
+				continue
+			}
+			return d, "", nil
+		}
+		s := sg[pick]
+		why := fmt.Sprintf("suggested %q: %s", s.Label, s.Reason)
+		if !s.IsParent {
+			return s.Path, why, nil
+		}
+		d, ok := pickChild(a, w, s.Path)
+		if !ok {
+			continue // back to the suggestions
+		}
+		if d != s.Path {
+			why += "; you picked " + filepath.Base(d) + " inside"
+		}
+		return d, why, nil
+	}
+}
+
+// pickChild lists the subfolders of a parent, newest first, plus "New
+// folder". It returns false to go back.
+func pickChild(a *app, w io.Writer, parent string) (string, bool) {
+	kids, err := places.Children(a.paths, parent)
+	if err != nil {
+		fmt.Fprintln(w, "Can't open that folder:", err)
+		return "", false
+	}
+	const show = 15
+	if len(kids) > show {
+		kids = kids[:show]
+	}
+	fmt.Fprintf(w, "\nInside %s (newest first):\n", filepath.Base(parent))
+	for i, k := range kids {
+		fmt.Fprintf(w, "  %d) %s\n", i+1, k)
+	}
+	fmt.Fprintln(w, "  n) New folder")
+	fmt.Fprintf(w, "  .) %s itself\n", filepath.Base(parent))
+	fmt.Fprintln(w, "  b) Back")
+	def := "1"
+	if len(kids) == 0 {
+		def = "n"
 	}
 	for {
-		ans := ask(w, "Choose a number, or type a subfolder path [1]: ")
+		ans := strings.ToLower(ask(w, "Choose ["+def+"]: "))
 		if ans == "" {
-			return sf[0].Path, nil
+			ans = def
 		}
-		if n, err := strconv.Atoi(ans); err == nil {
-			if n >= 1 && n <= len(sf) {
-				return sf[n-1].Path, nil
+		switch ans {
+		case "b":
+			return "", false
+		case ".":
+			return parent, true
+		case "n":
+			name := ask(w, "New folder name: ")
+			if name == "" {
+				continue
 			}
-			fmt.Fprintln(w, "No such number.")
+			d, err := a.paths.Mkdir(parent, name)
+			if err != nil {
+				fmt.Fprintln(w, "Can't create it:", err)
+				continue
+			}
+			return d, true
+		}
+		n, err := strconv.Atoi(ans)
+		if err != nil || n < 1 || n > len(kids) {
+			fmt.Fprintln(w, "No such choice.")
 			continue
 		}
-		if d, err := a.paths.ResolveDir(ans); err == nil {
-			return d, nil
-		} else {
+		d, err := a.paths.ResolveDir(filepath.Join(parent, kids[n-1]))
+		if err != nil {
 			fmt.Fprintln(w, "Can't use that folder:", err)
+			continue
 		}
+		return d, true
 	}
 }
 

@@ -45,6 +45,11 @@ Downloads:
 
 Folders:
   rdl folders | ls [path] | mkdir <name> [--in folder] | disk
+  rdl suggest <url> [name]              where rdl would suggest saving this link, and why
+  rdl move <id> <folder>                move a finished file (never overwrites); rdl learns from it
+  rdl why <id>                          why a download went to its folder
+  rdl folders parent [list|add|remove] <folder>
+                                        a parent shows as one entry; picking it lists its subfolders
 
 AI agents:
   rdl mcp                               MCP server over stdio (started by your agent)
@@ -64,8 +69,9 @@ Flags for get/add: --to <folder|@favorite>  --name <file>  --sha256 <hash>  --du
                    --resume-mode auto|ratchet|missing-only|restart (server can't resume)
 
 rdl get shows what a link is (type, size, files inside) and, in a terminal,
-asks where to save it (configured folders and folders pinned in File Explorer /
-your file manager). Git repository links are cloned if Git is installed.
+asks where to save it: up to 5 suggestions learned from where you saved
+similar files, each with its reason (Enter takes the first), plus your save
+folders and folders pinned in File Explorer / your file manager. Git repository links are cloned if Git is installed.
 Streaming sites (YouTube, Netflix, Spotify...) and stream playlists are refused.
 `
 
@@ -105,7 +111,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdRun(rest, stdout, stderr)
 	case "list", "ls-jobs":
 		err = cmdJobs(rest, stdout)
-	case "status", "pause", "resume", "cancel", "retry", "relink", "verify", "whoami", "folders", "ls", "mkdir", "disk":
+	case "folders":
+		if len(rest) > 0 && rest[0] == "parent" {
+			err = cmdDispatch("parent", rest[1:], stdout)
+		} else {
+			err = cmdDispatch(cmd, rest, stdout)
+		}
+	case "status", "pause", "resume", "cancel", "retry", "relink", "verify", "whoami", "ls", "mkdir", "disk", "suggest", "move", "why":
 		err = cmdDispatch(cmd, rest, stdout)
 	case "remove":
 		err = cmdRemove(rest, stdout)
@@ -441,6 +453,9 @@ func cmdAdd(args []string, w io.Writer) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", u, err)
 		}
+		if *f.to != "" {
+			a.disp.Learn(a.me, job.URL, job.Name, "", job.Dir)
+		}
 		jobs = append(jobs, job)
 		if !*f.asJSON {
 			fmt.Fprintf(w, "queued %s  %s -> %s\n", job.ID, job.Name, job.Dir)
@@ -485,6 +500,9 @@ func cmdAddBatch(args []string, w io.Writer) error {
 			fmt.Fprintf(w, "#%d %s: %v\n", i+1, e.URL, err)
 			continue
 		}
+		if e.To != "" {
+			a.disp.Learn(a.me, job.URL, job.Name, "", job.Dir)
+		}
 		fmt.Fprintf(w, "queued %s  %s -> %s\n", job.ID, job.Name, job.Dir)
 	}
 	return nil
@@ -516,11 +534,14 @@ func cmdGet(args []string, w, ew io.Writer) error {
 		return err
 	}
 	dir := *f.to
+	reason := ""
+	learn := dir != "" // a folder the user named is a choice to learn from
 	if interactive {
 		if dir == "" {
-			if dir, err = pickFolder(a, w); err != nil {
+			if dir, reason, err = pickFolder(a, w, plan); err != nil {
 				return err
 			}
+			learn = dir != ""
 		}
 		what := fmt.Sprintf("%d downloads", len(plan))
 		if len(plan) == 1 {
@@ -542,7 +563,14 @@ func cmdGet(args []string, w, ew io.Writer) error {
 			sha = p.sha
 		}
 		job, err := a.m.Add(engine.AddRequest{URL: u, Dir: dir, Name: *f.name, SHA256: sha, ExpectedSize: p.size,
-			AllowDuplicate: *f.dup == "copy", Owner: a.me.ID, Via: "cli", ResumeMode: *f.rmode})
+			AllowDuplicate: *f.dup == "copy", Owner: a.me.ID, Via: "cli", ResumeMode: *f.rmode, DestReason: reason})
+		if err == nil && learn {
+			kind := ""
+			if p.probed != nil && p.probed.Type != nil {
+				kind = p.probed.Type.Kind
+			}
+			a.disp.Learn(a.me, job.URL, job.Name, kind, job.Dir)
+		}
 		if errors.Is(err, engine.ErrDuplicate) {
 			// Same URL already known: resume that job instead.
 			if nu, perr := a.urls.CheckRawURL(u); perr == nil {
@@ -747,7 +775,7 @@ func cmdDispatch(name string, args []string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	mutating := name == "pause" || name == "resume" || name == "cancel" || name == "retry" || name == "relink"
+	mutating := name == "pause" || name == "resume" || name == "cancel" || name == "retry" || name == "relink" || name == "move"
 	a, err := openApp(mutating)
 	if err != nil {
 		return err
@@ -795,7 +823,11 @@ func printResult(w io.Writer, name string, res command.Result) {
 			fmt.Fprintln(w, "(empty)")
 		}
 	case engine.JobView:
-		printJSON(w, d)
+		if name == "status" {
+			printJSON(w, d)
+		} else {
+			fmt.Fprintln(w, res.Message)
+		}
 	default:
 		fmt.Fprintln(w, res.Message)
 	}

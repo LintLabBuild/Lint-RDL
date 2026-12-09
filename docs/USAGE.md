@@ -8,7 +8,7 @@ MCP (see [SPEC.md §4](SPEC.md#4-the-shared-command-set)).
 | Command | What it does |
 |---|---|
 | `rdl probe <url> [--json]` | Shows what the link is without downloading: the real type (from the first bytes), size, resumability (from a real 1-byte range test), ETag/Last-Modified, a known SHA-256, the file name, **what is inside** (ZIP file list, safetensors summary, web folder files, GitHub repository files), warnings, and a verdict |
-| `rdl get <url>... [--to dir] [--name file] [--sha256 hash] [--dup copy] [--all] [-y] [--json]` | Shows the probe first. In a terminal it then asks where to save (save folders and pinned favorites) and asks for confirmation (`-y` skips both). Then it downloads in this window. Ctrl+C, a crash or a reboot are fine: run the same command again and it resumes. |
+| `rdl get <url>... [--to dir] [--name file] [--sha256 hash] [--dup copy] [--all] [-y] [--json]` | Shows the probe first. In a terminal it then asks where to save (up to 5 suggestions with reasons, see [Smart destinations](#smart-destinations)) and asks for confirmation (`-y` skips both). Then it downloads in this window. Ctrl+C, a crash or a reboot are fine: run the same command again and it resumes. |
 | `rdl add <url>... [same flags]` | Queues jobs without starting them |
 | `rdl add-batch manifest.json` | Queues many. The manifest is `[{"url": "...", "to": "models/vae", "name": "...", "sha256": "...", "size": 123}]` |
 | `rdl run [--exit-when-done]` | Processes the queue; picks up jobs added meanwhile with `rdl add` |
@@ -78,6 +78,45 @@ suggests `rdl relink <id> <new-url>`:
 | `rdl ls [path]` | Lists folders (and files) inside a save folder |
 | `rdl mkdir <name> [--in path]` | Creates a folder inside a save folder |
 | `rdl disk` | Shows free space per save folder |
+| `rdl folders parent [list|add|remove] <folder>` | Marks a parent folder (e.g. `Projects`): its subfolders show as one entry |
+| `rdl suggest <url> [name] [--json]` | Prints where rdl would suggest saving this link, and why (nothing is downloaded) |
+| `rdl move <id> <folder>` | Moves a finished file into another folder inside the save folders. Never overwrites (`name (1).ext`). rdl learns from the correction. Git repositories are not moved yet. |
+| `rdl why <id>` | Says why a download went to its folder (which suggestion was used, or that it was moved) |
+
+## Smart destinations
+
+`rdl get` suggests where a download should go, from the folders you chose
+before:
+
+```
+Save to:
+  1) YouTube/Thumbnails             you saved images from pinterest.com here
+  2) Projects ▸ (last: Lint-RDL)    you use this for images
+  3) Downloads                      your default folder
+  o) Other folder (type a path)
+Choose a number, or type a folder path [1]:
+```
+
+- **Enter** takes the first suggestion. A number picks another; typing a path
+  still works.
+- rdl learns only from **your choices**: a folder picked here, a `--to` folder,
+  or a `rdl move`. Plain downloads into the default folder teach nothing, and
+  AI agents' folders are never learned.
+- It looks at three things: the site (`nexusmods.com`), the site plus the
+  first folder of the link (`nexusmods.com/skyrimspecialedition`), and the kind
+  of file (image, video, audio, document, archive, model, program, code,
+  other). Names are never interpreted, so a typo in your folder name doesn't
+  matter.
+- Recent choices count more (half-life 30 days); a choice not repeated for 60
+  days is dropped. Folders that were deleted or are no longer allowed are
+  skipped.
+- **Parent folders:** after `rdl folders parent add Projects`, everything you
+  saved inside `Projects` shows as one entry, `Projects ▸ (last: Lint-RDL)`.
+  Picking it lists its subfolders newest first, plus `n) New folder`.
+- Made a wrong choice? `rdl move <id> <folder>` moves the file and replaces the
+  wrong choice with the right one. `rdl why <id>` explains where a file went.
+
+The choices live in `places.json` in the state folder.
 
 ## AI agents
 

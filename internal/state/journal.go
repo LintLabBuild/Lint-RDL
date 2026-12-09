@@ -82,10 +82,13 @@ type Job struct {
 	Commit    string `json:"commit,omitempty"`
 	FileCount int    `json:"file_count,omitempty"`
 
-	FinalPath string    `json:"final_path,omitempty"`
-	SHA256    string    `json:"sha256,omitempty"` // computed hash of the finished file
-	Verified  bool      `json:"verified,omitempty"`
-	DoneAt    time.Time `json:"done_at,omitempty"`
+	FinalPath string `json:"final_path,omitempty"`
+	// DestReason says why the job went to Dir when a suggestion was used
+	// (shown by `rdl why`), or that it was moved there later.
+	DestReason string    `json:"dest_reason,omitempty"`
+	SHA256     string    `json:"sha256,omitempty"` // computed hash of the finished file
+	Verified   bool      `json:"verified,omitempty"`
+	DoneAt     time.Time `json:"done_at,omitempty"`
 }
 
 var idRe = regexp.MustCompile(`^[a-z0-9]{4,32}$`)

@@ -17,6 +17,7 @@ import (
 
 	"github.com/lintlabbuild/lint-rdl/internal/command"
 	"github.com/lintlabbuild/lint-rdl/internal/engine"
+	"github.com/lintlabbuild/lint-rdl/internal/places"
 	"github.com/lintlabbuild/lint-rdl/internal/policy"
 	"github.com/lintlabbuild/lint-rdl/internal/state"
 	"github.com/lintlabbuild/lint-rdl/testserver"
@@ -132,7 +133,8 @@ func setup(t *testing.T) fixture {
 	}
 	m.Start()
 	t.Cleanup(m.Close)
-	return fixture{disp: &command.Dispatcher{M: m, Paths: paths, URLs: up, Limits: command.Limits{CommandsPerMinute: 1000}}, root: root}
+	return fixture{disp: &command.Dispatcher{M: m, Paths: paths, URLs: up, Limits: command.Limits{CommandsPerMinute: 1000},
+		Places: places.Open(filepath.Join(t.TempDir(), places.FileName))}, root: root}
 }
 
 func initialized(t *testing.T, f fixture) *client {
@@ -159,7 +161,7 @@ func TestProtocolBasics(t *testing.T) {
 			t.Fatalf("bad schema for %v", tm["name"])
 		}
 	}
-	for _, n := range []string{"probe", "add", "add_batch", "list", "status", "wait", "pause", "resume", "cancel", "retry", "relink", "verify", "folders", "ls", "disk"} {
+	for _, n := range []string{"probe", "add", "add_batch", "list", "status", "wait", "pause", "resume", "cancel", "retry", "relink", "verify", "folders", "ls", "disk", "suggest_folder"} {
 		if !names[n] {
 			t.Errorf("missing tool %s", n)
 		}
@@ -304,5 +306,52 @@ func TestProbeAndFolders(t *testing.T) {
 	v, _ = c.tool("ls", map[string]any{})
 	if !strings.Contains(fmt.Sprint(v), "models") {
 		t.Fatalf("ls: %v", v)
+	}
+}
+
+func TestSuggestFolder(t *testing.T) {
+	f := setup(t)
+	// The owner saved a model from this site into models/ before.
+	owner := command.Identity{ID: "cli:me", Via: "cli", Role: command.RoleOwner}
+	f.disp.Learn(owner, "https://huggingface.co/Comfy-Org/x/resolve/main/a.safetensors", "a.safetensors", "", filepath.Join(f.root, "models"))
+	c := initialized(t, f)
+	m := c.call("tools/list", map[string]any{})
+	for _, x := range m["result"].(map[string]any)["tools"].([]any) {
+		tm := x.(map[string]any)
+		if tm["name"] == "suggest_folder" && tm["annotations"].(map[string]any)["readOnlyHint"] != true {
+			t.Fatal("suggest_folder must be read-only")
+		}
+	}
+	v, isErr := c.tool("suggest_folder", map[string]any{"url": "https://huggingface.co/Comfy-Org/y/resolve/main/b.safetensors"})
+	if isErr {
+		t.Fatalf("suggest_folder: %v", v)
+	}
+	sg := v.(map[string]any)["suggestions"].([]any)
+	first := sg[0].(map[string]any)
+	if first["path"] != filepath.Join(f.root, "models") || first["reason"] != "last time for huggingface.co/Comfy-Org" {
+		t.Fatalf("suggestions %v", sg)
+	}
+	if len(sg) > places.MaxSuggestions {
+		t.Fatalf("%d suggestions", len(sg))
+	}
+	// Adding with a folder from an agent does not teach the ranker, and
+	// add never picks a folder by itself.
+	data := testserver.Content(1024, 9)
+	srv := testserver.New(data, testserver.Options{})
+	t.Cleanup(srv.Close)
+	v, isErr = c.tool("add", map[string]any{"url": srv.FileURL(), "name": "c.safetensors", "to": "models"})
+	if isErr {
+		t.Fatalf("add: %v", v)
+	}
+	v, _ = c.tool("add", map[string]any{"url": srv.FileURL() + "?2", "name": "d.safetensors"})
+	if v.(map[string]any)["dir"] != f.root {
+		t.Fatalf("add without to went to %v, want the default folder", v)
+	}
+	v, _ = c.tool("suggest_folder", map[string]any{"url": srv.URL + "/e.bin"})
+	if r := v.(map[string]any)["suggestions"].([]any)[0].(map[string]any); r["reason"] != "your default folder" {
+		t.Fatalf("agent add was learned: %v", v)
+	}
+	if v, isErr := c.tool("suggest_folder", map[string]any{"url": "nope"}); !isErr {
+		t.Fatalf("bad url accepted: %v", v)
 	}
 }

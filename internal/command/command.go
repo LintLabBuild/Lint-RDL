@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/lintlabbuild/lint-rdl/internal/engine"
+	"github.com/lintlabbuild/lint-rdl/internal/places"
 	"github.com/lintlabbuild/lint-rdl/internal/policy"
 	"github.com/lintlabbuild/lint-rdl/internal/state"
 )
@@ -64,11 +65,14 @@ var ErrDenied = errors.New("not allowed for your role")
 var Names = []string{
 	"probe", "add", "add-batch", "list", "status", "wait", "pause", "resume",
 	"cancel", "retry", "relink", "verify", "folders", "ls", "mkdir", "when-done", "power",
-	"cancel-power", "limit", "disk", "whoami",
+	"cancel-power", "limit", "disk", "whoami", "suggest", "move", "parent", "why",
 }
 
 // powerCommands need owner (or agent_can_power).
 var powerCommands = map[string]bool{"when-done": true, "power": true, "cancel-power": true}
+
+// ownerCommands change stored preferences and need the owner.
+var ownerCommands = map[string]bool{"limit": true, "parent": true}
 
 // Limits are per-identity limits.
 type Limits struct {
@@ -79,11 +83,14 @@ type Limits struct {
 
 // Dispatcher executes commands against the engine.
 type Dispatcher struct {
-	M         *engine.Manager
-	Paths     *policy.PathPolicy
-	URLs      *policy.URLPolicy
-	Disk      *policy.DiskGuard
-	Audit     *state.Audit
+	M     *engine.Manager
+	Paths *policy.PathPolicy
+	URLs  *policy.URLPolicy
+	Disk  *policy.DiskGuard
+	Audit *state.Audit
+	// Places learns from folder choices and suggests folders (nil: no
+	// suggestions beyond the save folders, nothing is learned).
+	Places    *places.Store
 	ShowFiles bool
 	Limits    Limits
 
@@ -130,12 +137,12 @@ func (d *Dispatcher) Allowed(role Role, name string) bool {
 	case RoleOwner:
 		return true
 	case RoleUser:
-		return !powerCommands[name] && name != "limit"
+		return !powerCommands[name] && !ownerCommands[name]
 	case RoleAgent:
 		if powerCommands[name] {
 			return d.Limits.AgentCanPower
 		}
-		return name != "limit"
+		return !ownerCommands[name]
 	}
 	return false
 }
@@ -164,7 +171,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context, c Command) Result {
 		result = "error: " + res.Message
 	}
 	switch name {
-	case "list", "status", "wait", "whoami", "folders", "ls", "disk":
+	case "list", "status", "wait", "whoami", "folders", "ls", "disk", "suggest", "why":
 	default:
 		url := ""
 		if len(c.Args) > 0 && (name == "probe" || name == "add") {
@@ -225,10 +232,13 @@ func (d *Dispatcher) run(ctx context.Context, name string, c Command) Result {
 		job, err := d.M.Add(engine.AddRequest{
 			URL: c.Args[0], Dir: c.Flag("to"), Name: c.Flag("name"), SHA256: c.Flag("sha256"),
 			AllowDuplicate: c.Flag("dup") == "copy", Owner: c.Identity.ID, Via: c.Identity.Via,
-			ResumeMode: c.Flag("resume-mode"),
+			ResumeMode: c.Flag("resume-mode"), DestReason: c.Flag("reason"),
 		})
 		if err != nil {
 			return fail(err)
+		}
+		if c.Flag("to") != "" {
+			d.Learn(c.Identity, job.URL, job.Name, c.Flag("kind"), job.Dir)
 		}
 		return Result{OK: true, Message: fmt.Sprintf("queued %s as %s in %s", job.ID, job.Name, job.Dir), Data: job}
 
@@ -378,6 +388,9 @@ func (d *Dispatcher) run(ctx context.Context, name string, c Command) Result {
 			return fail(err)
 		}
 		return Result{OK: true, Message: "created " + p, Data: p}
+
+	case "suggest", "move", "parent", "why":
+		return d.runPlaces(name, c)
 
 	case "disk":
 		type row struct {
