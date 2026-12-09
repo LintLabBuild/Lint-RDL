@@ -763,3 +763,26 @@ func TestNoHTMLSinksInScripts(t *testing.T) {
 		}
 	}
 }
+
+// TestStylesFollowUIRules: the UI rules (docs/HANDOFF.md) that a later CSS
+// edit could break silently: no gradients, and every status-pill colour pair
+// exists for light and dark mode.
+func TestStylesFollowUIRules(t *testing.T) {
+	b, err := staticFS.ReadFile("static/app.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(b)
+	if strings.Contains(css, "gradient") {
+		t.Error("app.css uses a gradient")
+	}
+	dark := css[strings.Index(css, "@media (prefers-color-scheme: dark)"):]
+	for _, c := range []string{"green", "red", "amber", "grey", "purple", "blue"} {
+		for _, part := range []string{"bg", "fg"} {
+			tok := "--pill-" + c + "-" + part + ":"
+			if strings.Count(css, tok) < 2 || !strings.Contains(dark, tok) {
+				t.Errorf("%s is not set for both light and dark mode", tok)
+			}
+		}
+	}
+}

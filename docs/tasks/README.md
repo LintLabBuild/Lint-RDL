@@ -10,7 +10,7 @@ reviews it. This page is the index.
 | 02 | [Smart destinations v1](02-smart-destinations/) | #6 | ✅ | [#12](https://github.com/LintLabBuild/Lint-RDL/pull/12) |
 | 03 | [Background service + local API (`rdl serve`)](03-daemon-api/) | #7 | ✅ | [#13](https://github.com/LintLabBuild/Lint-RDL/pull/13) |
 | 04 | [Web UI (served by the service)](04-web-ui/) | #7 | ✅ | [#14](https://github.com/LintLabBuild/Lint-RDL/pull/14) |
-| 04b | [UI polish: buttons, status pills, depth, icons, compact finished rows](04b-ui-polish/) | #7 | ⏳ | |
+| 04b | [UI polish: buttons, status pills, depth, icons, compact finished rows](04b-ui-polish/) | #7 | 🔎 | |
 | 05 | [Browser extension + native messaging](05-browser-extension/) | #1 | ⏳ | |
 | 06 | [Telegram bot](06-telegram/) | spec section 9.3 | ⏳ | |
 | 07 | [Parallel segments + multiple networks](07-segments-multinet/) | #2 | ⏳ | |

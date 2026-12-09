@@ -135,22 +135,98 @@
     if (location.hash !== '#' + view) history.replaceState(null, '', view === 'downloads' ? '/' : '#' + view);
   }
 
+  // ---- file-type icons (inline SVG, drawn with DOM calls) ----
+  const EXT = {
+    model: 'safetensors ckpt pt pth gguf ggml onnx h5 keras tflite pb mlmodel mar nemo',
+    video: 'mp4 mkv webm mov avi m4v wmv flv mpg mpeg 3gp',
+    audio: 'mp3 flac wav ogg oga m4a aac opus wma aiff',
+    image: 'png jpg jpeg gif webp svg bmp tif tiff heic avif ico psd',
+    archive: 'zip 7z rar tar gz tgz bz2 xz zst lz4 iso cab',
+    document: 'pdf doc docx odt rtf txt md epub xls xlsx ods csv ppt pptx odp json yaml yml',
+    program: 'exe msi dmg pkg deb rpm appimage apk sh bat cmd ps1 jar msix',
+  };
+  const ICONS = {
+    model: [['path', 'M12 3l8 4.5v9L12 21l-8-4.5v-9z'], ['path', 'M4 7.5l8 4.5 8-4.5M12 12v9']],
+    video: [['rect', { x: 3, y: 6, width: 13, height: 12, rx: 2 }], ['path', 'M16 10.5l5-3v9l-5-3']],
+    audio: [['path', 'M9 17.5V6l10-2v11.5'], ['circle', { cx: 6.5, cy: 17.5, r: 2.5 }], ['circle', { cx: 16.5, cy: 15.5, r: 2.5 }]],
+    image: [['rect', { x: 3.5, y: 4.5, width: 17, height: 15, rx: 2 }], ['circle', { cx: 9, cy: 10, r: 1.6 }], ['path', 'M4 17l5-4.5 4 3.5 3-2.5 4.5 3.5']],
+    archive: [['rect', { x: 3.5, y: 4, width: 17, height: 4, rx: 1 }], ['path', 'M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4']],
+    document: [['path', 'M6 3h8l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v4h4'], ['path', 'M8.5 12h7M8.5 15.5h7']],
+    program: [['rect', { x: 3, y: 4.5, width: 18, height: 15, rx: 2 }], ['path', 'M3 8.5h18M7 12.5l2.5 2-2.5 2M12 16.5h4']],
+    repository: [['circle', { cx: 7, cy: 5.5, r: 2 }], ['circle', { cx: 7, cy: 18.5, r: 2 }], ['circle', { cx: 17, cy: 7.5, r: 2 }], ['path', 'M7 7.5v9M17 9.5c0 4-4 4-8.5 7.5']],
+    other: [['path', 'M6 3h8l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v4h4']],
+  };
+  function fileKind(j) {
+    if (j.kind === 'git') return 'repository';
+    const m = /\.([a-z0-9]+)$/i.exec(j.name || '');
+    if (!m) return 'other';
+    const ext = m[1].toLowerCase();
+    for (const [k, list] of Object.entries(EXT)) if (list.split(' ').includes(ext)) return k;
+    return 'other';
+  }
+  function kindIcon(kind) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    for (const [tag, a] of ICONS[kind] || ICONS.other) {
+      const el = document.createElementNS(ns, tag);
+      if (typeof a === 'string') el.setAttribute('d', a);
+      else for (const [k, v] of Object.entries(a)) el.setAttribute(k, String(v));
+      svg.append(el);
+    }
+    return h('span', { class: 'kind-icon', 'data-kind': kind, title: kind[0].toUpperCase() + kind.slice(1) }, svg);
+  }
+
+  // ---- paths relative to the save folders ----
+  let saveFolders = []; // [{label, path}] from `folders`
+  async function loadSaveFolders() {
+    const r = await cmd('folders');
+    if (r.ok) saveFolders = (r.data || []).filter((f) => f && f.path);
+  }
+  // "Downloads › Models › file.bin" for a path inside a save folder (the
+  // deepest one wins), else the path as it is.
+  function relPath(p) {
+    if (!p) return '';
+    const sep = sepOf(p);
+    const fold = (x) => (sep === '\\' ? x.toLowerCase() : x);
+    let best = null;
+    for (const f of saveFolders) {
+      const fp = f.path.replace(/[\\/]+$/, '');
+      if (fold(p) === fold(fp) || fold(p).startsWith(fold(fp) + sep)) {
+        if (!best || fp.length > best.fp.length) best = { fp, label: f.label || base(fp) };
+      }
+    }
+    if (!best) return p;
+    const rest = p.slice(best.fp.length).split(/[\\/]+/).filter(Boolean);
+    return [best.label, ...rest].join(' › ');
+  }
+  // One line; when too long the START is cut, so the last folder or file
+  // name stays readable. Full path on hover.
+  const pathEl = (p, prefix, raw) => {
+    const el = h('span', { class: 'tail-path', title: p }, h('span', {}, raw ? p : relPath(p)));
+    return prefix ? h('span', { class: 'where' }, h('span', { class: 'where-to' }, prefix), el) : el;
+  };
+
   // ---- queue ----
   const jobs = new Map();
   const whyText = new Map();
+  const openRows = new Set(); // compact rows whose actions are shown on a phone
   const STATE = {
     queued: 'Queued', running: 'Downloading', retrying: 'Retrying', paused: 'Paused',
     'paused-disk': 'Waiting for space', 'paused-nodir': 'Folder missing', verifying: 'Verifying',
     done: 'Done', failed: 'Failed', cancelled: 'Cancelled',
   };
   const ACTIVE = ['queued', 'running', 'retrying', 'verifying', 'paused-disk', 'paused-nodir'];
+  const FINISHED = ['done', 'cancelled'];
+  const isFinished = (j) => FINISHED.includes(j.state);
 
   function upsert(j) {
     if (!j || !j.id) return;
+    const prev = jobs.get(j.id);
     jobs.set(j.id, j);
     const old = document.getElementById('job-' + j.id);
-    const el = jobEl(j);
-    if (old) old.replaceWith(el); else renderQueue();
+    if (old && prev && isFinished(prev) === isFinished(j)) old.replaceWith(jobEl(j)); else renderQueue();
     $('#queue-count').textContent = countText();
   }
   function countText() {
@@ -160,7 +236,13 @@
   }
   function renderQueue() {
     const list = [...jobs.values()].sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
-    fill($('#queue'), ...list.map(jobEl));
+    const open = list.filter((j) => !isFinished(j));
+    const fin = list.filter(isFinished);
+    fill($('#queue'), ...open.map(jobEl));
+    fill($('#finished'), ...fin.map(jobEl));
+    $('#queue-idle').hidden = open.length > 0 || fin.length === 0;
+    $('#finished-head').hidden = fin.length === 0;
+    $('#finished-count').textContent = '(' + fin.length + ')';
     $('#queue-empty').hidden = list.length > 0;
     $('#queue-count').textContent = countText();
   }
@@ -175,9 +257,9 @@
   async function act(name, j, args) {
     const r = await cmd(name, [j.id].concat(args || []));
     if (!r.ok) { toast(r.message, true); return r; }
-    if (name === 'remove') { jobs.delete(j.id); whyText.delete(j.id); renderQueue(); }
+    if (name === 'remove') { jobs.delete(j.id); whyText.delete(j.id); openRows.delete(j.id); renderQueue(); }
     else if (name === 'why') { whyText.set(j.id, r.data || {}); upsert(jobs.get(j.id)); }
-    else if (name === 'move') { upsert(r.data); toast('Moved to ' + r.data.dir + '. rdl will suggest that folder next time.'); }
+    else if (name === 'move') { upsert(r.data); toast('Moved to ' + relPath(r.data.dir) + '. rdl will suggest that folder next time.'); }
     else { const s = await cmd('status', [j.id]); if (s.ok) upsert(s.data); }
     return r;
   }
@@ -186,45 +268,64 @@
     const st = j.state;
     const size = j.expected_size;
     const done = st === 'done';
-    const pct = done ? 100 : (size > 0 ? Math.min(100, (j.downloaded / size) * 100) : -1);
-    const bar = h('div', { class: 'bar' + (pct < 0 ? ' indeterminate' : '') + (done ? ' done' : ''), role: 'progressbar',
+    const where = j.final_path || j.dir || '';
+    const pill = h('span', { class: 'pill ' + st }, STATE[st] || st);
+
+    const msgs = [];
+    if (j.error && (st === 'failed' || st === 'retrying' || st.startsWith('paused-'))) msgs.push(h('p', { class: 'job-msg error' }, j.error));
+    if (j.notice && !isFinished(j)) msgs.push(h('p', { class: 'job-msg notice' }, j.notice));
+    const w = whyText.get(j.id);
+    if (w) msgs.push(h('p', { class: 'job-why' }, (w.reason || 'No suggestion was used: the folder was chosen directly, or it is the default folder.')));
+
+    const B = (label, fn, cls, title) => h('button', { type: 'button', class: 'btn small ' + (cls || ''), title, onclick: fn }, label);
+    const actions = [];
+    if (ACTIVE.includes(st)) actions.push(B('Pause', () => act('pause', j)), B('Cancel', () => act('cancel', j), 'danger', 'Stop this download and delete the partial file'));
+    if (st === 'paused') actions.push(B('Resume', () => act('resume', j), 'primary'), B('Cancel', () => act('cancel', j), 'danger', 'Stop this download and delete the partial file'));
+    if (st === 'failed') actions.push(B('Retry', () => act('retry', j), 'primary'));
+    if (done) actions.push(B('Move…', () => openBrowse({ title: 'Move ' + j.name, action: 'Move here', start: j.dir, onPick: (p) => act('move', j, [p]) })));
+    if (where) actions.push(B(w ? 'Hide why' : 'Why here?', () => { if (w) { whyText.delete(j.id); upsert(j); } else act('why', j); }, 'quiet', 'Why rdl saved it in this folder'));
+    if (done || st === 'failed' || st === 'cancelled') {
+      actions.push(B('Clear', () => act('remove', j), 'danger', done ? 'Clear from the list. The file stays where it is.' : 'Clear from the list'));
+    }
+    const actionsEl = actions.length ? h('div', { class: 'job-actions' }, ...actions) : null;
+
+    if (isFinished(j)) {
+      const open = openRows.has(j.id);
+      const more = h('button', { type: 'button', class: 'btn small more-btn', 'aria-expanded': String(open), 'aria-label': 'Actions for ' + (j.name || 'this download'), title: 'Actions',
+        onclick: () => { if (open) openRows.delete(j.id); else openRows.add(j.id); upsert(j); } }, '⋯');
+      const sz = j.kind === 'git' ? (j.file_count ? j.file_count + ' files' : 'cloned') : (done ? bytes(size > 0 ? size : j.downloaded) : '');
+      return h('li', { class: 'job compact' + (open ? ' open' : ''), id: 'job-' + j.id },
+        kindIcon(fileKind(j)),
+        h('div', { class: 'text' }, ell(j.name || j.url, 'job-name'),
+          h('div', { class: 'sub' }, sz ? h('span', { class: 'size' }, sz) : null, sz && where ? h('span', { 'aria-hidden': 'true' }, '·') : null, where ? pathEl(done ? (j.dir || where) : where) : null)),
+        pill, more, actionsEl, ...msgs);
+    }
+
+    const pct = size > 0 ? Math.min(100, (j.downloaded / size) * 100) : -1;
+    const bar = h('div', { class: 'bar' + (pct < 0 && st === 'running' ? ' indeterminate' : ''), role: 'progressbar',
       'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct >= 0 ? Math.round(pct) : undefined }, h('span'));
     if (pct >= 0) bar.firstChild.style.width = pct.toFixed(1) + '%';
     else if (st !== 'running') bar.firstChild.style.width = '0';
 
-    const meta = [];
-    if (j.kind === 'git') meta.push(done ? (j.file_count ? j.file_count + ' files' : 'cloned') : 'Git clone');
-    else if (done) meta.push(bytes(size > 0 ? size : j.downloaded));
-    else meta.push(size > 0 ? bytes(j.downloaded) + ' of ' + bytes(size) + ' · ' + Math.floor(pct) + '%' : bytes(j.downloaded));
-    if (st === 'running' && j.speed > 0) meta.push(bytes(j.speed) + '/s');
-    if (st === 'running' && j.eta > 0) meta.push(duration(j.eta) + ' left');
+    const rate = [];
+    if (st === 'running' && j.speed > 0) rate.push(bytes(j.speed) + '/s');
+    if (st === 'running' && j.eta > 0) rate.push(duration(j.eta) + ' left');
     if (st === 'retrying' && j.next_retry) {
       const s = (Date.parse(j.next_retry) - Date.now()) / 1000;
-      if (s > 0) meta.push('next try in ' + duration(s));
+      if (s > 0) rate.push('next try in ' + duration(s));
     }
-    const where = j.final_path || j.dir || '';
-
-    const msgs = [];
-    if (j.error && (st === 'failed' || st === 'retrying' || st.startsWith('paused-'))) msgs.push(h('p', { class: 'job-msg error' }, j.error));
-    if (j.notice) msgs.push(h('p', { class: 'job-msg notice' }, j.notice));
-    const w = whyText.get(j.id);
-    if (w) msgs.push(h('p', { class: 'job-why' }, (w.reason || 'No suggestion was used: the folder was chosen directly, or it is the default folder.')));
-
-    const B = (label, fn, cls) => h('button', { type: 'button', class: 'btn small ' + (cls || ''), onclick: fn }, label);
-    const actions = [];
-    if (ACTIVE.includes(st)) actions.push(B('Pause', () => act('pause', j)), B('Cancel', () => act('cancel', j), 'danger'));
-    if (st === 'paused') actions.push(B('Resume', () => act('resume', j), 'primary'), B('Cancel', () => act('cancel', j), 'danger'));
-    if (st === 'failed') actions.push(B('Retry', () => act('retry', j), 'primary'));
-    if (done) actions.push(B('Move…', () => openBrowse({ title: 'Move ' + j.name, action: 'Move here', start: j.dir, onPick: (p) => act('move', j, [p]) })));
-    if (where) actions.push(B(w ? 'Hide why' : 'Why here?', () => { if (w) { whyText.delete(j.id); upsert(j); } else act('why', j); }, 'link'));
-    if (done || st === 'failed' || st === 'cancelled') actions.push(B('Remove', () => act('remove', j), 'link'));
+    let amount;
+    if (j.kind === 'git') amount = 'Git clone';
+    else amount = size > 0 ? bytes(j.downloaded) + ' of ' + bytes(size) + ' · ' + Math.floor(pct) + '%' : bytes(j.downloaded);
 
     return h('li', { class: 'job', id: 'job-' + j.id },
-      h('div', { class: 'job-top' }, ell(j.name || j.url, 'job-name'), h('span', { class: 'badge ' + st }, STATE[st] || st)),
-      done ? null : bar,
-      h('div', { class: 'job-meta' }, ...meta.map((m) => h('span', {}, m)), where ? ell((done ? '' : 'to ') + where, 'where') : null),
-      ...msgs,
-      actions.length ? h('div', { class: 'job-actions' }, ...actions) : null);
+      kindIcon(fileKind(j)),
+      h('div', { class: 'job-body' },
+        h('div', { class: 'job-top' }, ell(j.name || j.url, 'job-name'), pill),
+        st === 'failed' ? null : h('div', { class: 'progress' }, bar, rate.length ? h('span', { class: 'rate' }, rate.join(' · ')) : null),
+        h('div', { class: 'job-meta' }, h('span', {}, amount), where ? pathEl(where, 'to') : null),
+        ...msgs,
+        actionsEl));
   }
 
   // ---- live events ----
@@ -330,7 +431,7 @@
         h('p', { class: 'hint' }, 'Suggestions come from where you saved similar links. rdl learns from your choice.')),
       allBox,
       h('div', { class: 'picker-actions' },
-        h('span', { class: 'muted small ellipsis', title: p.choice ? p.choice.path : '' }, p.choice ? 'to ' + p.choice.path : 'Pick a folder'),
+        p.choice ? h('span', { class: 'muted small path-wrap' }, pathEl(p.choice.path, 'to')) : h('span', { class: 'muted small' }, 'Pick a folder'),
         h('button', { type: 'button', class: 'btn primary', id: 'download-btn', disabled: !can || undefined, onclick: download }, 'Download')),
     );
   }
@@ -463,20 +564,21 @@
     if (cur && b.opts.onPick) {
       acts.push(h('button', { type: 'button', class: 'btn primary', onclick: () => { $('#picker-dialog').close(); b.opts.onPick(cur.path); } }, b.opts.action || 'Choose'));
     }
-    body.push(h('div', { class: 'picker-actions' }, h('span', { class: 'muted small ellipsis', title: cur ? cur.path : '' }, cur ? cur.path : 'Pick a save folder'), h('div', { class: 'row wrap-row' }, ...acts)));
+    body.push(h('div', { class: 'picker-actions' }, cur ? h('span', { class: 'muted small path-wrap' }, pathEl(cur.path)) : h('span', { class: 'muted small' }, 'Pick a save folder'), h('div', { class: 'row wrap-row' }, ...acts)));
     fill($('#picker-body'), ...body);
   }
 
   // ---- folders view ----
   async function loadFolders() {
     const [f, p, d] = await Promise.all([cmd('folders'), cmd('parent', ['list']), cmd('disk')]);
+    if (f.ok) saveFolders = (f.data || []).filter((x) => x && x.path);
     const parents = p.ok ? p.data || [] : [];
     const rows = (f.ok ? f.data || [] : []).map((x) => h('li', {},
-      h('span', { class: 'text' }, ell(x.label, 'name'), ell(x.path, 'path')),
+      h('span', { class: 'text' }, ell(x.label, 'name'), h('span', { class: 'path' }, pathEl(x.path, '', true))),
       h('span', { class: 'tag' }, x.source === 'root' ? 'save folder' : 'pinned'),
       h('button', { type: 'button', class: 'btn small', onclick: () => openBrowse({ title: x.label, start: x.path, rootLabel: x.label, parents: true }) }, 'Browse')));
     for (const pp of parents) {
-      rows.push(h('li', {}, h('span', { class: 'text' }, ell(base(pp) + ' ▸', 'name'), ell(pp, 'path')), h('span', { class: 'tag' }, 'parent'),
+      rows.push(h('li', {}, h('span', { class: 'text' }, ell(base(pp) + ' ▸', 'name'), h('span', { class: 'path' }, pathEl(pp, '', true))), h('span', { class: 'tag' }, 'parent'),
         h('button', { type: 'button', class: 'btn small', onclick: async () => { const r = await cmd('parent', ['remove', pp]); toast(r.message, !r.ok); loadFolders(); } }, 'Unmark')));
     }
     if (!rows.length) rows.push(h('li', {}, h('span', { class: 'muted' }, 'No save folders yet. Add one at the PC: rdl roots add <folder>')));
@@ -507,6 +609,7 @@
       location.replace('/login');
     });
     show(location.hash === '#folders' ? 'folders' : 'downloads');
+    await loadSaveFolders();
     await refresh();
     connect();
     // Retry countdowns and "next try in" need a tick even without events.

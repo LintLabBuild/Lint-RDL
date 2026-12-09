@@ -6,7 +6,7 @@ Downloads that survive network drops, crashes and reboots, check themselves
 when they finish, and can be started from the terminal, a browser, your phone
 or an AI agent. Built for Windows and Linux.
 
-![The rdl web UI](docs/tasks/04-web-ui/screenshots/desktop-light.png)
+![The rdl web UI](docs/tasks/04b-ui-polish/screenshots/desktop-light.png)
 
 ---
 
