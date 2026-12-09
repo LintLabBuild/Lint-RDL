@@ -203,3 +203,23 @@ or the Origin check refuses changes.
 socket and token as the owner. Chrome checks the extension ID, but an
 unpacked copy with the same public key has the same ID; only the person at
 the PC can load one.
+
+## Telegram bot (`internal/adapters/telegram`, task 06)
+
+| Threat | Defence | Test |
+|---|---|---|
+| A stranger finds the bot and sends commands | Only accounts on the paired list (`telegram-paired.json`, `0600`) are answered; everyone else is ignored silently, except `/pair` and `/start` (a short hint). A damaged list pairs nobody; only the `user` and `owner` roles are accepted from it | `TestUnpairedIgnored`, `TestStore`, `TestTelegramThroughService` |
+| Guessing a pairing code | Codes come only from the owner at the PC (`rdl pair telegram`, owner-only API route `POST /v1/pair`), are 6 random digits, single use, valid 5 minutes, compared in constant time; 5 wrong codes lock that Telegram account **and** that chat out for 15 minutes (even the right code is refused meanwhile); 20 wrong codes from anyone cancel every open code; at most 5 open codes | `TestPairing`, `TestPairCodeLimits`, `TestPairRoute` |
+| A paired user does more than allowed | Each account acts as `telegram:<id>` with its role through the shared dispatcher: own jobs only, rate limits, audit log; owner-only and power commands are refused for users. `rdl unpair` takes effect at the next message | `TestRolesAndGroups`, `TestAddSaveToAndProgress`, `TestTelegramThroughService` |
+| Someone else's (or an old) button tap | Callback data is a random 16-character id mapped in memory to the action; bound to the account that got the message, refused from anyone else, expires after 15 minutes and when the download is added or cancelled | `TestCallbackBinding`, `TestAddSaveToAndProgress` |
+| Hostile file names, links or server errors turn into markup (fake links, broken messages) | HTML parse mode; every user, server or disk text goes through `html.EscapeString` after control and bidi characters are removed and it is capped; link previews are off | `TestEscaping`, `TestHostileNameEndToEnd` |
+| The bot is added to a group and leaks there | Group chats are ignored, also for paired users, unless `telegram.allow_groups: true` | `TestRolesAndGroups`, `TestGroupsAllowed` |
+| Token theft from config, logs or backups | The token is never in `config.yaml`: `telegram-token` (`0600`) in the config folder, DPAPI-encrypted for the user on Windows. Go's network errors quote the URL (`/bot<token>/getUpdates`): the bot removes the token from every error, and `state.RedactText`/`RedactURL` remove any `<digits>:<secret>` bot token from every service log line and audit URL | `TestTokenStorage`, `TestRedactBotToken`, `TestPollLoopBacksOffAndHidesToken`, `TestTelegramThroughService` |
+| An open port or webhook | Long polling only: outbound HTTPS to the fixed Bot API host with a plain client (timeouts; rdl's `proxy` if set) | by design |
+| Flooding Telegram (and getting the bot banned) | At most 25 sends per second overall, 429 `retry_after` honoured, network errors back off 1 s → 1 min, a rejected token waits 5 minutes; one progress message per job, edited at most every 15 s (state changes: one edit per 3 s) | `TestRateLimit429`, `TestProgressThrottleAndFinal`, `TestPollLoopBacksOffAndHidesToken` |
+| File contents leave the PC | The bot can only send text: names, sizes, types, paths, hashes, errors. It never reads, uploads or opens downloaded files | by design ([TELEGRAM.md](TELEGRAM.md#privacy-what-goes-to-telegram)) |
+
+**Honest limits:** Telegram (the company) sees the links, file names and
+folder paths in the chat. Whoever holds a paired phone, unlocked, controls
+that account's downloads. Pending pairing codes and buttons are kept in
+memory only: a service restart cancels them.

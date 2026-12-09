@@ -35,12 +35,19 @@ remote interface can change it.
 | `web.enabled` | `false` | Serve the web UI from `rdl serve` ([USAGE](USAGE.md#web-ui)). Restart the service after changing any `web.*` key. |
 | `web.bind` | `127.0.0.1:8765` | Where the web UI listens (`host:port`). Anything but a loopback address (e.g. a Tailscale `100.x` address, or `0.0.0.0`) is **refused without a web password**. Prefer `127.0.0.1` plus a tunnel ([TUNNELS.md](TUNNELS.md)). |
 | `web.hosts` | `[]` | Extra host names the web UI answers to, e.g. `[rdl.tail1234.ts.net]` for a tunnel. The bind host, `localhost`, `127.0.0.1` and `::1` always work; any other `Host` is refused (DNS-rebinding defence). Plain names only: no scheme, port or path. Set with `rdl config set web.hosts "[rdl.tail1234.ts.net]"`. |
-| `telegram.enabled` | `false` | Phase 3 (the token lives in the credential store) |
+| `telegram.enabled` | `false` | Start the Telegram bot in `rdl serve` ([TELEGRAM.md](TELEGRAM.md)); `rdl telegram setup` sets it. The token is never in this file |
+| `telegram.allow_groups` | `false` | Answer paired users in group chats too (off: group chats are ignored) |
+| `telegram.notify_owner_all` | `false` | Paired owners get a message for every finished or failed job, not only their own |
 | `power.countdown_seconds`, `power.agent_can_power` | `60`, `false` | Phase 2 |
 
 The **web password** is never in this file: `rdl web password` stores a
 salted PBKDF2-SHA256 hash (600 000 rounds) in `web-password` (`0600`) in the
 config folder.
+
+The **Telegram bot token** is never in this file either: `rdl telegram setup`
+stores it in `telegram-token` (`0600`) in the config folder, encrypted for
+your Windows account with DPAPI on Windows. Paired Telegram accounts are in
+`telegram-paired.json` (`0600`) in the state folder.
 
 State (journal, audit log, lock) lives in `%LOCALAPPDATA%\rdl` or
 `~/.local/state/rdl`; `RDL_STATE_DIR` overrides it. Partial files live in a
