@@ -60,10 +60,6 @@ type Options struct {
 	GitPath        string
 	GitHosts       []string
 	GitFullHistory bool
-	// Authorize may add credentials to the first request of each attempt
-	// (e.g. a Hugging Face token for huggingface.co only). Go drops the
-	// Authorization header on redirects to other hosts.
-	Authorize func(req *http.Request)
 	// OnEvent receives job events (progress is throttled to ~1/s per job).
 	OnEvent func(Event)
 }
@@ -277,9 +273,6 @@ func (m *Manager) FindByURL(url string) (JobView, bool) {
 	}
 	return m.viewLocked(best), true
 }
-
-// Client returns the policy-checked HTTP client.
-func (m *Manager) Client() *http.Client { return m.client }
 
 func (m *Manager) sortedLocked() []*jobRun {
 	out := make([]*jobRun, 0, len(m.jobs))

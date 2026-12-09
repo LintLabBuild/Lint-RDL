@@ -22,7 +22,7 @@ The cloud sandbox can't do the next steps:
 |---|---|
 | `main` | Phase 1 core + favorites + Git links + link inspection + site policy + README |
 | **PR #5** `feature/resume-modes` | Resume modes (ratchet / missing-only / restart), `rdl relink`, issue templates. **Open: review, check CI, merge.** Closes #3. |
-| **PR #10** `feature/mcp` (stacked on #5) | `rdl mcp`, the MCP server for AI agents (16 tools), and a fix for `wait` leaking other users' jobs. **Merge after #5.** Closes #9. Then try it with a real Claude Code: `claude mcp add rdl -- /path/to/rdl mcp` (see `docs/MCP.md`). |
+| **PR #10** `feature/mcp` (stacked on #5) | `rdl mcp`, the MCP server for AI agents (15 tools since task 01 removed `hf_add`), and a fix for `wait` leaking other users' jobs. **Merge after #5.** Closes #9. Then try it with a real Claude Code: `claude mcp add rdl -- /path/to/rdl mcp` (see `docs/MCP.md`). |
 | Old branch `claude/rdl-download-manager-spec-mtqr3w` | Same as `main` at the time; delete it once the repo default branch is `main` |
 | Issues | #1 extension · #2 multi-network · #4 torrents (bring your own client) · #6 smart destinations · #7 editions (core vs desktop) · **#8 ideas & roadmap (start here, pin it)** |
 
@@ -86,7 +86,6 @@ broken:
   is the spec's phase 1 "done" check.
 - [ ] `rdl probe https://github.com/<repo>`: the GitHub file list (the API was
   blocked in the cloud, so this is untested)
-- [ ] `rdl hf ...` on a real repo, plus a gated model with `RDL_HF_TOKEN`
 
 On **Linux:** the same, plus a GNOME Files / Dolphin bookmark showing up in
 `rdl folders`, and `systemd-inhibit --list` while downloading.
@@ -99,10 +98,6 @@ On **Linux:** the same, plus a GNOME Files / Dolphin bookmark showing up in
 - **Nexus Mods:** downloads need a login, and free accounts go through a
   countdown page. The real fix is the browser extension (#1), which hands rdl
   the final file link.
-- **Audit log and journal store full URLs.** A pre-signed URL's query string
-  can be a secret. Redact known signature parameters
-  (`X-Amz-Signature`, `token`, `sig`, ...) in the audit log; the journal needs
-  the full URL to resume, so keep it in the user-only state folder.
 - Unicode NFC normalisation of file names (needs `golang.org/x/text`).
 
 ## Step 2: build #6 smart destinations (trimmed v1)
@@ -191,7 +186,7 @@ with no tray at all (home server).
 - They live in `%LOCALAPPDATA%\rdl` or `~/.local/state/rdl`. On Linux these are
   created `0700`/`0600` already; on Windows that folder is user-only by default.
 - **No secrets in logs:** tokens and passwords go in Windows Credential Manager
-  or Linux Secret Service. Signed-URL redaction is listed under "Known gaps".
+  or Linux Secret Service. Signed-URL secrets are redacted in the audit log (task 01).
 
 **Updates:**
 - GitHub Releases carry **SHA-256 checksums + a signature** (minisign or

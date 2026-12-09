@@ -11,7 +11,6 @@ MCP (see [SPEC.md §4](SPEC.md#4-the-shared-command-set)).
 | `rdl get <url>... [--to dir] [--name file] [--sha256 hash] [--dup copy] [--all] [-y] [--json]` | Shows the probe first. In a terminal it then asks where to save (save folders and pinned favorites) and asks for confirmation (`-y` skips both). Then it downloads in this window. Ctrl+C, a crash or a reboot are fine: run the same command again and it resumes. |
 | `rdl add <url>... [same flags]` | Queues jobs without starting them |
 | `rdl add-batch manifest.json` | Queues many. The manifest is `[{"url": "...", "to": "models/vae", "name": "...", "sha256": "...", "size": 123}]` |
-| `rdl hf <owner/repo> <path>... [--rev <commit>] [--to dir] [--get]` | Looks up the size and SHA-256 from the Hugging Face API, then queues (or, with `--get`, downloads now). Gated models: set `RDL_HF_TOKEN`. |
 | `rdl run [--exit-when-done]` | Processes the queue; picks up jobs added meanwhile with `rdl add` |
 | `rdl list [--json]` / `rdl status <id>` | Show jobs |
 | `rdl wait [<id>...] [--timeout 30m]` | Runs the queue and blocks until the jobs settle, then prints one summary line |
@@ -66,7 +65,7 @@ costs, not how often that happens.
 Temporary links (signed URLs, expiring shares) can stop working mid-download.
 rdl then says the file is no longer at the link, keeps the partial file, and
 suggests `rdl relink <id> <new-url>`:
-- With a known SHA-256 (`--sha256`, Hugging Face, a manifest), the new link
+- With a known SHA-256 (`--sha256`, a server that publishes it such as Hugging Face, a manifest), the new link
   only sends the missing bytes, and the final hash proves it was the same file.
 - Without one, rdl first checks the saved part against the new link
   (`--resume-mode ratchet` costs that part's bandwidth once).
@@ -103,7 +102,6 @@ setup snippet. See [MCP.md](MCP.md).
 |---|---|
 | `RDL_CONFIG` | Config file path |
 | `RDL_CONFIG_DIR` / `RDL_STATE_DIR` | Override the config and state folders |
-| `RDL_HF_TOKEN` | Hugging Face token, sent only to huggingface.co |
 
 ## Testing locally
 

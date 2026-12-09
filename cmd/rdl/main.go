@@ -23,7 +23,6 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/command"
 	"github.com/lintlabbuild/lint-rdl/internal/config"
 	"github.com/lintlabbuild/lint-rdl/internal/engine"
-	"github.com/lintlabbuild/lint-rdl/internal/hf"
 	"github.com/lintlabbuild/lint-rdl/internal/policy"
 	"github.com/lintlabbuild/lint-rdl/internal/state"
 )
@@ -37,8 +36,6 @@ Downloads:
   rdl get <url>... [flags]              show what it is, then download in this window (resumes if run again)
   rdl add <url> [flags]                 queue a download (run it with "rdl run")
   rdl add-batch <manifest.json>         queue many: [{"url","to","name","sha256"}]
-  rdl hf <owner/repo> <path>... [--rev r] [--to dir]
-                                        Hugging Face: look up size + SHA-256, then queue
   rdl run [--exit-when-done]            process the queue in this window
   rdl list | status <id> | wait [<id>...] [--timeout 30m]
   rdl pause|resume|cancel|remove|verify <id>
@@ -104,8 +101,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdAdd(rest, stdout)
 	case "add-batch":
 		err = cmdAddBatch(rest, stdout)
-	case "hf":
-		err = cmdHF(rest, stdout)
 	case "run":
 		err = cmdRun(rest, stdout, stderr)
 	case "list", "ls-jobs":
@@ -491,49 +486,6 @@ func cmdAddBatch(args []string, w io.Writer) error {
 			continue
 		}
 		fmt.Fprintf(w, "queued %s  %s -> %s\n", job.ID, job.Name, job.Dir)
-	}
-	return nil
-}
-
-func cmdHF(args []string, w io.Writer) error {
-	fs := newFlags("hf")
-	rev := fs.String("rev", "main", "")
-	to := fs.String("to", "", "")
-	now := fs.Bool("get", false, "")
-	pos, err := parseInterspersed(fs, args)
-	if err != nil || len(pos) < 2 {
-		return errors.New("usage: rdl hf <owner/repo> <path>... [--rev main|<commit>] [--to folder] [--get]")
-	}
-	a, err := openApp(*now)
-	if err != nil {
-		return err
-	}
-	defer a.close()
-	ctx, cancel := signalContext()
-	defer cancel()
-	files, err := hf.Lookup(ctx, a.m.Client(), pos[0], *rev, pos[1:], os.Getenv("RDL_HF_TOKEN"))
-	if err != nil {
-		return err
-	}
-	if *rev == "main" {
-		fmt.Fprintln(w, "Tip: pin a commit with --rev <sha> so files can't change mid-download.")
-	}
-	var ids []string
-	for _, f := range files {
-		job, err := a.m.Add(engine.AddRequest{URL: f.URL, Dir: *to, SHA256: f.SHA256, ExpectedSize: f.Size, Owner: a.me.ID, Via: "cli"})
-		if err != nil {
-			fmt.Fprintf(w, "%s: %v\n", f.Path, err)
-			continue
-		}
-		ids = append(ids, job.ID)
-		sum := "no SHA-256 (not an LFS file)"
-		if f.SHA256 != "" {
-			sum = "SHA-256 " + f.SHA256[:12] + "..."
-		}
-		fmt.Fprintf(w, "queued %s  %s  %s  %s\n", job.ID, job.Name, policy.HumanBytes(f.Size), sum)
-	}
-	if *now {
-		return runJobs(a, ids, w, os.Stderr)
 	}
 	return nil
 }

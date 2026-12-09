@@ -4,7 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"math/rand"
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -577,5 +580,34 @@ func TestProbeBlocksPrivate(t *testing.T) {
 	defer srv.Close()
 	if _, err := Probe(context.Background(), c, up, srv.FileURL(), ""); !errors.Is(err, policy.ErrBlocked) {
 		t.Fatalf("expected policy block, got %v", err)
+	}
+}
+
+// TestProbeHuggingFaceLinkedETag: Hugging Face puts the file's SHA-256 in
+// X-Linked-ETag on the redirect to its CDN, not on the CDN's answer. The
+// probe must find it there, so plain Hugging Face links are verified.
+func TestProbeHuggingFaceLinkedETag(t *testing.T) {
+	content := testserver.Content(4096, 3)
+	sum := testserver.SHA256(content)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/o/r/resolve/main/model.safetensors", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Linked-ETag", `"`+sum+`"`)
+		w.Header().Set("X-Linked-Size", fmt.Sprint(len(content)))
+		http.Redirect(w, r, "/cdn/blob", http.StatusFound)
+	})
+	mux.HandleFunc("/cdn/blob", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", `"not-a-hash"`)
+		http.ServeContent(w, r, "blob", time.Time{}, bytes.NewReader(content))
+	})
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	e := newEnv(t)
+	c := e.opts.URLPolicy.NewClient(policy.ClientOptions{})
+	r, err := Probe(context.Background(), c, e.opts.URLPolicy, srv.URL+"/o/r/resolve/main/model.safetensors", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.SHA256 != sum || r.Redirects != 1 {
+		t.Fatalf("sha256 %q (want %q), redirects %d", r.SHA256, sum, r.Redirects)
 	}
 }

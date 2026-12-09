@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -158,7 +159,7 @@ func TestProtocolBasics(t *testing.T) {
 			t.Fatalf("bad schema for %v", tm["name"])
 		}
 	}
-	for _, n := range []string{"probe", "add", "add_batch", "hf_add", "list", "status", "wait", "pause", "resume", "cancel", "retry", "relink", "verify", "folders", "ls", "disk"} {
+	for _, n := range []string{"probe", "add", "add_batch", "list", "status", "wait", "pause", "resume", "cancel", "retry", "relink", "verify", "folders", "ls", "disk"} {
 		if !names[n] {
 			t.Errorf("missing tool %s", n)
 		}
@@ -199,18 +200,15 @@ func TestProtocolBasics(t *testing.T) {
 // downloads a 15-file set in <= 5 tool calls, every file SHA-256 verified.
 func TestModelSetInFewCalls(t *testing.T) {
 	f := setup(t)
-	type file struct {
-		srv  *testserver.Server
-		data []byte
-	}
-	var files []file
+	want := map[string][]byte{} // file name -> expected content
 	var items []map[string]any
 	for i := 0; i < 15; i++ {
 		data := testserver.Content(50<<10+i*1000, int64(i))
 		srv := testserver.New(data, testserver.Options{CutEvery: 20 << 10}) // flaky links
 		t.Cleanup(srv.Close)
-		files = append(files, file{srv, data})
-		items = append(items, map[string]any{"url": srv.FileURL(), "name": fmt.Sprintf("part-%02d.safetensors", i), "sha256": testserver.SHA256(data), "to": "models"})
+		name := fmt.Sprintf("part-%02d.safetensors", i)
+		want[name] = data
+		items = append(items, map[string]any{"url": srv.FileURL(), "name": name, "sha256": testserver.SHA256(data), "to": "models"})
 	}
 	c := initialized(t, f)
 	c.calls = 0
@@ -235,6 +233,10 @@ func TestModelSetInFewCalls(t *testing.T) {
 		jm := j.(map[string]any)
 		if jm["verified"] != true || !strings.HasPrefix(jm["path"].(string), filepath.Join(f.root, "models")) {
 			t.Fatalf("not verified or wrong folder: %v", jm)
+		}
+		got, err := os.ReadFile(jm["path"].(string))
+		if err != nil || !bytes.Equal(got, want[filepath.Base(jm["path"].(string))]) {
+			t.Fatalf("content of %v differs from what the server sent (err %v)", jm["path"], err)
 		}
 	}
 	if c.calls > 5 {

@@ -9,7 +9,6 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
-	"sync/atomic"
 	"testing"
 )
 
@@ -127,12 +126,6 @@ func TestDomainAllowlist(t *testing.T) {
 			t.Errorf("%s should be blocked", u)
 		}
 	}
-}
-
-// fakeResolver answers each lookup from a list (to simulate DNS rebinding).
-type rebindDialer struct {
-	answers []string
-	n       atomic.Int32
 }
 
 // TestDialControlBlocksRebinding: the name resolves to a public IP when

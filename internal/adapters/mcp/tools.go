@@ -60,11 +60,6 @@ func init() {
 					"url": pURL, "to": pTo, "name": str("File name (optional)"), "sha256": pSHA}, "url")},
 				"to": str("Default folder for items without their own"), "resume_mode": pResumeMode}, "items"),
 			run: runAddBatch},
-		{Name: "hf_add",
-			Description: "Hugging Face helper: looks up size and SHA-256 of files in a model repo, then queues them (verified on completion). Pin a commit with rev for files that must not change.",
-			Schema: obj(map[string]any{"repo": str(`"owner/name"`), "paths": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "File paths inside the repo"},
-				"rev": str("Branch, tag or commit (default main)"), "to": pTo}, "repo", "paths"),
-			run: runHF},
 		{Name: "list", ReadOnly: true,
 			Description: "Your jobs with state and progress (compact).",
 			Schema:      obj(map[string]any{"state": str("Only jobs in this state (queued, running, retrying, paused, done, failed, cancelled)")}), run: runList},
@@ -106,7 +101,7 @@ func toolList() []map[string]any {
 	var out []map[string]any
 	for _, t := range tools {
 		m := map[string]any{"name": t.Name, "description": t.Description, "inputSchema": t.Schema}
-		ann := map[string]any{"readOnlyHint": t.ReadOnly, "openWorldHint": t.Name == "probe" || t.Name == "add" || t.Name == "add_batch" || t.Name == "hf_add" || t.Name == "relink"}
+		ann := map[string]any{"readOnlyHint": t.ReadOnly, "openWorldHint": t.Name == "probe" || t.Name == "add" || t.Name == "add_batch" || t.Name == "relink"}
 		if t.Name == "cancel" {
 			ann["destructiveHint"] = true
 		}
@@ -370,32 +365,6 @@ func runAddBatch(ctx context.Context, s *Server, args json.RawMessage) (any, err
 		return nil, errors.New("at most 100 items per call")
 	}
 	return s.batch(ctx, a.Items, a.To, a.ResumeMode), nil
-}
-
-func runHF(ctx context.Context, s *Server, args json.RawMessage) (any, error) {
-	var a struct {
-		Repo  string   `json:"repo"`
-		Paths []string `json:"paths"`
-		Rev   string   `json:"rev"`
-		To    string   `json:"to"`
-	}
-	if err := decode(args, &a); err != nil {
-		return nil, err
-	}
-	r := s.dispatch(ctx, "hf", append([]string{a.Repo}, a.Paths...), map[string]string{"rev": a.Rev, "to": a.To})
-	jobs, _ := r.Data.([]*state.Job)
-	var queued []map[string]any
-	for _, j := range jobs {
-		queued = append(queued, jobRef(j))
-	}
-	if !r.OK && len(queued) == 0 {
-		return nil, errors.New(r.Message)
-	}
-	out := map[string]any{"queued": queued}
-	if !r.OK {
-		out["message"] = r.Message
-	}
-	return out, nil
 }
 
 func runList(ctx context.Context, s *Server, args json.RawMessage) (any, error) {
