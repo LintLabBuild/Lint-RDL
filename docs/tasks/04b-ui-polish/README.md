@@ -123,4 +123,9 @@ screenshots: all pass.
   (Playwright keyboard check).
 
 **Open:** Playwright still not in CI; "Why here?" still re-renders its
-card (focus goes back to the page), as before this task.
+card (focus goes back to the page), as before this task. CI on the review
+commit: one of two ubuntu runs failed `TestRelinkExpiredLink`
+(`internal/engine`, "job … is running; pause it first" right after the
+job was seen failed): a flaky engine test this task doesn't touch
+(passes 20× locally with `-race`; the other ubuntu run and both Windows
+runs passed). Worth a look in the engine.
