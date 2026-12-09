@@ -18,6 +18,7 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/inspect"
 	"github.com/lintlabbuild/lint-rdl/internal/places"
 	"github.com/lintlabbuild/lint-rdl/internal/policy"
+	"github.com/lintlabbuild/lint-rdl/internal/torrent"
 )
 
 // isInteractive reports whether both stdin and stdout are terminals.
@@ -43,7 +44,24 @@ func ask(w io.Writer, prompt string) string {
 func printProbe(w io.Writer, r *engine.ProbeResult, maxEntries int) {
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', 0)
 	fmt.Fprintf(tw, "URL\t%s\n", r.URL)
-	if r.Kind == "git" && r.Git != nil {
+	if r.Kind == "torrent" && r.Torrent != nil {
+		t := r.Torrent
+		fmt.Fprintf(tw, "Type\t%s\n", r.Type.Description)
+		fmt.Fprintf(tw, "Name\t%s\n", t.Name)
+		fmt.Fprintf(tw, "Info-hash\t%s\n", t.InfoHash)
+		if r.Size >= 0 {
+			fmt.Fprintf(tw, "Size\t%s\n", policy.HumanBytes(r.Size))
+		}
+		if t.PieceLength > 0 {
+			fmt.Fprintf(tw, "Pieces\t%s each\n", policy.HumanBytes(t.PieceLength))
+		}
+		fmt.Fprintf(tw, "Trackers\t%d\n", len(t.Trackers))
+		client := t.Client
+		if client == "" {
+			client = "none (torrents are off)"
+		}
+		fmt.Fprintf(tw, "Client\t%s\n", client)
+	} else if r.Kind == "git" && r.Git != nil {
 		g := r.Git
 		fmt.Fprintf(tw, "Type\tGit repository %s/%s on %s\n", g.Repo.Owner, g.Repo.Name, g.Repo.Host)
 		if g.Repo.Ref != "" {
@@ -166,6 +184,10 @@ func pickFolder(a *app, w io.Writer, plan []planned) (dir, reason string, err er
 	u, name, kind := "", "", ""
 	if len(plan) > 0 {
 		u = plan[0].url
+		if r := plan[0].probed; r != nil && plan[0].tdata != nil && r.Torrent != nil {
+			// A .torrent file on this computer is learned like its magnet link.
+			u = (&torrent.Magnet{InfoHash: r.Torrent.InfoHash, Name: r.Torrent.Name}).String()
+		}
 		if r := plan[0].probed; r != nil {
 			name = r.Filename
 			if r.Type != nil {
@@ -311,6 +333,7 @@ type planned struct {
 	sha    string
 	size   int64
 	probed *engine.ProbeResult
+	tdata  []byte // a .torrent file on this computer
 }
 
 // planDownloads probes every link first and expands web folders when
@@ -318,6 +341,21 @@ type planned struct {
 func planDownloads(ctx context.Context, a *app, urls []string, all, quiet bool, w io.Writer) ([]planned, error) {
 	var out []planned
 	for _, u := range urls {
+		if path, data, ok, err := localTorrent(u); ok || err != nil {
+			if err != nil {
+				return nil, err
+			}
+			r, err := probeLocalTorrent(a.cfg, path, data)
+			if err != nil {
+				return nil, err
+			}
+			if !quiet {
+				printProbe(w, r, 15)
+				fmt.Fprintln(w)
+			}
+			out = append(out, planned{url: path, probed: r, tdata: data})
+			continue
+		}
 		r, err := a.probe(ctx, u)
 		if err != nil {
 			if errors.Is(err, policy.ErrBlocked) {

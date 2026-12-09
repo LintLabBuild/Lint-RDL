@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -28,6 +29,7 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/nativehost"
 	"github.com/lintlabbuild/lint-rdl/internal/policy"
 	"github.com/lintlabbuild/lint-rdl/internal/state"
+	"github.com/lintlabbuild/lint-rdl/internal/torrent"
 )
 
 var version = "0.1.0-dev"
@@ -45,6 +47,12 @@ Downloads:
   rdl retry <id> [--resume-mode ratchet|missing-only|restart]
   rdl relink <id> <new-url> [--sha256 h] [--resume-mode m]
                                         continue a job from a new link (expired temporary links)
+  rdl cancel <id> --delete-data         torrents: also delete what the client downloaded
+
+Torrents (off by default; handed to your own client, see docs/TORRENTS.md):
+  rdl torrent setup | status | disable  connect qBittorrent, Transmission or aria2 on this PC (password hidden)
+  rdl get|add|probe <magnet:...|.torrent link|file.torrent>
+                                        probe lists a .torrent's files first; the client downloads, checks and seeds
 
 Folders:
   rdl folders | ls [path] | mkdir <name> [--in folder] | disk
@@ -181,6 +189,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 			b = rest[0]
 		}
 		err = cmdNativeHost(b, stdout)
+	case "torrent":
+		err = cmdTorrent(rest, stdout)
 	case "telegram":
 		err = cmdTelegram(rest, stdout)
 	case "net":
@@ -443,6 +453,24 @@ func cmdProbe(args []string, w io.Writer) error {
 	if err != nil || len(pos) != 1 {
 		return errors.New("usage: rdl probe <url> [--json]")
 	}
+	if path, data, ok, err := localTorrent(pos[0]); ok || err != nil {
+		if err != nil {
+			return err
+		}
+		cfg, err := loadConfig()
+		if err != nil {
+			return err
+		}
+		r, err := probeLocalTorrent(cfg, path, data)
+		if err != nil {
+			return err
+		}
+		if *asJSON {
+			return printJSON(w, r)
+		}
+		printProbe(w, r, 30)
+		return nil
+	}
 	a, err := openAny(false)
 	if err != nil {
 		return err
@@ -517,7 +545,11 @@ func cmdAdd(args []string, w io.Writer) error {
 			dup = "copy"
 		}
 		// The command layer learns from an explicit --to.
-		r := a.dispatch(ctx, "add", []string{u}, map[string]string{"to": *f.to, "name": *f.name, "sha256": *f.sha, "dup": dup, "resume-mode": *f.rmode, "segments": *f.segs})
+		flags := map[string]string{"to": *f.to, "name": *f.name, "sha256": *f.sha, "dup": dup, "resume-mode": *f.rmode, "segments": *f.segs}
+		if err := torrentFlags(u, flags); err != nil {
+			return err
+		}
+		r := a.dispatch(ctx, "add", []string{u}, flags)
 		if err := resultErr(r); err != nil {
 			return fmt.Errorf("%s: %w", u, err)
 		}
@@ -649,6 +681,11 @@ func cmdGet(args []string, w, ew io.Writer) error {
 		}
 		if *f.dup == "copy" {
 			flags["dup"] = "copy"
+		}
+		if p.tdata != nil {
+			flags["torrent-data"] = base64.StdEncoding.EncodeToString(p.tdata)
+		} else if p.probed != nil && p.probed.Kind == "torrent" && !torrent.IsMagnet(u) {
+			flags["as"] = "torrent"
 		}
 		if dir != "" {
 			// A folder the user named or picked is a choice the command
@@ -954,7 +991,11 @@ func cmdJobs(args []string, w io.Writer) error {
 		if v.State == state.StateDone {
 			prog = "100%"
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", v.ID, v.State, prog, policy.HumanBytes(v.ExpectedSize), v.Name, v.Dir)
+		st := string(v.State)
+		if v.Kind == "torrent" && v.State == state.StateRunning && v.TorrentState != "" {
+			st += fmt.Sprintf(" (torrent: %s, %d peers)", v.TorrentState, v.Peers)
+		}
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", v.ID, st, prog, policy.HumanBytes(v.ExpectedSize), v.Name, v.Dir)
 	}
 	return tw.Flush()
 }
@@ -965,9 +1006,13 @@ func cmdDispatch(name string, args []string, w io.Writer) error {
 	in := fs.String("in", "", "")
 	rmode := fs.String("resume-mode", "", "")
 	sha := fs.String("sha256", "", "")
+	delData := fs.Bool("delete-data", false, "")
 	pos, err := parseInterspersed(fs, args)
 	if err != nil {
 		return err
+	}
+	if *delData && name != "cancel" {
+		return errors.New("--delete-data works with cancel only")
 	}
 	mutating := name == "pause" || name == "resume" || name == "cancel" || name == "retry" || name == "relink" || name == "move"
 	a, err := openAny(mutating)
@@ -986,6 +1031,9 @@ func cmdDispatch(name string, args []string, w io.Writer) error {
 	}
 	if *sha != "" {
 		flags["sha256"] = *sha
+	}
+	if *delData {
+		flags["delete-data"] = "yes"
 	}
 	res := a.dispatch(ctx, name, pos, flags)
 	if *asJSON {
@@ -1174,6 +1222,12 @@ func (p *progress) draw(views []engine.JobView) {
 				break
 			}
 			s += " " + policy.HumanBytes(int64(v.Speed)) + "/s"
+			if v.Kind == "torrent" {
+				s += fmt.Sprintf(" %d peers", v.Peers)
+				if v.TorrentState != "" && v.TorrentState != "downloading" {
+					s += " (" + v.TorrentState + ")"
+				}
+			}
 			if v.ETA > 0 {
 				s += " ETA " + (time.Duration(v.ETA) * time.Second).Round(time.Second).String()
 			}
