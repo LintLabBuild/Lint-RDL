@@ -1,5 +1,5 @@
 # 05 · Browser extension + native messaging
-**Status:** 🔎 in review · **Issue:** #1 · **PR:** (pending)
+**Status:** 🔎 in review · **Issue:** #1 · **PR:** [#17](https://github.com/LintLabBuild/Lint-RDL/pull/17)
 
 ## Goal
 People download in the browser. Now rdl takes those downloads over (resume,
