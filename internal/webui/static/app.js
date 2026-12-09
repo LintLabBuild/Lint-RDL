@@ -709,10 +709,13 @@
   function connect() {
     if (es) es.close();
     es = new EventSource('/v1/events');
-    es.addEventListener('open', () => { setLive(true); refresh(); });
+    es.addEventListener('open', () => { setLive(true); refresh(); loadPower(); });
     es.addEventListener('error', () => {
       setLive(false);
       if (es.readyState === EventSource.CLOSED) setTimeout(() => session().then(connect).catch(() => {}), 3000);
+    });
+    es.addEventListener('power', (e) => {
+      try { renderPower(JSON.parse(e.data).power); } catch (err) { /* ignore a bad event */ }
     });
     for (const t of ['queued', 'state', 'progress', 'done', 'failed', 'notice']) {
       es.addEventListener(t, (e) => {
@@ -724,6 +727,59 @@
         } catch (err) { /* ignore a bad event */ }
       });
     }
+  }
+
+  // ---- power: "when done" and the countdown banner ----
+  const powerNames = { sleep: 'sleep', hibernate: 'hibernate', shutdown: 'shut down' };
+  let lastPower = null;
+  function renderPower(st) {
+    if (!st) return;
+    const prev = lastPower;
+    lastPower = st;
+    const whenDone = (st.state === 'armed' || st.state === 'countdown') && st.reason === 'when-done';
+    for (const sel of document.querySelectorAll('.when-select')) sel.value = whenDone ? st.action : 'nothing';
+    const b = $('#power-banner');
+    const verb = powerNames[st.action] || st.action;
+    if (st.state === 'countdown') {
+      b.className = 'power-banner counting';
+      $('#power-title').textContent = 'The PC will ' + verb + ' in ' + st.remaining + ' s';
+      $('#power-sub').textContent = st.reason === 'when-done' ? 'Every download is finished.' : 'Asked by ' + st.by + '.';
+      $('#power-count').textContent = st.remaining;
+      $('#power-cancel-label').textContent = 'Cancel';
+      $('#power-cancel').setAttribute('aria-label', 'Cancel: the PC will not ' + verb);
+      b.hidden = false;
+    } else if (st.state === 'armed') {
+      b.className = 'power-banner armed';
+      $('#power-title').textContent = 'When downloads finish: ' + verb;
+      $('#power-sub').textContent = st.message;
+      $('#power-cancel-label').textContent = 'Turn off';
+      $('#power-cancel').setAttribute('aria-label', 'Turn off: do nothing when downloads finish');
+      b.hidden = false;
+    } else {
+      b.hidden = true;
+      const wasPending = prev && (prev.state === 'countdown' || prev.state === 'armed' || prev.state === 'running');
+      if (st.state === 'running') toast(st.message, false);
+      else if (wasPending && st.message) toast(st.message, st.state === 'failed');
+      else if (st.state === 'failed') toast(st.message, true);
+    }
+  }
+  async function loadPower() {
+    const r = await cmd('power', ['status']);
+    if (r.data) renderPower(r.data);
+  }
+  async function setWhenDone(v) {
+    const r = await cmd('when-done', [v]);
+    if (!r.ok) toast(r.message, true);
+    if (r.data) renderPower(r.data);
+    else loadPower();
+  }
+  function setupPower() {
+    for (const sel of document.querySelectorAll('.when-select')) sel.addEventListener('change', () => setWhenDone(sel.value));
+    $('#power-cancel').addEventListener('click', async () => {
+      const r = await cmd('cancel-power');
+      if (!r.ok) toast(r.message, true);
+      if (r.data) renderPower(r.data);
+    });
   }
 
   // ---- add: probe, folder picker, download ----
@@ -1013,6 +1069,7 @@
       location.replace('/login');
     });
     show(location.hash.slice(1) || 'downloads');
+    setupPower();
     await loadSaveFolders();
     await refresh();
     connect();

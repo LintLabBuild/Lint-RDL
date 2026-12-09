@@ -17,7 +17,7 @@ reviews it. This page is the index.
 | 06 | [Telegram bot](06-telegram/) | spec section 9.3 | ✅ | [#19](https://github.com/LintLabBuild/Lint-RDL/pull/19) |
 | 07 | [Parallel segments + multiple networks](07-segments-multinet/) | #2 | 🔶 | [#20](https://github.com/LintLabBuild/Lint-RDL/pull/20) |
 | 08 | [Torrents: bring your own client](08-torrent-clients/) | #4 | 🔶 | [#21](https://github.com/LintLabBuild/Lint-RDL/pull/21) |
-| 09 | [Power actions: sleep / shutdown when done](09-power/) | spec section 10 | ⏳ | |
+| 09 | [Power actions: sleep / shutdown when done](09-power/) | spec section 10 | 🔎 | [#22](https://github.com/LintLabBuild/Lint-RDL/pull/22) |
 
 Status: ⏳ not started · 🔨 building · 🔎 in review · ✅ merged · 🔶 merged with known gaps
 

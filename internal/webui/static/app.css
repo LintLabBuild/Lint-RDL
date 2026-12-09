@@ -88,6 +88,34 @@ hr { border: 0; border-top: 1px solid var(--border); margin: var(--space-4) 0; }
 .badge.bump { animation: bump var(--dur-slow) var(--ease-out); }
 @keyframes bump { 40% { transform: scale(1.25); } }
 .side-foot { margin-top: auto; display: grid; gap: 2px; }
+
+/* ---- power: "when done" control and the countdown banner ---- */
+.side-when { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 10px; font-size: .86rem; color: var(--text-muted); min-width: 0; }
+.side-when .i { flex: none; }
+.side-when-label { flex: none; }
+.when-select {
+  min-width: 0; height: var(--btn-height-sm); padding: 0 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm);
+  background: var(--surface); color: var(--text); font: inherit; font-size: .86rem;
+}
+.side-when .when-select { flex: 1 1 100%; width: 100%; height: var(--btn-height); }
+#when-settings { height: var(--btn-height); max-width: 240px; }
+.when-select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.power-banner {
+  display: flex; align-items: center; gap: var(--space-3); margin: var(--space-3) 0 var(--space-4); padding: var(--space-3) var(--space-4);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow), var(--highlight);
+  min-width: 0;
+}
+.power-banner[hidden] { display: none; }
+.power-banner .power-icon { flex: none; width: 22px; height: 22px; color: var(--accent); }
+.power-text { flex: 1; min-width: 0; }
+.power-title { font-weight: 600; overflow-wrap: anywhere; }
+.power-sub { color: var(--text-muted); font-size: .87rem; overflow-wrap: anywhere; }
+.power-count { display: none; font-size: 1.6rem; font-weight: 650; font-variant-numeric: tabular-nums; color: var(--warn-text); }
+.power-banner.counting { background: var(--warn-bg); border-color: var(--warn-border); }
+.power-banner.counting .power-icon { color: var(--warn); }
+.power-banner.counting .power-count { display: block; }
+.power-banner.counting .power-cancel { height: 44px; padding: 0 22px; font-size: 1rem; }
+.power-cancel { flex: none; }
 .live { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: .82rem; color: var(--text-faint); }
 .dot, .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border-strong); flex: none; transition: background-color var(--dur) var(--ease-out); }
 .live.on .dot, .live-dot.on { background: var(--ok); }
@@ -452,6 +480,9 @@ button:focus-visible, .choice:focus-within, .swatch:focus-within { outline: 2px 
   }
   .side > .brand, .nav-finished, .live { display: none; }
   .nav, .side-foot { display: contents; }
+  .side-when { display: none; }
+  .power-banner { flex-wrap: wrap; }
+  .power-banner.counting .power-cancel { width: 100%; justify-content: center; }
   .nav-item {
     flex: 1; flex-direction: column; gap: 2px; padding: 6px 4px; font-size: .72rem; text-align: center;
     position: relative;

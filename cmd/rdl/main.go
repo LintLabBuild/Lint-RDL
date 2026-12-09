@@ -85,6 +85,13 @@ Browser extension (Chrome, Edge, Brave, Firefox):
                                         register rdl with your browsers (native messaging; no port is opened)
   rdl native-host                       started by the browser, not by you
 
+Power (needs rdl serve; owner only; countdown power.countdown_seconds, default 60 s):
+  rdl when-done <sleep|hibernate|shutdown|nothing>
+                                        sleep / hibernate / shut down when the queue is done
+  rdl power <sleep|hibernate|shutdown> --confirm
+                                        do it now, after the countdown
+  rdl power status | rdl cancel-power   what is set / stop it (works until the countdown ends)
+
 AI agents:
   rdl mcp                               MCP server over stdio (started by your agent)
   rdl mcp --print-config                config snippet for Claude Code / Claude Desktop
@@ -199,7 +206,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdPair(rest, stdout)
 	case "unpair":
 		err = cmdUnpair(rest, stdout)
-	case "when-done", "power", "cancel-power", "daemon":
+	case "when-done", "power", "cancel-power":
+		err = cmdPower(cmd, rest, stdout)
+	case "daemon":
 		err = fmt.Errorf("%s arrives in a later phase (see docs/USAGE.md)", cmd)
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n\n%s", cmd, usage)

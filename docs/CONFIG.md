@@ -48,7 +48,8 @@ remote interface can change it.
 | `torrent.user` | `''` | User name for qBittorrent or Transmission. The password is never in this file |
 | `torrent.remote` | `false` | `true` lets Telegram, web, MCP and browser users add torrents; otherwise only the owner at the PC's command line can |
 | `torrent.allow_remote_client` | `false` | `true` allows a client address on another computer (still `http`/`https` only) |
-| `power.countdown_seconds`, `power.agent_can_power` | `60`, `false` | Phase 2 |
+| `power.countdown_seconds` | `60` | Seconds between "the PC will sleep / shut down" and doing it; Cancel works until zero ([USAGE.md](USAGE.md#power-sleep-hibernate-or-shut-down-when-done)) |
+| `power.agent_can_power` | `false` | `true` lets AI agents (MCP) use `when_done` and `cancel_power` (never "power now"). Telegram and browser users can never power off |
 
 The **web password** is never in this file: `rdl web password` stores a
 salted PBKDF2-SHA256 hash (600 000 rounds) in `web-password` (`0600`) in the

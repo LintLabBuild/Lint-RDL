@@ -100,6 +100,7 @@ const (
 	EvDone     = "done"
 	EvFailed   = "failed"
 	EvNotice   = "notice"
+	EvPower    = "power" // a power action changed (Job is empty)
 )
 
 // Event reports a change to one job.
@@ -107,6 +108,8 @@ type Event struct {
 	Type    string  `json:"type"`
 	Job     JobView `json:"job"`
 	Message string  `json:"message,omitempty"`
+	// Power is set on EvPower events.
+	Power *power.Status `json:"power,omitempty"`
 }
 
 // JobView is a job plus live numbers, safe to show any interface.
@@ -611,6 +614,10 @@ func (m *Manager) setState(jr *jobRun, s state.JobState, msg string) {
 	}
 	m.emit(Event{Type: t, Job: v, Message: msg})
 }
+
+// ReleaseAwake lets the PC sleep right now (a power action is about to
+// run), even while jobs run.
+func (m *Manager) ReleaseAwake() { m.awake.ReleaseAll() }
 
 // List returns all jobs, oldest first.
 func (m *Manager) List() []JobView {

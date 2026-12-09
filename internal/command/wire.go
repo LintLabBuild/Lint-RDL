@@ -8,6 +8,7 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/engine"
 	"github.com/lintlabbuild/lint-rdl/internal/places"
 	"github.com/lintlabbuild/lint-rdl/internal/policy"
+	"github.com/lintlabbuild/lint-rdl/internal/power"
 	"github.com/lintlabbuild/lint-rdl/internal/state"
 )
 
@@ -62,6 +63,8 @@ func (w WireResult) Decode(name string, args []string) (Result, error) {
 		t = reflect.TypeFor[[]DiskRow]()
 	case "whoami":
 		t = reflect.TypeFor[Identity]()
+	case "when-done", "power", "cancel-power":
+		t = reflect.TypeFor[power.Status]()
 	case "parent":
 		t = reflect.TypeFor[string]()
 		if len(args) == 0 || args[0] == "list" {

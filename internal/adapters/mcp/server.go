@@ -32,6 +32,9 @@ type Server struct {
 	Version string
 	// MaxWait caps the wait tool's timeout (default 6h).
 	MaxWait time.Duration
+	// Power lists the when_done and cancel_power tools (config
+	// power.agent_can_power).
+	Power bool
 	// Log receives diagnostics (never stdout, which carries the protocol).
 	Log io.Writer
 
@@ -207,7 +210,7 @@ func (s *Server) handle(ctx context.Context, line []byte) {
 	case "ping":
 		s.reply(msg.ID, map[string]any{})
 	case "tools/list":
-		s.reply(msg.ID, map[string]any{"tools": toolList()})
+		s.reply(msg.ID, map[string]any{"tools": s.toolList()})
 	case "tools/call":
 		var p struct {
 			Name      string          `json:"name"`
@@ -217,7 +220,7 @@ func (s *Server) handle(ctx context.Context, line []byte) {
 			s.replyErr(msg.ID, codeInvalidParams, "tools/call needs a tool name")
 			return
 		}
-		t, ok := toolByName(p.Name)
+		t, ok := s.toolByName(p.Name)
 		if !ok {
 			s.replyErr(msg.ID, codeInvalidParams, "unknown tool: "+p.Name)
 			return

@@ -68,6 +68,7 @@ Choosing a folder teaches rdl, exactly like the picker in `rdl get`.
 | `/status <id>` · `/why <id>` | One download; why it went to its folder |
 | `/pause` `/resume` `/cancel` `/retry <id>` | Control your downloads |
 | `/folders` · `/ls [folder]` · `/disk` | Save folders, their subfolders, free space |
+| `/whendone sleep\|hibernate\|shutdown\|nothing` · `/power <action>\|status` · `/cancelpower` | Owners only: asks Confirm, then every owner gets a countdown message with a Cancel button (see [USAGE.md](USAGE.md#power-sleep-hibernate-or-shut-down-when-done)) |
 | `/whoami` · `/help` | |
 
 A **user** sees and controls only the downloads they added. Owner-only
