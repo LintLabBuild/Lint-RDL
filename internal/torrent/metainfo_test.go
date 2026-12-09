@@ -216,3 +216,46 @@ func FuzzBencode(f *testing.F) {
 		ParseTorrent(b)
 	})
 }
+
+// Control characters (e.g. ESC sequences that would drive the terminal
+// when `rdl probe` prints the name) are refused in names, paths and
+// magnet fields; trackers with them are dropped; two different btih
+// values in one magnet are refused instead of the last one winning.
+func TestControlCharsAndConflictingXT(t *testing.T) {
+	for _, n := range []string{"evil\x1b[2Jname", "a\x7fb", "a\u009bb"} {
+		top, info := singleFile()
+		info["name"] = n
+		if _, err := ParseTorrent(Encode(top)); err == nil {
+			t.Errorf("name %q accepted", n)
+		}
+		top, info = multiFile()
+		info["files"] = List{Dict{"length": int64(1), "path": List{n}}}
+		if _, err := ParseTorrent(Encode(top)); err == nil {
+			t.Errorf("path %q accepted", n)
+		}
+	}
+	top, _ := singleFile()
+	top["announce"] = "http://t.example/\x1b]0;x\x07"
+	top["announce-list"] = List{List{"udp://ok.example:80"}}
+	m, err := ParseTorrent(Encode(top))
+	if err != nil || len(m.Trackers) != 1 || m.Trackers[0] != "udp://ok.example:80" {
+		t.Fatalf("trackers: %v %v", err, m)
+	}
+
+	h1 := "c12fe1c06bba254a9dc9f519b335aa7c1367a88a"
+	h2 := "0000000000000000000000000000000000000001"
+	for _, s := range []string{
+		"magnet:?xt=urn:btih:" + h1 + "&dn=a%1B%5B2Jb",
+		"magnet:?xt=urn:btih:" + h1 + "&dn=a%0Ab",
+		"magnet:?xt=urn:btih:" + h1 + "&tr=udp%3A%2F%2Fx%1B",
+		"magnet:?xt=urn:btih:" + h1 + "&xt=urn:btih:" + h2,
+	} {
+		if _, err := ParseMagnet(s); !errors.Is(err, ErrMagnet) {
+			t.Errorf("%s: %v", s, err)
+		}
+	}
+	// The same hash twice (hex and upper-case hex) is fine.
+	if m, err := ParseMagnet("magnet:?xt=urn:btih:" + h1 + "&xt=urn:btih:" + strings.ToUpper(h1)); err != nil || m.InfoHash != h1 {
+		t.Errorf("same hash twice: %v", err)
+	}
+}

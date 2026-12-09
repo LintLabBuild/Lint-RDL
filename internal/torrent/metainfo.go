@@ -69,7 +69,7 @@ func ParseTorrent(b []byte) (*Meta, error) {
 	if name == "" {
 		name, _ = info["name"].(string)
 	}
-	if name == "" || strings.ContainsAny(name, "/\\\x00") || name == "." || name == ".." {
+	if name == "" || strings.ContainsAny(name, "/\\\x00") || name == "." || name == ".." || hasControl(name) {
 		return nil, bad("missing or unsafe name")
 	}
 	m.Name = name
@@ -118,7 +118,7 @@ func ParseTorrent(b []byte) (*Meta, error) {
 				if s == "" && len(pl) > 1 {
 					continue
 				}
-				if s == "" || s == "." || s == ".." || strings.ContainsAny(s, "/\\\x00") || strings.Contains(s, ":") {
+				if s == "" || s == "." || s == ".." || strings.ContainsAny(s, "/\\\x00") || strings.Contains(s, ":") || hasControl(s) {
 					return nil, bad("unsafe file path %q", s)
 				}
 				parts = append(parts, s)
@@ -139,7 +139,7 @@ func ParseTorrent(b []byte) (*Meta, error) {
 
 	addTr := func(s string) {
 		s = strings.TrimSpace(s)
-		if s == "" || len(m.Trackers) >= maxTrackers {
+		if s == "" || hasControl(s) || len(m.Trackers) >= maxTrackers {
 			return
 		}
 		for _, t := range m.Trackers {
@@ -227,16 +227,20 @@ func ParseMagnet(s string) (*Magnet, error) {
 				if err != nil {
 					return nil, fmt.Errorf("%w: bad hex info-hash", ErrMagnet)
 				}
-				m.InfoHash = hex.EncodeToString(b)
+				h = hex.EncodeToString(b)
 			case 32:
 				b, err := base32.StdEncoding.DecodeString(strings.ToUpper(h))
 				if err != nil {
 					return nil, fmt.Errorf("%w: bad base32 info-hash", ErrMagnet)
 				}
-				m.InfoHash = hex.EncodeToString(b)
+				h = hex.EncodeToString(b)
 			default:
 				return nil, fmt.Errorf("%w: info-hash must be 40 hex or 32 base32 characters", ErrMagnet)
 			}
+			if m.InfoHash != "" && m.InfoHash != h {
+				return nil, fmt.Errorf("%w: two different info-hashes", ErrMagnet)
+			}
+			m.InfoHash = h
 		case strings.HasPrefix(lx, "urn:btmh:"):
 			v2 = true
 		}
@@ -248,7 +252,13 @@ func ParseMagnet(s string) (*Magnet, error) {
 		return nil, fmt.Errorf("%w: no xt=urn:btih:<info-hash>", ErrMagnet)
 	}
 	m.Name = strings.TrimSpace(q.Get("dn"))
+	if hasControl(m.Name) {
+		return nil, fmt.Errorf("%w: control characters in the name", ErrMagnet)
+	}
 	for _, tr := range q["tr"] {
+		if hasControl(tr) {
+			return nil, fmt.Errorf("%w: control characters in a tracker", ErrMagnet)
+		}
 		if tr = strings.TrimSpace(tr); tr != "" && len(m.Trackers) < maxTrackers {
 			m.Trackers = append(m.Trackers, tr)
 		}
@@ -283,4 +293,16 @@ func ValidHash(h string) bool {
 		}
 	}
 	return true
+}
+
+// hasControl reports control characters (C0, DEL, C1), which have no
+// place in names or tracker addresses and could drive a terminal when
+// rdl prints them.
+func hasControl(s string) bool {
+	for _, r := range s {
+		if r < 0x20 || r == 0x7f || (r >= 0x80 && r < 0xa0) {
+			return true
+		}
+	}
+	return false
 }
