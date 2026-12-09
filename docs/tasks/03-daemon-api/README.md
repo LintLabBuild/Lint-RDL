@@ -1,5 +1,5 @@
 # 03 · Background service + local API (`rdl serve`)
-**Status:** 🔎 in review · **Issue:** #7 (service + local API part) · **PR:** [#13](https://github.com/LintLabBuild/Lint-RDL/pull/13)
+**Status:** ✅ merged · **Issue:** #7 (service + local API part) · **PR:** [#13](https://github.com/LintLabBuild/Lint-RDL/pull/13)
 
 ## Goal
 Downloads ran only while a terminal (`rdl get`/`rdl run`) or an agent
