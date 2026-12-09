@@ -66,6 +66,12 @@ Web UI (served by rdl serve when web.enabled is true):
   rdl web password [--clear]            set the password for phones and tunnels (hashed, never in config.yaml)
   rdl web [status]                      is it on, where, is a password set
 
+Telegram bot (runs inside rdl serve; send links from your phone):
+  rdl telegram setup | status | disable store the bot token from @BotFather (hidden input) / show / turn off
+  rdl pair telegram [--owner]           one-time code (5 min): send /pair <code> to your bot
+  rdl pair list                         paired Telegram users
+  rdl unpair telegram <id|all>          remove them (works at once)
+
 Browser extension (Chrome, Edge, Brave, Firefox):
   rdl browser install | uninstall | status
                                         register rdl with your browsers (native messaging; no port is opened)
@@ -171,7 +177,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 			b = rest[0]
 		}
 		err = cmdNativeHost(b, stdout)
-	case "when-done", "power", "cancel-power", "pair", "unpair", "daemon":
+	case "telegram":
+		err = cmdTelegram(rest, stdout)
+	case "pair":
+		err = cmdPair(rest, stdout)
+	case "unpair":
+		err = cmdUnpair(rest, stdout)
+	case "when-done", "power", "cancel-power", "daemon":
 		err = fmt.Errorf("%s arrives in a later phase (see docs/USAGE.md)", cmd)
 	default:
 		fmt.Fprintf(stderr, "unknown command %q\n\n%s", cmd, usage)

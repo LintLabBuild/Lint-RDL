@@ -99,6 +99,16 @@ broken:
   (Chrome on Windows may keep hosts in a job object; the host asks to break
   away from it)
 
+- [ ] **Telegram bot** (task 06, [TELEGRAM.md](TELEGRAM.md)) with a real
+  bot (never run against the real Bot API in the cloud): `rdl telegram
+  setup` with a BotFather token (check `telegram-token` is not readable as
+  text on Windows: DPAPI), `rdl serve`, `rdl pair telegram`, `/pair <code>`
+  from the phone; send a Hugging Face link from mobile data, use **Choose
+  folder… → Parent ▸ → New folder**, watch the progress message edit and end
+  with ✅; check buttons, emoji and escaping look right on Android and iOS;
+  `rdl unpair telegram all` stops answers at once; the bot in a group stays
+  silent; `rdl-service.log` has no token
+
 On **Linux:** the same, plus a GNOME Files / Dolphin bookmark showing up in
 `rdl folders`, and `systemd-inhibit --list` while downloading.
 

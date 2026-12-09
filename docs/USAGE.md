@@ -265,6 +265,25 @@ the service isn't running, the host starts `rdl serve` in the background.
 Build and load the extension with `go run ./extension/build`
 ([BROWSER.md](BROWSER.md#install)).
 
+## Telegram bot
+
+Send links from your phone to a bot; the PC downloads them. Full guide:
+[TELEGRAM.md](TELEGRAM.md).
+
+| Command | What it does |
+|---|---|
+| `rdl telegram setup` | Asks for the token from @BotFather (hidden input), checks it with Telegram, stores it in `telegram-token` in the config folder (`0600`, DPAPI on Windows) and sets `telegram.enabled: true`. Restart `rdl serve` afterwards |
+| `rdl telegram status` | On or off, token set or not, number of paired accounts (the token is never shown) |
+| `rdl telegram disable` | Turns the bot off and deletes the token |
+| `rdl pair telegram [--owner]` | Needs the running service: shows a 6-digit code (single use, 5 minutes). Send `/pair <code>` to the bot to pair that Telegram account as user (or owner) |
+| `rdl pair list` | Paired accounts: id, role, name, date |
+| `rdl unpair telegram <id\|all>` | Removes them; works at once, also while the service runs |
+
+In Telegram: send a link (or `/add <link>`), then `/list`, `/status`,
+`/pause`, `/resume`, `/cancel`, `/retry`, `/why`, `/folders`, `/ls`, `/disk`,
+`/whoami`, `/help`. Each paired account acts as `telegram:<user id>` with its
+role: a user sees only their own downloads.
+
 ## AI agents
 
 `rdl mcp` is an MCP server for AI agents; `rdl mcp --print-config` prints the

@@ -39,6 +39,7 @@ rest**, and that I can trust with a 30 GB file on a bad connection.
 | **Safe by default** | Never runs what it downloads. Never fetches from your private network. Never writes outside your chosen folders. |
 | **Runs in the background** | `rdl serve` keeps downloading with no window open and starts at login (`rdl serve --install`). Every `rdl` command, and your AI agent, then controls that one service: pause, cancel or add jobs from any terminal. |
 | **Web UI, also on your phone** | `rdl web open` and the service's UI opens in your browser: live progress with moving stripes, add a link (it shows what the link is, then suggests the folder), pause, move; every button explains itself. Colours are easy to change ([THEMING.md](docs/THEMING.md)). From a phone through Tailscale with a password. Locked down: local only by default, strict CSP, CSRF and Host checks. [Screenshots and video](docs/tasks/04c-ui-motion/) |
+| **Telegram bot** | On a train? Send a link to your own bot and the PC at home downloads it: it shows what the link is, suggests the folder with buttons, and edits one progress message until ✅ SHA-256 OK. No open port, no tunnel; only phones you paired at the PC with a one-time code. [docs/TELEGRAM.md](docs/TELEGRAM.md) |
 | **AI agents (MCP)** | `rdl mcp` lets Claude Code or any MCP agent download a whole model set in 3 calls (add_batch → wait → list), verified, without babysitting. With `rdl serve` running, downloads continue after the agent closes. [docs/MCP.md](docs/MCP.md) |
 | **Same on Windows and Linux** | One small binary with no dependencies. Keeps the PC awake while downloading. |
 
@@ -86,7 +87,8 @@ for piracy:
 | Faster downloads: parallel connections, Wi-Fi + Ethernet + hotspot together, mirrors | [#2](https://github.com/LintLabBuild/Lint-RDL/issues/2) |
 | Bring your own torrent client (qBittorrent, Transmission, Deluge, aria2...) | [#4](https://github.com/LintLabBuild/Lint-RDL/issues/4) |
 | AI agents via MCP (`rdl mcp`) | [#9](https://github.com/LintLabBuild/Lint-RDL/issues/9) |
-| Telegram bot, more chat apps | planned |
+| Telegram bot | 🔎 in review |
+| More chat apps (Discord, Slack, Matrix) | planned |
 
 Missing something? [Suggest a feature](https://github.com/LintLabBuild/Lint-RDL/issues/new/choose).
 
@@ -108,6 +110,7 @@ go test -race ./...
 [Security model](docs/THREATS.md) ·
 [Reporting vulnerabilities](docs/SECURITY.md) ·
 [Browser extension](docs/BROWSER.md) ·
+[Telegram bot](docs/TELEGRAM.md) ·
 [AI agents (MCP)](docs/MCP.md) ·
 [Remote access](docs/TUNNELS.md) ·
 [Writing adapters](docs/ADAPTERS.md) ·

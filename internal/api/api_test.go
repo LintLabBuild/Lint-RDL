@@ -675,3 +675,38 @@ func TestSessionsExpiry(t *testing.T) {
 	}
 	s.Delete("nope")
 }
+
+func TestPairRoute(t *testing.T) {
+	f := start(t)
+	c := f.client(t)
+	ctx := context.Background()
+	// No chat adapter running: a clear 409.
+	if _, err := c.Pair(ctx, "telegram", command.RoleUser); err == nil || !strings.Contains(err.Error(), "409") {
+		t.Fatalf("no bot: %v", err)
+	}
+	var got command.Role
+	f.srv.Pair = func(via string, role command.Role) (string, time.Time, error) {
+		got = role
+		return "424242", time.Now().Add(5 * time.Minute), nil
+	}
+	pr, err := c.Pair(ctx, "telegram", command.RoleOwner)
+	if err != nil || pr.Code != "424242" || got != command.RoleOwner || pr.Expires.IsZero() {
+		t.Fatalf("pair: %+v %v", pr, err)
+	}
+	if _, err := c.Pair(ctx, "discord", command.RoleUser); err == nil {
+		t.Fatal("unknown adapter accepted")
+	}
+	// Not for anyone below the owner.
+	code, _ := f.raw(t, "POST", "/v1/pair", []byte(`{"via":"telegram","role":"user"}`),
+		map[string]string{"Authorization": f.bearer(), api.HeaderIdentity: "mcp:x", api.HeaderRole: "agent"})
+	if code != 403 {
+		t.Fatalf("agent: %d", code)
+	}
+	code, _ = f.raw(t, "POST", "/v1/pair", []byte(`{"via":"telegram","role":"user"}`), map[string]string{"Authorization": "Bearer nope"})
+	if code != 401 {
+		t.Fatalf("no token: %d", code)
+	}
+	if strings.Contains(f.logged(), "424242") {
+		t.Fatal("pairing code in the log")
+	}
+}
