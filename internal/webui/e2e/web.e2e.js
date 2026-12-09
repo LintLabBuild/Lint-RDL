@@ -590,7 +590,8 @@ async function main() {
     log('screenshots');
     // A few jobs in every state, the running ones on the big (slow) file.
     for (const id of JSON.parse(rdl('list', '--json')).filter((j) => /running|queued/.test(j.state)).map((j) => j.id)) rdl('cancel', id);
-    for (const j of JSON.parse(rdl('list', '--json'))) if (j.state === 'cancelled' || /long|pause-me/.test(j.name)) rdl('remove', j.id);
+    await sleep(1500); // cancelling takes a moment
+    for (const j of JSON.parse(rdl('list', '--json'))) if (j.state === 'cancelled' || /long|pause-me/.test(j.name)) { try { rdl('remove', j.id); } catch (e) { /* still stopping */ } }
     rdl('add', big + '/file.bin?shot=flux', '--to', path.join(root, 'Models'), '--name', 'flux1-dev-fp8.safetensors');
     rdl('add', big + '/file.bin?shot=video', '--to', path.join(root, 'College'), '--name', 'lecture-01.mp4');
     rdl('add', base + '/file.bin?shot=doc', '--to', path.join(root, 'College'), '--name', 'syllabus.pdf');
