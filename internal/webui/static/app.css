@@ -481,6 +481,11 @@ button:focus-visible, .choice:focus-within, .swatch:focus-within { outline: 2px 
   .rate { font-size: .82rem; }
   /* Phone: a finished row is one line; its actions open under "⋯". */
   .job.compact { grid-template-columns: auto minmax(0, 1fr) auto auto; padding: 8px 8px 8px 12px; gap: 6px 8px; }
+  /* Phone: "Why here?" in a card is an icon button (its aria-label and
+     tooltip still say what it does), so a card's actions fit on one line. */
+  .job:not(.compact) .btn[data-act="why"] > span, .job:not(.compact) .btn[data-act="hidewhy"] > span { display: none; }
+  .job:not(.compact) .btn[data-act="why"], .job:not(.compact) .btn[data-act="hidewhy"] { width: var(--btn-height-sm); padding: 0; }
+  .job:not(.compact) .btn[data-act="why"] .i, .job:not(.compact) .btn[data-act="hidewhy"] .i { margin: 0; }
   .job.compact .more-btn { display: inline-flex; }
   .job.compact .job-actions { display: none; grid-column: 2 / -1; flex-wrap: wrap; }
   .job.compact.open .job-actions { display: flex; }

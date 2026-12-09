@@ -253,8 +253,9 @@ with no tray at all (home server).
 
 ## UI rules (from Vaibhav)
 
-The web UI (task 04) follows these; its CSS tokens (`internal/webui/static/app.css`)
-are a starting point for the desktop window.
+The web UI (tasks 04, 04b, 04c) follows these; its design tokens all live in
+`internal/webui/static/theme.css` (see `docs/THEMING.md`) and are a starting
+point for the desktop window.
 
 
 - **No gradient buttons**, no "gradient black" look. A soft gradient is OK only
