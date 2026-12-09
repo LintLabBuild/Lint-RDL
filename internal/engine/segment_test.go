@@ -665,8 +665,9 @@ func TestSegmentsJournalWrittenIsInOrderPrefix(t *testing.T) {
 	}
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		j, _ := e.journal.Load(job.ID)
-		if j.Seg != nil && j.Seg.DoneBytes() > j.Seg.Prefix() {
+		// Load can fail for a moment on Windows while the journal file
+		// is being replaced.
+		if j, err := e.journal.Load(job.ID); err == nil && j.Seg != nil && j.Seg.DoneBytes() > j.Seg.Prefix() {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -675,7 +676,10 @@ func TestSegmentsJournalWrittenIsInOrderPrefix(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	m.Close()
-	j, _ := e.journal.Load(job.ID)
+	j, err := e.journal.Load(job.ID)
+	if err != nil || j.Seg == nil {
+		t.Fatalf("after close: %v, seg %v", err, j)
+	}
 	if j.Written != j.Seg.Prefix() {
 		t.Fatalf("journal written = %d, but only [0, %d) is on disk in order (segments hold %d)", j.Written, j.Seg.Prefix(), j.Seg.DoneBytes())
 	}
