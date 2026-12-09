@@ -174,7 +174,9 @@ const (
 //   - auto: every adapter that is up, not loopback, not a VPN/tunnel, has
 //     a default route and an address, and (with avoidMetered) is not a
 //     likely metered one. Fewer than two such adapters gives nil: pinning
-//     one adapter changes nothing.
+//     one adapter changes nothing. While a VPN/tunnel adapter is up, auto
+//     also gives nil: pinning connections to the physical adapters would
+//     route them around the VPN (and show the real address).
 //   - names: exactly these adapters (by name or index), VPNs included.
 //     Missing or down adapters are skipped (a hotspot was unplugged); if
 //     none is left it is an error.
@@ -201,6 +203,9 @@ func Select(all []Iface, mode string, names []string, avoidMetered bool) ([]Ifac
 	if mode != ModeAuto {
 		return nil, nil
 	}
+	if ActiveTunnel(all) != "" {
+		return nil, nil
+	}
 	var picked []Iface
 	for _, it := range all {
 		if !it.Up || it.Loopback || it.Tunnel || it.DefaultRoute != Yes || !it.SourceAddr().IsValid() {
@@ -215,6 +220,17 @@ func Select(all []Iface, mode string, names []string, avoidMetered bool) ([]Ifac
 		return nil, nil
 	}
 	return picked, nil
+}
+
+// ActiveTunnel returns the name of a VPN/tunnel adapter that is up and
+// has an address ("" if none). auto pins nothing while one is.
+func ActiveTunnel(all []Iface) string {
+	for _, it := range all {
+		if it.Up && it.Tunnel && !it.Loopback && it.SourceAddr().IsValid() {
+			return it.Name
+		}
+	}
+	return ""
 }
 
 func find(all []Iface, name string) (Iface, bool) {

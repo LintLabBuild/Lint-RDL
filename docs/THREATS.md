@@ -24,6 +24,7 @@ NAS, cloud metadata), and the PC itself (nothing downloaded is ever run).
 | Parser confusion | Fuzzing: every URL the policy accepts is http(s), has no userinfo, and is not a private literal | `FuzzCheckRawURL` |
 | Pinning a connection to a network adapter skips the SSRF check | The pin runs in the same `Dialer.Control` hook, only after the address check passed; it can't replace it | `TestPinKeepsSSRFCheck` |
 | A VPN or tunnel adapter is used without the owner knowing | `interfaces: auto` never picks VPN/tunnel adapters, loopback, or adapters without a default route; a VPN is used only when listed by name | `TestSelect` |
+| `interfaces: auto` routes downloads around an active VPN (pinned to Wi-Fi/Ethernet), showing the real address | While a VPN/tunnel adapter is up, `auto` pins nothing and the OS routes as usual; only adapters listed by name are pinned | `TestSelect` |
 | Pinning to a missing adapter silently uses another route | A missing adapter fails the pin with its name (no source address to fall back to), and `Select` reports missing adapters | `TestPinMissingAdapterFails`, `TestSelect`, `TestNetList` |
 | Too many connections get the owner's address banned | Segments are off by default; `max_connections_per_host` (4) is shared by all jobs; 429/503 lowers the job's connection count | `TestSegmentsMaxConnectionsPerHost`, `TestSegmentsBusyServerUsesFewerConnections` |
 

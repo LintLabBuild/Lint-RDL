@@ -94,6 +94,8 @@ func cmdNet(args []string, w io.Writer) error {
 		fmt.Fprintln(w, "\nconfig interfaces:", selErr)
 	case cfg.Interfaces == netif.ModeOff || cfg.Interfaces == "":
 		fmt.Fprintln(w, "\ninterfaces: off (every connection goes the way the OS routes it). See docs/NETWORK.md to spread segments over several adapters.")
+	case len(used) == 0 && netif.ActiveTunnel(all) != "":
+		fmt.Fprintf(w, "\ninterfaces: auto pins nothing while the VPN/tunnel %s is up (it would route around the VPN); rdl leaves routing to the OS. List adapters by name to override.\n", netif.ActiveTunnel(all))
 	case len(used) == 0:
 		fmt.Fprintln(w, "\ninterfaces: auto found fewer than two usable adapters, so rdl leaves routing to the OS.")
 	default:

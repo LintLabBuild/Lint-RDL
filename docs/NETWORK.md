@@ -124,6 +124,8 @@ segments_per_file: 4            # adapters are only used by segmented downloads
 - `auto`: every adapter that is up, is not loopback, is not a VPN or tunnel,
   has a default route and an address, and is not a likely metered one (with
   `metered: avoid`). With fewer than two, rdl leaves routing to the OS.
+  While a VPN or tunnel adapter is up, `auto` pins nothing either: pinning
+  to the physical adapters would send downloads around the VPN.
   "Metered" is a guess from the adapter type (phone tethering, mobile
   broadband). Windows' own metered setting is not read.
 - A list: exactly these adapters (names or numbers from `rdl net list`), VPNs

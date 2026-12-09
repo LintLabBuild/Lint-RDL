@@ -102,7 +102,7 @@ bandwidth together. Both are now possible, opt-in, without risking the file.
 | `TestSegmentsAdapterSelectionErrorRetries` | If no chosen adapter is usable, nothing is sent and the job fails after its attempts | No silent fallback to another route |
 | `TestParseProcRoute`, `TestParseProcIPv6Route` | Default routes and gateways from fixture files; reject routes ignored | Linux adapter detection |
 | `TestListDoesNotCrash` (Linux + Windows CI) | Listing adapters works on the real OS | Windows `GetAdaptersInfo` code runs in CI |
-| `TestSelect`, `TestSourceAddr` | auto skips loopback, VPN, metered, down, no-route; names include VPNs; missing names fail clearly | Config semantics and safety (VPN only explicit) |
+| `TestSelect`, `TestSourceAddr` | auto skips loopback, VPN, metered, down, no-route, and pins nothing while a VPN is up (review fix); names include VPNs; missing names fail clearly | Config semantics and safety (VPN only explicit) |
 | `TestPinLoopback` (Linux + Windows CI) | A connection pinned to the loopback adapter reaches a local server (Windows: `IP_UNICAST_IF`) | Pinning really works on each OS |
 | `TestPinFallbackLinux`, `TestNeedCapFallbackUsesSourceAddr` | Without `CAP_NET_RAW`: one warning with the `setcap` command, the source address is used; without an address, a clear error | The documented Linux fallback |
 | `TestPinMissingAdapterFails` | Pinning to a missing adapter fails and names it | Clear errors |

@@ -87,6 +87,12 @@ func TestSelect(t *testing.T) {
 	if got, _ := Select(all, ModeOff, nil, true); got != nil {
 		t.Fatalf("off: %v", got)
 	}
+	// While a VPN is up, auto pins nothing: pinning to eth0/wlan0 would
+	// send the traffic around the VPN.
+	if got, err := Select(all, ModeAuto, nil, true); got != nil || err != nil {
+		t.Fatalf("auto with an active VPN must leave routing to the OS: %v %v", names(got), err)
+	}
+	all[4].Up = false // VPN off
 	got, err := Select(all, ModeAuto, nil, true)
 	if err != nil || names(got) != "eth0,wlan0" {
 		t.Fatalf("auto avoid metered: %v %v", names(got), err)
@@ -96,6 +102,7 @@ func TestSelect(t *testing.T) {
 		t.Fatalf("auto allow metered: %v", names(got))
 	}
 	// A VPN is used only when listed explicitly; missing/down are skipped.
+	all[4].Up = true
 	got, err = Select(all, ModeAuto, []string{"wg0", "eth1", "nope", "3"}, true)
 	if err != nil || names(got) != "wg0,wlan0" {
 		t.Fatalf("explicit: %v %v", names(got), err)
