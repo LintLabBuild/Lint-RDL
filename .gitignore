@@ -5,4 +5,4 @@
 *.part
 /coverage.out
 /extension/dist/
-/.claude/
+/.claude/worktrees/
