@@ -8,7 +8,7 @@ reviews it. This page is the index.
 |---|---|---|---|---|
 | 01 | [Cleanup: remove the Hugging Face helper, fix CI lint, redact secrets in logs](01-cleanup-hf-lint/) | — | ✅ | [#11](https://github.com/LintLabBuild/Lint-RDL/pull/11) |
 | 02 | [Smart destinations v1](02-smart-destinations/) | #6 | ✅ | [#12](https://github.com/LintLabBuild/Lint-RDL/pull/12) |
-| 03 | [Background service + local API (`rdl serve`)](03-daemon-api/) | #7 | ⏳ | |
+| 03 | [Background service + local API (`rdl serve`)](03-daemon-api/) | #7 | 🔎 | [#13](https://github.com/LintLabBuild/Lint-RDL/pull/13) |
 | 04 | [Web UI (served by the service)](04-web-ui/) | #7 | ⏳ | |
 | 05 | [Browser extension + native messaging](05-browser-extension/) | #1 | ⏳ | |
 | 06 | [Telegram bot](06-telegram/) | spec section 9.3 | ⏳ | |

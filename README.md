@@ -34,7 +34,8 @@ rest**, and that I can trust with a 30 GB file on a bad connection.
 | **Git links** | Paste a GitHub, GitLab or Codeberg repository link: it's cloned with your Git, if installed. |
 | **Hugging Face and GitHub links just work** | Paste the file link (`.../resolve/main/model.safetensors`) like any other download. The browser extension (coming) will hand rdl the link you clicked and suggest a folder. |
 | **Safe by default** | Never runs what it downloads. Never fetches from your private network. Never writes outside your chosen folders. |
-| **AI agents (MCP)** | `rdl mcp` lets Claude Code or any MCP agent download a whole model set in 3 calls (add_batch → wait → list), verified, without babysitting. [docs/MCP.md](docs/MCP.md) |
+| **Runs in the background** | `rdl serve` keeps downloading with no window open and starts at login (`rdl serve --install`). Every `rdl` command, and your AI agent, then controls that one service: pause, cancel or add jobs from any terminal. |
+| **AI agents (MCP)** | `rdl mcp` lets Claude Code or any MCP agent download a whole model set in 3 calls (add_batch → wait → list), verified, without babysitting. With `rdl serve` running, downloads continue after the agent closes. [docs/MCP.md](docs/MCP.md) |
 | **Same on Windows and Linux** | One small binary with no dependencies. Keeps the PC awake while downloading. |
 
 ## Quick start
@@ -52,6 +53,7 @@ rdl get https://github.com/comfyanonymous/ComfyUI               # clone a reposi
 rdl get https://example.com/files/ --all --to "@AI Models"      # every file in a web folder
 rdl get https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan2.2_vae.safetensors --to models/vae
 rdl add <url> && rdl run           # queue now, download later
+rdl serve --install                # or: download in the background, started at login
 ```
 
 All commands: [docs/USAGE.md](docs/USAGE.md)
@@ -73,7 +75,8 @@ for piracy:
 | | Status |
 |---|---|
 | Core: engine, probe, CLI, safety policies, Git, favorites, inspection | ✅ done |
-| Background service, web UI, phone access over Tailscale, sleep/shutdown when done | next |
+| Background service with a local API (`rdl serve`), start at login | ✅ done |
+| Web UI, phone access over Tailscale, sleep/shutdown when done | next |
 | Browser extension: send downloads from Chrome, Edge or Firefox to rdl | [#1](https://github.com/LintLabBuild/Lint-RDL/issues/1) |
 | Faster downloads: parallel connections, Wi-Fi + Ethernet + hotspot together, mirrors | [#2](https://github.com/LintLabBuild/Lint-RDL/issues/2) |
 | Bring your own torrent client (qBittorrent, Transmission, Deluge, aria2...) | [#4](https://github.com/LintLabBuild/Lint-RDL/issues/4) |

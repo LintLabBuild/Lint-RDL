@@ -27,8 +27,8 @@ var ProtocolVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-
 
 // Server serves MCP over a reader/writer pair.
 type Server struct {
-	D       *command.Dispatcher
-	Name    string // server name shown to clients
+	D       command.Runner // a Dispatcher, or a client of the background service
+	Name    string         // server name shown to clients
 	Version string
 	// MaxWait caps the wait tool's timeout (default 6h).
 	MaxWait time.Duration

@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -65,7 +66,13 @@ var ErrDenied = errors.New("not allowed for your role")
 var Names = []string{
 	"probe", "add", "add-batch", "list", "status", "wait", "pause", "resume",
 	"cancel", "retry", "relink", "verify", "folders", "ls", "mkdir", "when-done", "power",
-	"cancel-power", "limit", "disk", "whoami", "suggest", "move", "parent", "why",
+	"cancel-power", "limit", "disk", "whoami", "suggest", "move", "parent", "why", "remove",
+}
+
+// Runner runs commands: a Dispatcher in this process, or a client of the
+// background service (internal/client) that sends them there.
+type Runner interface {
+	Dispatch(ctx context.Context, c Command) Result
 }
 
 // powerCommands need owner (or agent_can_power).
@@ -90,7 +97,9 @@ type Dispatcher struct {
 	Audit *state.Audit
 	// Places learns from folder choices and suggests folders (nil: no
 	// suggestions beyond the save folders, nothing is learned).
-	Places    *places.Store
+	Places *places.Store
+	// ShowFiles lets non-owners see files (not only folders) in ls; the
+	// owner always sees them.
 	ShowFiles bool
 	Limits    Limits
 
@@ -158,7 +167,9 @@ func (d *Dispatcher) Dispatch(ctx context.Context, c Command) Result {
 	if c.Identity.ID == "" || c.Identity.Role == "" {
 		return fail(errors.New("unknown identity"))
 	}
-	if !d.allowRate(c.Identity.ID) {
+	// The owner is the person at the PC: no rate limit (add-batch of a
+	// long manifest must not stall). Everyone else is limited.
+	if c.Identity.Role != RoleOwner && !d.allowRate(c.Identity.ID) {
 		return fail(errors.New("too many commands; slow down"))
 	}
 	if !d.Allowed(c.Identity.Role, name) {
@@ -229,10 +240,18 @@ func (d *Dispatcher) run(ctx context.Context, name string, c Command) Result {
 		if err := needArgs(c, 1, "add <url> [--to folder] [--name file] [--sha256 hash]"); err != nil {
 			return fail(err)
 		}
+		var size int64
+		if s := c.Flag("size"); s != "" {
+			n, err := strconv.ParseInt(s, 10, 64)
+			if err != nil || n < 0 {
+				return fail(fmt.Errorf("bad size %q", s))
+			}
+			size = n
+		}
 		job, err := d.M.Add(engine.AddRequest{
 			URL: c.Args[0], Dir: c.Flag("to"), Name: c.Flag("name"), SHA256: c.Flag("sha256"),
 			AllowDuplicate: c.Flag("dup") == "copy", Owner: c.Identity.ID, Via: c.Identity.Via,
-			ResumeMode: c.Flag("resume-mode"), DestReason: c.Flag("reason"),
+			ResumeMode: c.Flag("resume-mode"), DestReason: c.Flag("reason"), ExpectedSize: size,
 		})
 		if err != nil {
 			return fail(err)
@@ -323,6 +342,16 @@ func (d *Dispatcher) run(ctx context.Context, name string, c Command) Result {
 		}
 		return Result{OK: true, Message: name + " " + j.ID}
 
+	case "remove":
+		j, err := d.job(c, "remove <id>")
+		if err != nil {
+			return fail(err)
+		}
+		if err := d.M.Remove(j.ID); err != nil {
+			return fail(err)
+		}
+		return Result{OK: true, Message: "removed " + j.ID}
+
 	case "relink":
 		j, err := d.job(c, "relink <id> <new-url>")
 		if err != nil {
@@ -373,7 +402,7 @@ func (d *Dispatcher) run(ctx context.Context, name string, c Command) Result {
 		if len(c.Args) > 0 {
 			dir = c.Args[0]
 		}
-		ents, err := d.Paths.List(dir, d.ShowFiles)
+		ents, err := d.Paths.List(dir, d.ShowFiles || c.Identity.Role == RoleOwner)
 		if err != nil {
 			return fail(err)
 		}
@@ -393,18 +422,14 @@ func (d *Dispatcher) run(ctx context.Context, name string, c Command) Result {
 		return d.runPlaces(name, c)
 
 	case "disk":
-		type row struct {
-			Folder string `json:"folder"`
-			policy.DiskInfo
-		}
-		var rows []row
+		var rows []DiskRow
 		var lines []string
 		for _, r := range d.Paths.Roots {
 			info, err := policy.StatDisk(r)
 			if err != nil {
 				continue
 			}
-			rows = append(rows, row{r, info})
+			rows = append(rows, DiskRow{r, info})
 			lines = append(lines, fmt.Sprintf("%s: %s free of %s", r, policy.HumanBytes(int64(info.Free)), policy.HumanBytes(int64(info.Total))))
 		}
 		return Result{OK: true, Message: strings.Join(lines, "\n"), Data: rows}

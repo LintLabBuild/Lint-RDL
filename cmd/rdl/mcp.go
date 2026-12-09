@@ -8,12 +8,16 @@ import (
 	"time"
 
 	"github.com/lintlabbuild/lint-rdl/internal/adapters/mcp"
+	"github.com/lintlabbuild/lint-rdl/internal/client"
 	"github.com/lintlabbuild/lint-rdl/internal/command"
+	"github.com/lintlabbuild/lint-rdl/internal/config"
 )
 
-// cmdMCP runs the MCP server on stdin/stdout. Until the background
-// service exists (#7) it runs the download engine itself: downloads run
-// while the agent keeps it open, and unfinished ones resume with `rdl run`.
+// cmdMCP runs the MCP server on stdin/stdout. When the background service
+// runs, every tool call goes there as "mcp:<client>" with the agent role,
+// and downloads continue after the agent closes. Otherwise it runs the
+// download engine itself: downloads run while the agent keeps it open, and
+// unfinished ones resume with `rdl run` or `rdl serve`.
 func cmdMCP(args []string, stdout, stderr io.Writer) error {
 	fs := newFlags("mcp")
 	printCfg := fs.Bool("print-config", false, "")
@@ -30,6 +34,14 @@ func cmdMCP(args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintf(stdout, "%s\n\nClaude Code: claude mcp add rdl -- %q mcp\n", b, exe)
 		return nil
 	}
+	ctx, cancel := signalContext()
+	defer cancel()
+	if cl, err := client.Find(config.StateDir()); err == nil {
+		defer cl.Close()
+		s := &mcp.Server{D: cl, Name: "rdl", Version: version, Log: stderr}
+		fmt.Fprintln(stderr, "rdl mcp: ready (stdio), connected to the rdl service. Downloads continue after the agent closes.")
+		return s.Serve(ctx, stdin, stdout)
+	}
 	a, err := openApp(true)
 	if err != nil {
 		return err
@@ -42,9 +54,6 @@ func cmdMCP(args []string, stdout, stderr io.Writer) error {
 	a.disp.ShowFiles = a.cfg.BrowseShowFiles
 	a.disp.Limits = command.Limits{CommandsPerMinute: 300, AgentCanPower: a.cfg.Power.AgentCanPower}
 	a.m.Start()
-
-	ctx, cancel := signalContext()
-	defer cancel()
 	go func() {
 		t := time.NewTicker(3 * time.Second)
 		defer t.Stop()
@@ -58,6 +67,6 @@ func cmdMCP(args []string, stdout, stderr io.Writer) error {
 		}
 	}()
 	s := &mcp.Server{D: a.disp, Name: "rdl", Version: version, Log: stderr}
-	fmt.Fprintln(stderr, "rdl mcp: ready (stdio). Unfinished downloads resume later with `rdl run`.")
-	return s.Serve(ctx, os.Stdin, stdout)
+	fmt.Fprintln(stderr, "rdl mcp: ready (stdio). Unfinished downloads resume later with `rdl run` (or run `rdl serve` so they continue in the background).")
+	return s.Serve(ctx, stdin, stdout)
 }
