@@ -1,5 +1,5 @@
 # 04c · UI motion, icon buttons, sidebar layout, theme tokens
-**Status:** 🔎 in review · **Issue:** #7 (web UI part) · **PR:** (pending)
+**Status:** 🔎 in review · **Issue:** #7 (web UI part) · **PR:** [#18](https://github.com/LintLabBuild/Lint-RDL/pull/18)
 
 ## Goal
 A friend said the web UI looked AI-generated; the owner mostly liked it but
