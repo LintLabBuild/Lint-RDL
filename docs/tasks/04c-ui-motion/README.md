@@ -136,4 +136,46 @@ SHOTS=1 node internal/webui/e2e/web.e2e.js   # rewrites screenshots/ and demo.we
 ```
 
 ## Review
-(Filled by the reviewer.)
+**Verdict: approve** after the fixes below (pushed on this branch).
+
+Checked: the diff; all screenshots against 04b; CSP (no inline style /
+script, no violations in any view, desktop and phone); no HTML sinks;
+hostile names; stripes kept across progress events and paused / resumed;
+reduced motion; ten downloads finishing within a second; idle CPU; tooltips
+by mouse and keyboard (Escape); aria-labels; focus order; contrast of every
+visible text light and dark; theme.css as the single source and the
+THEMING.md examples; no overflow at 1440 → 390 px; add flow, parent ▸
+children, Move, Why here?, Folders, sign-in, accent picker. `gofmt`, `go
+vet` (linux / windows / darwin), `go test -race ./...` and the browser
+script (with `SHOTS=1`) pass.
+
+Found and fixed:
+- **Cancel** (owner's call in review): tinted red like Resume / Retry (red
+  text and ×, light red tint, red border) instead of a solid red fill;
+  tokens `--danger-text`, `--danger-tint-bg / -hover / -border`, light and
+  dark (6.7:1 light, ≥ 7:1 dark).
+- **Contrast**: `--text-faint` was 3.0–3.2:1 in light (the "Live" text,
+  the link placeholder) and 4.46:1 in dark; the system accent (Chromium's
+  default blue under white text) was 4.2:1 on Check and the nav count; links
+  and folder crumbs used `--accent` (3.5:1 in dark). Now all ≥ 4.5:1; the
+  system accent is nudged 15% away from its text colour where the browser
+  supports relative colours.
+- **Desktop section titles** were a focusable button with `aria-expanded`
+  that did nothing (sections only fold on a phone): no tab stop and no
+  `aria-expanded` on desktop now.
+- **Every progress event re-measured every path** (a forced layout per
+  row): an unchanged path now keeps its fitted text.
+- The logo stroke was a raw `#fff` (now `--on-accent`); the verifying pulse
+  speed is a token (`--breathe-speed`); THEMING.md listed wrong radius
+  values.
+- The hostile test folder showed up as "Projects ▸ (last: <img …>)" in the
+  add screenshot: the e2e now deletes it before the screenshots.
+- New browser checks: ten downloads finishing at once (one row each, no
+  duplicate ids, nothing stuck mid-collapse, no long task), clearing ten at
+  once, idle (no `requestAnimationFrame` loop, no running animation, one 1 s
+  ticker that only re-renders while a job is retrying), contrast of all
+  visible text in light / dark at 1280 and 390 px, desktop titles.
+
+Open: tooltips don't exist on touch (words are in the aria-label); still
+only headless Chromium; a job removed from the CLI stays in an open page
+until the next refresh (no server event; older than this task).
