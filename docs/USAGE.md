@@ -78,7 +78,8 @@ A segmented download (`--segments N`, `segments_per_file`, `segment_hosts`)
 keeps each segment's progress, so it resumes after a crash like any other.
 Two differences:
 - If the file **changes on the server** (new ETag, date or size), all segments
-  stop and the download **restarts from 0**, whatever the resume mode. Pieces
+  stop and the download **restarts from 0** with one connection, whatever the
+  resume mode. Pieces
   of two versions are never mixed.
 - If the server **stops answering ranges**, rdl keeps the part that is
   complete from the start and continues with one connection; the resume mode

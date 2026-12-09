@@ -24,7 +24,7 @@ bandwidth together. Both are now possible, opt-in, without risking the file.
     in the journal), the rest from disk at the end; then the unchanged
     `finish` (size, expected SHA-256, rename, Mark of the Web).
   - Every segment sends `If-Range`. `200`, `416`, a new ETag/Last-Modified or
-    size: all segments stop, the part is wiped, restart from 0 with a notice.
+    size: all segments stop, the part is wiped, restart from 0 with a notice, with one connection (no restart loop).
     Wrong `Content-Range`, multipart, compression, or ranges ignored with the
     same validators: keep the in-order prefix and continue with one
     connection (resume mode applies).
@@ -87,6 +87,7 @@ bandwidth together. Both are now possible, opt-in, without risking the file.
 | `TestSegmentsRandomCuts` | Each request is cut at a random point; segments resume their own range | Flaky connections must never corrupt or lose data |
 | `TestSegmentsCrashRecovery` | 20 kills at random points, garbage written after every segment's checkpoint; the final SHA-256 matches | Crash safety with out-of-order data and the saved prefix hash |
 | `TestSegmentsETagChangeRestarts` | The file changes mid-download: every segment stops, restart from 0, the result is entirely the new version | Never mix two versions |
+| `TestSegmentsChangedRestartDoesNotLoop` | A server that answers the probe but 416 to every other range: one restart, then one connection, correct file | Without it the job restarted in segments forever, with no wait, re-downloading every time (found in review) |
 | `TestSegmentsServerIgnoresRangesFallsBack`, `TestSegmentsNoValidatorsFallsBack`, `TestSegmentsWrongContentRangeFallsBack` | No ranges, no validators or wrong `Content-Range`: one connection, correct file | Segments only when they are safe |
 | `TestSegmentsBusyServerUsesFewerConnections` | 429s lower the job to 2 connections and it still completes | Be nice to servers that limit connections |
 | `TestSegmentsWorkStealing` | A slow first range gets split several times by the fast connection | Fast connections/adapters do more of the work |

@@ -623,8 +623,13 @@ func (r *segRun) run(ctx context.Context) error {
 			r.f.Truncate(0)
 			j.Seg, j.Written, j.HashState = nil, 0, nil
 			j.ETag, j.LastModified = "", ""
+			// The restart runs with one connection: a server whose
+			// replies keep disagreeing (a broken CDN edge, nodes with
+			// different ETags) would otherwise restart the job in
+			// segments forever, with no wait, re-downloading every time.
+			j.SegOff = true
 			m.commit(r.jr, j)
-			msg := "file changed on server (" + fe.err.Error() + "); stopped every segment and restarting from 0"
+			msg := "file changed on server (" + fe.err.Error() + "); stopped every segment and restarting from 0 with one connection"
 			m.notice(r.jr, j, msg)
 			return &attemptError{kind: kindRestart, err: errors.New(msg), reset: true}
 		case segFallback:

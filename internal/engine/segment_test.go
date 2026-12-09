@@ -5,6 +5,7 @@ import (
 	"io"
 	"math/rand"
 	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"os"
 	"runtime"
@@ -589,4 +590,56 @@ type countedBody struct {
 func (b *countedBody) Close() error {
 	b.once.Do(b.c.done)
 	return b.ReadCloser.Close()
+}
+
+// TestSegmentsChangedRestartDoesNotLoop: a server that answers the 1-byte
+// probe correctly but 416 to every other range (a broken CDN edge, or one
+// whose nodes disagree) must not make the job restart in segments forever,
+// re-downloading the file each time without any wait. After one
+// "changed" restart the job continues with one connection.
+func TestSegmentsChangedRestartDoesNotLoop(t *testing.T) {
+	content := testserver.Content(1<<20, 35)
+	var mu sync.Mutex
+	gets := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		gets++
+		mu.Unlock()
+		w.Header().Set("ETag", `"v1"`)
+		w.Header().Set("Content-Type", "application/octet-stream")
+		switch rg := r.Header.Get("Range"); rg {
+		case "":
+			w.Header().Set("Content-Length", strconv.Itoa(len(content)))
+			w.Write(content)
+		case "bytes=0-0":
+			w.Header().Set("Content-Range", "bytes 0-0/"+strconv.Itoa(len(content)))
+			w.WriteHeader(http.StatusPartialContent)
+			w.Write(content[:1])
+		default:
+			w.Header().Set("Content-Range", "bytes */"+strconv.Itoa(len(content)))
+			w.WriteHeader(http.StatusRequestedRangeNotSatisfiable)
+		}
+	}))
+	defer srv.Close()
+	e := segEnv(t)
+	ns := &notices{}
+	e.opts.OnEvent = ns.hook
+	m := e.manager(t)
+	defer m.Close()
+	m.Start()
+	job, err := m.Add(AddRequest{URL: srv.URL + "/file.bin", Segments: 4, SHA256: testserver.SHA256(content)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := waitDone(t, m, job.ID, 10*time.Second)
+	checkFile(t, v, content)
+	mu.Lock()
+	n := gets
+	mu.Unlock()
+	if n > 20 {
+		t.Fatalf("%d requests: the job kept restarting in segments", n)
+	}
+	if !ns.has("restarting from 0") {
+		t.Fatalf("expected a restart notice, got %s", ns)
+	}
 }

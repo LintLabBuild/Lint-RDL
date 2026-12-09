@@ -63,7 +63,9 @@ Every segment request carries `If-Range` with the ETag or date. If the file
 changes, the server answers with the whole new file instead of a piece, or
 the ETag, date or size differs. Then rdl:
 - stops every segment;
-- deletes the partial file and **restarts from 0** with a notice.
+- deletes the partial file and **restarts from 0** with a notice, using one
+  connection for the rest of this download (so a server whose replies keep
+  disagreeing can't make rdl restart in a loop).
 
 It never mixes pieces of two versions. For segmented jobs this is always a
 restart, whatever the `resume_mode`.
