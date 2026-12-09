@@ -207,12 +207,13 @@ func parse(text string) (string, []string) {
 	return strings.ToLower(name), f[1:]
 }
 
-// links returns the http(s) links in text (at most 5).
+// links returns the http(s) and magnet links in text (at most 5).
+// Magnets are refused by the dispatcher unless torrent.remote is true.
 func links(text string) []string {
 	var out []string
 	for _, f := range strings.Fields(text) {
 		l := strings.ToLower(f)
-		if strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "https://") {
+		if strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "https://") || strings.HasPrefix(l, "magnet:?") {
 			out = append(out, f)
 			if len(out) == 5 {
 				break
