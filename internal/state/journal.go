@@ -78,7 +78,8 @@ type Job struct {
 	// ranges, no strong validator, unknown size); use one connection.
 	SegOff bool `json:"seg_off,omitempty"`
 	// Seg is the state of a segmented download. While it is set, Written
-	// is the sum of the durable bytes of all segments and HashState is
+	// is still the in-order durable prefix [0, Written) (so any code, or
+	// an older rdl, that ignores Seg stays correct), and HashState is
 	// unused (Seg has its own hash state for the in-order prefix).
 	Seg *SegState `json:"seg,omitempty"`
 

@@ -379,11 +379,11 @@ func (m *Manager) runSegments(ctx context.Context, jr *jobRun, j *state.Job, n i
 	j.Resumable = true
 	j.HashState = nil
 	j.Seg = seg
-	j.Written = seg.DoneBytes()
+	j.Written = seg.Prefix()
 	if err := m.commit(jr, j); err != nil {
 		return err
 	}
-	if err := m.o.Disk.Check(j.Dir, info.size, info.size-j.Written); err != nil {
+	if err := m.o.Disk.Check(j.Dir, info.size, info.size-seg.DoneBytes()); err != nil {
 		if errors.Is(err, policy.ErrDiskSpace) {
 			return &attemptError{kind: kindDisk, err: err}
 		}
@@ -551,7 +551,7 @@ func (r *segRun) checkpoint() error {
 	}
 	st.Hashed, st.HashState = r.hashed, hashState(r.h)
 	r.j.Seg = st
-	r.j.Written = st.DoneBytes()
+	r.j.Written = st.Prefix()
 	if err := r.m.commit(r.jr, r.j); err != nil {
 		return err
 	}

@@ -138,8 +138,18 @@ func (m *Manager) commit(jr *jobRun, j *state.Job) error {
 	*jr.job = *j
 	jr.job.State = keep
 	jr.job.UpdatedAt = time.Now().UTC()
-	jr.written.Store(j.Written)
+	jr.written.Store(savedBytes(j))
 	return m.o.Journal.Save(jr.job)
+}
+
+// savedBytes is how much of the file is on disk, for progress: the sum
+// of all segments for a segmented job (Written is only its in-order
+// prefix).
+func savedBytes(j *state.Job) int64 {
+	if j.Seg != nil {
+		return j.Seg.DoneBytes()
+	}
+	return j.Written
 }
 
 // checkpointPart fsyncs the part file and records its length and hash

@@ -249,7 +249,7 @@ func New(o Options) (*Manager, error) {
 	jobs, _ := o.Journal.All()
 	for _, j := range jobs {
 		jr := &jobRun{job: j}
-		jr.written.Store(j.Written)
+		jr.written.Store(savedBytes(j))
 		switch j.State {
 		case state.StateRunning, state.StateRetrying, state.StateVerifying, state.StatePausedDisk, state.StatePausedNoDir:
 			j.State = state.StateQueued
@@ -298,7 +298,7 @@ func (m *Manager) Rescan() int {
 			continue
 		}
 		jr := &jobRun{job: j}
-		jr.written.Store(j.Written)
+		jr.written.Store(savedBytes(j))
 		m.jobs[j.ID] = jr
 		if m.started {
 			m.launchLocked(jr)

@@ -643,3 +643,50 @@ func TestSegmentsChangedRestartDoesNotLoop(t *testing.T) {
 		t.Fatalf("expected a restart notice, got %s", ns)
 	}
 }
+
+// TestSegmentsJournalWrittenIsInOrderPrefix: while a job is segmented,
+// the journal's `written` (which every other path, and an older rdl that
+// knows nothing about segments, reads as "bytes 0..written are on disk")
+// must be the in-order durable prefix, not the sum of scattered segments.
+// Here an older rdl is simulated by dropping the segment state and
+// continuing with one connection, without a known SHA-256: the file must
+// still be exactly right.
+func TestSegmentsJournalWrittenIsInOrderPrefix(t *testing.T) {
+	content := testserver.Content(2<<20, 37)
+	srv := testserver.New(content, testserver.Options{})
+	defer srv.Close()
+	e := segEnv(t)
+	e.opts.SpeedLimit = 1 << 20
+	m := e.manager(t)
+	m.Start()
+	job, err := m.Add(AddRequest{URL: srv.FileURL(), Segments: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		j, _ := e.journal.Load(job.ID)
+		if j.Seg != nil && j.Seg.DoneBytes() > j.Seg.Prefix() {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no out-of-order segment progress reached the journal")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	m.Close()
+	j, _ := e.journal.Load(job.ID)
+	if j.Written != j.Seg.Prefix() {
+		t.Fatalf("journal written = %d, but only [0, %d) is on disk in order (segments hold %d)", j.Written, j.Seg.Prefix(), j.Seg.DoneBytes())
+	}
+	if v, _ := func() (JobView, error) { m2 := e.manager(t); defer m2.Close(); return m2.Get(job.ID) }(); v.Downloaded != j.Seg.DoneBytes() {
+		t.Fatalf("a paused segmented job should show all saved bytes: %d, want %d", v.Downloaded, j.Seg.DoneBytes())
+	}
+	j.Seg, j.Segments, j.HashState = nil, 0, nil // what an older rdl sees
+	e.journal.Save(j)
+	e.opts.SpeedLimit = 0
+	m = e.manager(t)
+	defer m.Close()
+	m.Start()
+	checkFile(t, waitDone(t, m, job.ID, 20*time.Second), content)
+}
