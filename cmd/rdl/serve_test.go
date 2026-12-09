@@ -21,6 +21,7 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/engine"
 	"github.com/lintlabbuild/lint-rdl/internal/policy"
 	"github.com/lintlabbuild/lint-rdl/internal/service"
+	"github.com/lintlabbuild/lint-rdl/internal/state"
 	"github.com/lintlabbuild/lint-rdl/testserver"
 )
 
@@ -223,6 +224,13 @@ func TestServiceAndClientMode(t *testing.T) {
 	// serve --stop stops it; jobs stay; commands work locally again.
 	if out, code := rdl(t, "serve", "--stop"); code != 0 || !strings.Contains(out, "stopped") {
 		t.Fatalf("stop: %d %s", code, out)
+	}
+	// Once --stop says "stopped", the engine is closed and the lock is
+	// free: a mutating command right after it works locally.
+	if l, err := state.AcquireLock(sd); err != nil {
+		t.Fatalf("lock still held after serve --stop returned: %v", err)
+	} else {
+		l.Release()
 	}
 	select {
 	case code := <-served:

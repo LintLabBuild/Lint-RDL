@@ -64,14 +64,20 @@ func cmdServe(args []string, w, ew io.Writer) error {
 		if err := cl.Stop(context.Background()); err != nil {
 			return err
 		}
-		// Wait until it no longer answers (jobs are saved first).
+		// Wait until it no longer answers and has let go of the
+		// single-instance lock (its engine is closed, jobs are saved), so
+		// a command run right after this one can work locally.
 		for i := 0; i < 300; i++ {
 			c, err := client.Find(sd)
 			if err != nil {
-				fmt.Fprintln(w, "rdl service: stopped. Unfinished downloads resume when it starts again.")
-				return nil
+				if l, err := state.AcquireLock(sd); err == nil {
+					l.Release()
+					fmt.Fprintln(w, "rdl service: stopped. Unfinished downloads resume when it starts again.")
+					return nil
+				}
+			} else {
+				c.Close()
 			}
-			c.Close()
 			time.Sleep(100 * time.Millisecond)
 		}
 		return errors.New("the service did not stop within 30 s")
@@ -181,6 +187,9 @@ loop:
 	sctx, scancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer scancel()
 	hs.Shutdown(sctx)
+	// Stop the engine (jobs saved in the journal) before the socket and
+	// token go away; the lock is released last (a.close).
+	a.m.Close()
 	if serr != nil && !errors.Is(serr, http.ErrServerClosed) {
 		return serr
 	}
