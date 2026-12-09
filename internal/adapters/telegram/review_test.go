@@ -176,3 +176,22 @@ func TestNotifyOwnerAllTelegramJobs(t *testing.T) {
 		t.Fatalf("owner's own job: %s", f.dump())
 	}
 }
+
+// With allow_groups, strangers in the group get nothing (not even the
+// pairing hint) and /pair works only in a private chat.
+func TestGroupStrangersSilent(t *testing.T) {
+	x := setup(t, func(c *Config) { c.AllowGroups = true })
+	code, _, _ := x.bot.NewPairCode(command.RoleUser)
+	x.f.say(eve, -100, "/start")
+	x.f.say(eve, -100, "/pair "+code)
+	x.f.say(alice, -100, "/pair "+code)
+	x.f.quiet(0, 400*time.Millisecond)
+	if _, ok := x.store.Lookup(eve); ok {
+		t.Fatal("paired in a group")
+	}
+	// The code was not spent: it still works in private.
+	x.f.say(eve, eve, "/pair "+code)
+	if c, _ := x.f.waitFor(0, "paired", isSend); !strings.Contains(c.text(), "Paired") {
+		t.Fatal(c.text())
+	}
+}

@@ -96,6 +96,7 @@ AI, no web tunnel, no open port.
 | `TestPanicInHandlerRecovered` (review) | A panic while handling one message is logged and the bot keeps answering | One bad update can't stop `rdl serve` |
 | `TestFloodLimit` (review) | A stranger's 40 `/start` get 30 hints per minute, taps count too, the next minute works again; owners aren't limited | Nobody can make the bot send without limit and use up its Telegram budget |
 | `TestSenderChatIgnored` (review) | Messages with `sender_chat` (anonymous admin, channel) are ignored even if `from` is a paired id | Only a person speaking as themselves acts as `telegram:<id>` |
+| `TestGroupStrangersSilent` (review) | With `allow_groups`, `/start` and `/pair` from strangers in a group get no answer and spend no code; the code then works in private | Group members learn nothing; pairing stays private |
 | `TestNotifyOwnerAllTelegramJobs` (review) | With `notify_owner_all`, an owner hears about another Telegram user's finished job; the owner's own job gives one message | The setting does what the docs say |
 | `TestRedactBotToken` (`internal/state`) | Tokens in URLs, error text and plain text are removed by `RedactText` and `RedactURL`; ordinary text with colons is untouched | Every service log line is safe |
 | `TestTokenStorage` | Bad tokens refused; whitespace trimmed; `0600` (Unix) / DPAPI-encrypted, not readable as text (Windows); damaged file refused; delete is idempotent | The token is stored safely on both OSes |

@@ -297,6 +297,11 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 	if !b.admit(m.From.ID, pu, paired) {
 		return
 	}
+	if m.Chat.Type != "private" && (!paired || name == "pair") {
+		// Groups (allow_groups): strangers get nothing there, not even the
+		// hint, and pairing happens only in a private chat.
+		return
+	}
 	if name == "pair" {
 		b.pair(ctx, m, args, pu, paired)
 		return
