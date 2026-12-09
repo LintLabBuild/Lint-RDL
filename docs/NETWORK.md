@@ -82,6 +82,14 @@ server's `Retry-After`. `401`/`403` (an expired signed link) stops all
 segments and behaves like a single download: rdl asks the original link
 again, then suggests `rdl relink`.
 
+`max_connections_per_host` counts every connection to the host, single
+downloads included. A download that would go over it waits (it shows as
+running at 0 B/s, and holds one of the `max_parallel_jobs` places) until
+another connection to that host ends. A segment's connection ends when its
+range is done, which on a big file can take a while: keep
+`segments_per_file` below `max_connections_per_host` if you download several
+files from the same host at once.
+
 ### When segments help, and when hosts dislike them
 
 - **They help** with servers or CDNs that cap each connection, for example

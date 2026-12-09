@@ -119,4 +119,61 @@ go test -race -run 'Segment|Pin|Select' ./internal/engine ./internal/netif ./int
 ```
 
 ## Review
-(Filled by the reviewer.)
+**Verdict: APPROVE WITH NOTES** (three problems found and fixed on the branch).
+
+**Checked**
+- Integrity: the order of write, fsync and journal for every segment,
+  including after work stealing. `done` comes from a `pos` snapshot taken
+  before the fsync, and a split only happens at or after `claim`. Crash
+  between `WriteAt` and the journal; sparse preallocation (only bytes
+  under `done` count); `Valid()` on resume; the prefix hash
+  (`Hashed <= Prefix`) and the final size/SHA check; `finish` and cancel
+  clearing `seg`.
+- Validators: `200`/`416`/new ETag or size stops everything. Workers that
+  are still running only write data the old validator matched, and the
+  part is truncated after `wg.Wait`. The fallback keeps only `Prefix()`,
+  which is contiguous and either hashed or re-hashed by `openPart`.
+- Single-stream path: it only changes when segments are on. The ratchet,
+  missing-only, restart and relink tests pass unchanged. The host slot has
+  no hold-and-wait cycle: slots are only taken inside an attempt, and
+  each holder holds one slot.
+- `-race -count=10` on the segment tests, `-count=3` on engine/netif/policy.
+  A goroutine count before and after pause/cancel/Close of segmented jobs
+  showed no leak (a local check, not committed). Sizes 0, 1, below
+  2×min-segment, not divisible, and 16 segments on 2 min-segments are all
+  correct.
+- Pinning runs only after the SSRF check, and binding the source address
+  doesn't change the destination check. The EPERM fallback, Windows
+  `IP_UNICAST_IF` (network order) and `IPV6_UNICAST_IF` (host order), and
+  `GetAdaptersInfo` buffer handling are correct. The `/proc` parsers
+  bound-check their fields. MPTCP falls back by itself.
+
+**Found and fixed**
+1. **Restart loop.** A server that answers the probe but sends `416` or a
+   new ETag on the other ranges made the job restart in segments forever,
+   with no wait, re-downloading every time. After a "changed" restart the
+   job now continues with one connection
+   (`TestSegmentsChangedRestartDoesNotLoop`).
+2. **Journal `written` overclaimed.** It was the sum of scattered segments.
+   Any path that ignores `seg` (an older rdl, future code) read it as
+   "bytes 0..written are on disk", continued over holes and finished a
+   wrong file. It is now the in-order prefix, and progress still shows all
+   saved bytes (`TestSegmentsJournalWrittenIsInOrderPrefix`).
+3. **`interfaces: auto` bypassed an active VPN.** It pinned connections to
+   Wi-Fi/Ethernet, so downloads skipped the VPN and showed the real
+   address. While a VPN/tunnel adapter is up, `auto` now pins nothing
+   (`TestSelect`, `rdl net list` explains it).
+
+**Open items (not blocking)**
+- A job waiting for a host slot holds a `max_parallel_jobs` place and
+  shows "running, 0 B/s". A segment holds its slot for its whole range, so
+  a second job on the same host can wait a long time (now documented in
+  NETWORK.md). Possible fix: cap each segment request (for example 64 MB)
+  so slots rotate.
+- A checkpoint that completes a slow first range hashes the newly
+  in-order part from disk inside the checkpoint lock, and can't be
+  cancelled. On a big file and a slow disk, a pause waits for that hash.
+- Single-stream jobs with `interfaces` set always use the first adapter.
+- The probe treats a `200` without a saved part as "no ranges" and sets
+  `seg_off` for good, even if only one CDN edge ignored the range.
+
