@@ -114,4 +114,51 @@ go test -race ./internal/adapters/telegram ./cmd/rdl -run 'Telegram|Pair'
 ```
 
 ## Review
-(Filled by the reviewer.)
+**Verdict: APPROVE WITH NOTES** (after the fixes below).
+
+**Checked:** the whole diff; unpaired handling for messages, callbacks and
+groups (`allowed_updates` is only `message` and `callback_query`, so edits,
+channel posts, inline queries and `my_chat_member` never arrive); identity
+from `message.from.id`; pairing (crypto/rand 6 digits, single use, 5 min,
+constant-time compare, user code never demotes an owner, `--owner` only via
+the owner-only `POST /v1/pair`, hidden on the web listener); brute force: 20
+wrong codes from anyone cancel every open code, so one code gets at most 20
+guesses: ≤ 2·10⁻⁵ per code (≤ 10⁻⁴ with the maximum 5 open codes), however
+many accounts the attacker has; buttons (12 random bytes, bound to the
+account, 15 min, map lookup only, so data can't inject anything); New folder
+via the dispatcher's `mkdir` (path policy, `SanitizeFilename`); HTML escaping
+and bidi removal; token: `0600` + DPAPI (syscall use is correct, errors
+returned), redacted from net/http errors, logs and audit; `disable` deletes
+it; hidden input; client timeouts (poll 50 s, header 65 s, total 80 s),
+proxy, 8 MiB body cap, 429/401/network back-off, clean shutdown before the
+engine. gofmt, vet (linux/windows/darwin), `go test -race ./...`, telegram
+package `-count=3`, the CLI end-to-end test with the fake Bot API.
+
+**Problems found and fixed** (each with a test, see the table):
+- Two quick taps on **Save to** (handled in parallel) could add the download
+  twice: Save/Cancel now claim the session under the lock.
+- `formatResult` flattened multi-line answers (`/disk`, `/why`,
+  `/parent list`) into one line capped at 300 characters; `/ls` with long
+  names could exceed Telegram's 4096 characters and be refused. Line breaks
+  kept, whole messages capped.
+- A panic while handling an update would stop `rdl serve`: now recovered and
+  logged.
+- No flood limit outside the dispatcher: strangers' `/start` hints and a
+  paired user's plain text made the bot send without limit (using up the
+  shared 25/s budget). Now 30 updates per account per minute (owners exempt).
+- Messages with `sender_chat` (anonymous admins, channel posts) are now
+  ignored explicitly.
+- With `allow_groups`, strangers in the group got the hint and could `/pair`
+  there: now silent, `/pair` private only.
+- `notify_owner_all` skipped other Telegram users' jobs, unlike the docs.
+
+**Open items (not blocking):**
+- While an attacker keeps sending wrong codes, every new code is cancelled
+  at the next wrong guess (pairing is blocked, not broken); the owner sees
+  "Wrong or expired". Retry later or after a restart.
+- The paired file is read from disk on every update (tiny file; fine), and
+  for each event of a Telegram job whose user was unpaired.
+- Updates received right before a stop are confirmed only by the next
+  `getUpdates`, so one could be handled again after a restart.
+- Real Bot API and real Windows DPAPI are covered only by CI's Windows run
+  and the fake server.
