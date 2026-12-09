@@ -468,8 +468,8 @@
   // Every job action: label, icon, what it does (tooltip), look.
   const ACT = {
     pause: { label: 'Pause', icon: 'pause', tip: 'Stop for now. Keeps what is downloaded; Resume continues from there.' },
-    resume: { label: 'Resume', icon: 'play', tip: 'Continue from where it stopped.', cls: 'primary' },
-    retry: { label: 'Retry', icon: 'rotate', tip: 'Try this download again.', cls: 'primary' },
+    resume: { label: 'Resume', icon: 'play', tip: 'Continue from where it stopped.', cls: 'accent' },
+    retry: { label: 'Retry', icon: 'rotate', tip: 'Try this download again.', cls: 'accent' },
     cancel: { label: 'Cancel', icon: 'x', tip: 'Stop this download and delete the partial file.', cls: 'danger' },
     move: { label: 'Move…', icon: 'folderMove', tip: 'Move the file to another folder. rdl suggests that folder next time.' },
     why: { label: 'Why here?', icon: 'eye', tip: 'Show why rdl chose this folder.', cls: 'quiet' },

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -487,6 +488,7 @@ func TestSecurityHeadersEverywhere(t *testing.T) {
 		{"/login", "", false, 200, "text/html"},
 		{"/app.js", "", false, 200, "text/javascript"},
 		{"/app.css", "", false, 200, "text/css"},
+		{"/theme.css", "", false, 200, "text/css"},
 		{"/login.js", "", false, 200, "text/javascript"},
 		{"/icon.svg", "", false, 200, "image/svg+xml"},
 		{"/nope", "", false, 404, ""},
@@ -764,25 +766,74 @@ func TestNoHTMLSinksInScripts(t *testing.T) {
 	}
 }
 
-// TestStylesFollowUIRules: the UI rules (docs/HANDOFF.md) that a later CSS
-// edit could break silently: no gradients, and every status-pill colour pair
-// exists for light and dark mode.
+// TestStylesFollowUIRules: the UI rules (docs/HANDOFF.md, docs/THEMING.md)
+// that a later CSS edit could break silently:
+//   - all design tokens live in theme.css; app.css uses no raw colours and
+//     every var(--x) it uses is defined there;
+//   - no gradients, except the stripe pattern on the progress bar (.bar);
+//   - every status-pill colour pair exists for light and dark mode;
+//   - reduced motion turns animations off.
 func TestStylesFollowUIRules(t *testing.T) {
-	b, err := staticFS.ReadFile("static/app.css")
-	if err != nil {
-		t.Fatal(err)
+	read := func(name string) string {
+		b, err := staticFS.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
 	}
-	css := string(b)
-	if strings.Contains(css, "gradient") {
-		t.Error("app.css uses a gradient")
+	theme, app := read("static/theme.css"), read("static/app.css")
+	stripComments := regexp.MustCompile(`(?s)/\*.*?\*/`)
+	theme, app = stripComments.ReplaceAllString(theme, ""), stripComments.ReplaceAllString(app, "")
+
+	if strings.Contains(theme, "gradient") {
+		t.Error("theme.css uses a gradient")
 	}
-	dark := css[strings.Index(css, "@media (prefers-color-scheme: dark)"):]
+	// Innermost rules: "selector { declarations }".
+	rule := regexp.MustCompile(`([^{}]+)\{([^{}]*)\}`)
+	rawColour := regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b|\b(rgba?|hsla?|hwb|lab|lch|oklch|oklab)\(`)
+	for _, m := range rule.FindAllStringSubmatch(app, -1) {
+		sel, decl := strings.TrimSpace(m[1]), m[2]
+		if strings.HasPrefix(sel, "from") || strings.HasPrefix(sel, "to") || strings.HasSuffix(sel, "%") {
+			continue // keyframe steps
+		}
+		if strings.Contains(decl, "gradient") {
+			for _, s := range strings.Split(sel, ",") {
+				if !strings.HasPrefix(strings.TrimSpace(s), ".bar") {
+					t.Errorf("gradient outside the progress bar: %q", sel)
+				}
+			}
+		}
+		if c := rawColour.FindString(decl); c != "" {
+			t.Errorf("app.css %q uses a raw colour %q: use a token from theme.css", sel, c)
+		}
+	}
+	defined := map[string]bool{}
+	for _, m := range regexp.MustCompile(`(--[a-z0-9-]+)\s*:`).FindAllStringSubmatch(theme, -1) {
+		defined[m[1]] = true
+	}
+	for _, m := range regexp.MustCompile(`var\((--[a-z0-9-]+)`).FindAllStringSubmatch(app, -1) {
+		if !defined[m[1]] {
+			t.Errorf("app.css uses %s, which theme.css does not define", m[1])
+		}
+	}
+	for _, m := range regexp.MustCompile(`(--[a-z0-9-]+)\s*:`).FindAllStringSubmatch(app, -1) {
+		t.Errorf("app.css defines token %s: tokens belong in theme.css", m[1])
+	}
+	dark := theme[strings.Index(theme, "@media (prefers-color-scheme: dark)"):]
 	for _, c := range []string{"green", "red", "amber", "grey", "purple", "blue"} {
 		for _, part := range []string{"bg", "fg"} {
 			tok := "--pill-" + c + "-" + part + ":"
-			if strings.Count(css, tok) < 2 || !strings.Contains(dark, tok) {
+			if strings.Count(theme, tok) < 2 || !strings.Contains(dark, tok) {
 				t.Errorf("%s is not set for both light and dark mode", tok)
 			}
 		}
+	}
+	for _, tok := range []string{"--accent:", "--danger:", "--on-danger:", "--radius:", "--space-4:", "--shadow:", "--dur:", "--ease-out:", "--status-paused:", "--stripe:"} {
+		if !strings.Contains(theme, tok) {
+			t.Errorf("theme.css lacks %s", tok)
+		}
+	}
+	if !strings.Contains(theme, "@media (prefers-reduced-motion: reduce)") || !strings.Contains(app, "@media (prefers-reduced-motion: reduce)") {
+		t.Error("reduced motion is not handled in theme.css and app.css")
 	}
 }
