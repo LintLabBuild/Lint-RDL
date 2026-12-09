@@ -152,13 +152,20 @@ func serveForeground(ctx context.Context, ew io.Writer) error {
 		return err
 	}
 	bot := startTelegram(a, srv, logf)
-	a.onEvent = func(ev engine.Event) {
+	publish := func(ev engine.Event) {
 		srv.Publish(ev)
 		if web != nil {
 			web.api.Publish(ev)
 		}
 		if bot != nil {
 			bot.Publish(ev)
+		}
+	}
+	a.disp.Power = newPowerController(a, publish, logf)
+	a.onEvent = func(ev engine.Event) {
+		publish(ev)
+		if ev.Type != engine.EvProgress && ev.Type != engine.EvNotice {
+			a.disp.QueueChanged()
 		}
 		switch ev.Type {
 		case engine.EvDone:

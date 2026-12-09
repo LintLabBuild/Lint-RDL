@@ -20,6 +20,7 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/engine"
 	"github.com/lintlabbuild/lint-rdl/internal/places"
 	"github.com/lintlabbuild/lint-rdl/internal/policy"
+	"github.com/lintlabbuild/lint-rdl/internal/power"
 	"github.com/lintlabbuild/lint-rdl/internal/state"
 	"github.com/lintlabbuild/lint-rdl/internal/torrent"
 )
@@ -107,6 +108,9 @@ type Dispatcher struct {
 	// TorrentRemote lets identities other than the owner at the PC's
 	// command line add torrents (config torrent.remote, default false).
 	TorrentRemote bool
+	// Power runs sleep / hibernate / shut down (nil: only in the
+	// background service).
+	Power *power.Controller
 
 	mu      sync.Mutex
 	buckets map[string]*bucket
@@ -488,7 +492,7 @@ func (d *Dispatcher) run(ctx context.Context, name string, c Command) Result {
 		return fail(errors.New("add-batch: send one add per item (adapters batch on their side)"))
 
 	case "when-done", "power", "cancel-power":
-		return fail(errors.New("power actions arrive with the daemon (phase 2)"))
+		return d.runPower(name, c)
 	}
 	return fail(fmt.Errorf("unknown command %q", name))
 }
