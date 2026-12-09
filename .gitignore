@@ -4,3 +4,4 @@
 /dist/
 *.part
 /coverage.out
+/extension/dist/

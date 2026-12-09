@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>rdl settings</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top"><div class="top-inner" id="top"></div></header>
+<main class="wrap options">
+  <section class="card">
+    <label class="setting"><input type="checkbox" id="capture">
+      <span class="text"><b>Hand browser downloads to rdl</b><span class="muted small">When you click a download link, the browser’s download is cancelled and rdl shows what it is and where to save it.</span></span></label>
+    <label class="setting"><span class="text"><b>Only files of at least</b>
+      <span class="row"><input type="number" id="minMB" class="inline-num" min="0" step="1"> <span>MB</span></span>
+      <span class="muted small">Smaller files stay in the browser. Files whose size the browser doesn’t know go to rdl.</span></span></label>
+    <label class="setting"><input type="checkbox" id="altSkip">
+      <span class="text"><b>Hold Alt while clicking to let the browser download it</b><span class="muted small">Needs access to the pages you visit (only to see that Alt was held); the browser asks once.</span></span></label>
+  </section>
+  <section class="card">
+    <label class="setting"><span class="text"><b>Sites rdl leaves alone</b>
+      <span class="muted small">One site per line, e.g. <code>mail.google.com</code>. Their subdomains are included.</span>
+      <textarea id="excluded" spellcheck="false"></textarea></span></label>
+  </section>
+  <div class="actions"><span class="grow saved" id="saved" aria-live="polite"></span><button type="button" class="btn primary" id="save">Save</button></div>
+  <section class="card">
+    <p class="label tight">rdl connection</p>
+    <p class="small" id="conn">Checking…</p>
+    <p class="hint tight">The extension talks to rdl on this PC through the browser (native messaging); no network port is opened. If it isn’t connected, run <code>rdl browser install</code> and restart the browser.</p>
+  </section>
+</main>
+<script src="lib.js"></script>
+<script src="native.js"></script>
+<script src="ui.js"></script>
+<script src="options.js"></script>
+</body>
+</html>

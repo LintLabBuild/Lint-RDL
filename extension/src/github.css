@@ -1,0 +1,22 @@
+/* Styled like GitHub's secondary buttons, with GitHub's own colour
+   variables (light and dark follow the page). */
+.rdl-gh-btn {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  height: 32px; padding: 0 12px; margin-left: 8px;
+  font: inherit; font-size: 14px; font-weight: 500; line-height: 20px; white-space: nowrap;
+  color: var(--button-default-fgColor-rest, var(--color-btn-text, #25292e));
+  background: var(--button-default-bgColor-rest, var(--color-btn-bg, #f6f8fa));
+  border: 1px solid var(--button-default-borderColor-rest, var(--color-btn-border, rgba(31, 35, 40, .15)));
+  border-radius: var(--borderRadius-medium, 6px);
+  box-shadow: var(--button-default-shadow-resting, 0 1px 0 rgba(31, 35, 40, .04));
+  cursor: pointer;
+}
+.rdl-gh-btn:hover {
+  background: var(--button-default-bgColor-hover, var(--color-btn-hover-bg, #eff2f5));
+  border-color: var(--button-default-borderColor-hover, var(--color-btn-hover-border, rgba(31, 35, 40, .15)));
+}
+.rdl-gh-btn:focus-visible { outline: 2px solid var(--focus-outlineColor, #0969da); outline-offset: -2px; }
+.rdl-gh-icon {
+  flex: none; fill: none; stroke: var(--fgColor-muted, #59636e);
+  stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+}
