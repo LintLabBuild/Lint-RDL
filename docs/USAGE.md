@@ -179,12 +179,15 @@ curl --unix-socket ~/.local/state/rdl/rdl.sock -H "Authorization: Bearer $(cat ~
 ## Web UI
 
 `rdl serve` also serves a browser UI when `web.enabled` is true: the queue
-with live progress, pause / resume / cancel / retry / remove / move / "why
-here?", adding a link (rdl shows the probe first, then up to 5 suggested
+with live progress (active downloads as cards with a file-type icon, speed and
+time left; finished ones as compact rows under "Finished"), pause / resume /
+cancel / retry / move / "why here?" / clear (clears the entry from the list,
+the file stays), paths shown relative to their save folder
+(`Downloads › Models`, full path on hover), adding a link (rdl shows the probe first, then up to 5 suggested
 folders with their reasons, a parent folder opens its subfolders newest first,
 "Other…" browses your save folders, "New folder"), the save folders with
 parent marking, and free space. It works on a phone too. Screenshots:
-[tasks/04-web-ui](tasks/04-web-ui/).
+[tasks/04b-ui-polish](tasks/04b-ui-polish/).
 
 ```sh
 rdl config set web.enabled true      # then restart: rdl serve --stop; rdl serve
