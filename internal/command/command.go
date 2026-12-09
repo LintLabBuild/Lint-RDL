@@ -9,6 +9,7 @@ package command
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"strconv"
@@ -20,6 +21,7 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/places"
 	"github.com/lintlabbuild/lint-rdl/internal/policy"
 	"github.com/lintlabbuild/lint-rdl/internal/state"
+	"github.com/lintlabbuild/lint-rdl/internal/torrent"
 )
 
 // Role is what an identity may do.
@@ -102,6 +104,9 @@ type Dispatcher struct {
 	// owner always sees them.
 	ShowFiles bool
 	Limits    Limits
+	// TorrentRemote lets identities other than the owner at the PC's
+	// command line add torrents (config torrent.remote, default false).
+	TorrentRemote bool
 
 	mu      sync.Mutex
 	buckets map[string]*bucket
@@ -230,6 +235,11 @@ func (d *Dispatcher) run(ctx context.Context, name string, c Command) Result {
 		if err := needArgs(c, 1, "probe <url>"); err != nil {
 			return fail(err)
 		}
+		if torrent.IsMagnet(c.Args[0]) {
+			if err := d.torrentAllowed(c); err != nil {
+				return fail(err)
+			}
+		}
 		r, err := d.M.Probe(ctx, c.Args[0])
 		if err != nil {
 			return fail(err)
@@ -256,16 +266,38 @@ func (d *Dispatcher) run(ctx context.Context, name string, c Command) Result {
 			}
 			segs = n
 		}
+		var tdata []byte
+		kind := c.Flag("kind")
+		if d.M.IsTorrent(c.Args[0], c.Flag("as"), c.Flag("torrent-data") != "") {
+			if err := d.torrentAllowed(c); err != nil {
+				return fail(err)
+			}
+			if t := c.Flag("torrent-data"); t != "" {
+				if !atPC(c.Identity) {
+					return fail(errors.New("a .torrent file from this computer can only be given at the PC"))
+				}
+				b, err := base64.StdEncoding.DecodeString(t)
+				if err != nil || len(b) > torrent.MaxTorrentSize {
+					return fail(errors.New("bad .torrent file data"))
+				}
+				tdata = b
+			}
+			kind = "torrent"
+		}
 		job, err := d.M.Add(engine.AddRequest{
 			URL: c.Args[0], Dir: c.Flag("to"), Name: c.Flag("name"), SHA256: c.Flag("sha256"),
 			AllowDuplicate: c.Flag("dup") == "copy", Owner: c.Identity.ID, Via: c.Identity.Via,
 			ResumeMode: c.Flag("resume-mode"), DestReason: c.Flag("reason"), ExpectedSize: size, Segments: segs,
+			As: c.Flag("as"), TorrentData: tdata,
 		})
 		if err != nil {
 			return fail(err)
 		}
 		if c.Flag("to") != "" {
-			d.Learn(c.Identity, job.URL, job.Name, c.Flag("kind"), job.Dir)
+			d.Learn(c.Identity, job.URL, job.Name, kind, job.Dir)
+		}
+		if job.Kind == "torrent" {
+			return Result{OK: true, Message: fmt.Sprintf("queued %s (torrent %s) for %s in %s", job.ID, job.Name, job.TorrentClient, job.Dir), Data: job}
 		}
 		return Result{OK: true, Message: fmt.Sprintf("queued %s as %s in %s", job.ID, job.Name, job.Dir), Data: job}
 
@@ -336,7 +368,14 @@ func (d *Dispatcher) run(ctx context.Context, name string, c Command) Result {
 		case "resume":
 			err = d.M.Resume(j.ID)
 		case "cancel":
-			err = d.M.Cancel(j.ID)
+			if c.Flag("delete-data") == "yes" {
+				if c.Identity.Role != RoleOwner {
+					return fail(errors.New("only the owner can delete a torrent's downloaded data"))
+				}
+				err = d.M.CancelTorrent(j.ID, true)
+			} else {
+				err = d.M.Cancel(j.ID)
+			}
 		case "retry":
 			if m := c.Flag("resume-mode"); m != "" {
 				if err = d.M.SetResumeMode(j.ID, m); err != nil {
@@ -452,6 +491,22 @@ func (d *Dispatcher) run(ctx context.Context, name string, c Command) Result {
 		return fail(errors.New("power actions arrive with the daemon (phase 2)"))
 	}
 	return fail(fmt.Errorf("unknown command %q", name))
+}
+
+// ErrTorrentRemote: torrents can only be added by the owner at the PC.
+var ErrTorrentRemote = errors.New("torrents can only be added by the owner at the PC (the owner can allow it with torrent.remote: true)")
+
+// atPC: the owner at this PC's command line (directly or through the
+// background service).
+func atPC(id Identity) bool { return id.Role == RoleOwner && id.Via == "cli" }
+
+// torrentAllowed applies torrent.remote: only the owner at the PC may
+// add torrents unless the owner allowed everyone else.
+func (d *Dispatcher) torrentAllowed(c Command) error {
+	if atPC(c.Identity) || d.TorrentRemote {
+		return nil
+	}
+	return ErrTorrentRemote
 }
 
 // Summarize gives a one-line, token-cheap summary of jobs (for wait).
