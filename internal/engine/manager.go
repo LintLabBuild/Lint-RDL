@@ -22,6 +22,7 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/policy"
 	"github.com/lintlabbuild/lint-rdl/internal/power"
 	"github.com/lintlabbuild/lint-rdl/internal/state"
+	"github.com/lintlabbuild/lint-rdl/internal/torrent"
 )
 
 // DefaultUserAgent identifies rdl to servers.
@@ -76,6 +77,11 @@ type Options struct {
 	Adapters func() ([]netif.Iface, error)
 	// MPTCP asks for Multipath TCP on every connection (Linux).
 	MPTCP bool
+	// Torrent is the user's own torrent client (nil = torrents are off).
+	// Torrent jobs are handed to it; rdl only shows their progress.
+	Torrent torrent.Client
+	// TorrentPoll is how often a torrent's progress is asked (default 3 s).
+	TorrentPoll time.Duration
 	// Warn receives one-time warnings that belong to no job (e.g. how to
 	// enable adapter pinning on Linux).
 	Warn func(string)
@@ -116,6 +122,10 @@ type JobView struct {
 	// CatchingUp > 0 while the ratchet re-reads (and verifies) the part
 	// already saved, without writing it.
 	CatchingUp int64 `json:"catching_up,omitempty"`
+	// Torrent jobs: connected peers and the client's state (downloading,
+	// stalled, metadata, seeding...).
+	Peers        int    `json:"peers,omitempty"`
+	TorrentState string `json:"torrent_state,omitempty"`
 }
 
 // Progress returns 0..1, or -1 if the size is unknown.
@@ -139,6 +149,10 @@ type jobRun struct {
 	pauseReq  bool
 	cancelReq bool
 	authFails int
+	// torrent jobs
+	peers      int
+	tstate     string
+	deleteData bool // cancel also deletes the downloaded data in the client
 }
 
 // testHookRunEnding, if set by a test, runs when a job's run is about to
@@ -225,6 +239,9 @@ func New(o Options) (*Manager, error) {
 	}
 	if o.MinSegment <= 0 {
 		o.MinSegment = 1 << 20
+	}
+	if o.TorrentPoll <= 0 {
+		o.TorrentPoll = 3 * time.Second
 	}
 	if o.UserAgent == "" {
 		o.UserAgent = DefaultUserAgent
@@ -369,11 +386,19 @@ type AddRequest struct {
 	ResumeMode     string // optional per-job resume mode
 	DestReason     string // optional: why this folder (shown by `rdl why`)
 	Segments       int    // optional: parallel connections (0 = config default)
+	// As "torrent" hands a link to the torrent client even without a
+	// .torrent extension (probe found a .torrent file).
+	As string
+	// TorrentData is a .torrent file read by the owner at the PC.
+	TorrentData []byte
 }
 
 // Add validates and queues a download. Policy checks happen here and
 // again right before every write.
 func (m *Manager) Add(r AddRequest) (*state.Job, error) {
+	if m.IsTorrent(r.URL, r.As, len(r.TorrentData) > 0) {
+		return m.addTorrent(r)
+	}
 	u, err := m.o.URLPolicy.CheckRawURL(r.URL)
 	if err != nil {
 		return nil, err
@@ -446,10 +471,18 @@ func (m *Manager) Add(r AddRequest) (*state.Job, error) {
 			job.Name = policy.SanitizeFilename(repo.Name, "repo-"+id)
 		}
 	}
+	return m.queue(job, r)
+}
+
+// queue saves a new job and starts it (duplicates are refused unless
+// allowed: the same URL, or for torrents the same info-hash).
+func (m *Manager) queue(job *state.Job, r AddRequest) (*state.Job, error) {
+	id := job.ID
 	m.mu.Lock()
-	if !r.AllowDuplicate {
+	if !r.AllowDuplicate || job.Kind == "torrent" {
 		for _, jr := range m.jobs {
-			if jr.job.URL == job.URL && jr.job.State != state.StateCancelled && jr.job.State != state.StateFailed {
+			same := jr.job.URL == job.URL || (job.InfoHash != "" && jr.job.InfoHash == job.InfoHash)
+			if same && jr.job.State != state.StateCancelled && jr.job.State != state.StateFailed {
 				m.mu.Unlock()
 				return nil, fmt.Errorf("%w (job %s, %s)", ErrDuplicate, jr.job.ID, jr.job.State)
 			}
@@ -470,6 +503,7 @@ func (m *Manager) Add(r AddRequest) (*state.Job, error) {
 	m.mu.Unlock()
 	m.audit("add", r.Owner, r.Via, &cp, "queued")
 	m.emit(Event{Type: EvQueued, Job: view})
+	cp.TorrentFile = nil
 	return &cp, nil
 }
 
@@ -499,8 +533,9 @@ func (m *Manager) notifyLocked() {
 
 func (m *Manager) viewLocked(jr *jobRun) JobView {
 	v := JobView{Job: *jr.job, Downloaded: jr.written.Load(), Speed: jr.speed, NextRetry: jr.nextRetry, CatchingUp: jr.catchup.Load(),
-		Conns: int(jr.conns.Load())}
+		Conns: int(jr.conns.Load()), Peers: jr.peers, TorrentState: jr.tstate}
 	v.HashState = nil
+	v.TorrentFile = nil
 	if v.Seg != nil {
 		s := *v.Seg // journal snapshots are never changed in place
 		s.HashState = nil
@@ -618,6 +653,7 @@ func (m *Manager) Pause(id string) error {
 		return nil
 	}
 	m.mu.Unlock()
+	m.pauseInClient(jr)
 	m.setState(jr, state.StatePaused, "")
 	return nil
 }
@@ -663,6 +699,9 @@ func (m *Manager) Retry(id string) error {
 	jr.job.Attempts = 0
 	jr.job.Error = ""
 	jr.authFails = 0
+	if jr.job.Kind == "torrent" {
+		jr.job.TorrentAdded = false // hand it over again if the client lost it
+	}
 	m.o.Journal.Save(jr.job)
 	if m.started {
 		m.launchLocked(jr)
@@ -671,14 +710,24 @@ func (m *Manager) Retry(id string) error {
 	return nil
 }
 
-// Cancel stops a job and deletes its partial file.
-func (m *Manager) Cancel(id string) error {
+// Cancel stops a job and deletes its partial file. A torrent is removed
+// from the client; its downloaded data is kept.
+func (m *Manager) Cancel(id string) error { return m.CancelTorrent(id, false) }
+
+// CancelTorrent is Cancel; for a torrent job, deleteData also asks the
+// client to delete what it downloaded.
+func (m *Manager) CancelTorrent(id string, deleteData bool) error {
 	m.mu.Lock()
 	jr, ok := m.jobs[id]
 	if !ok {
 		m.mu.Unlock()
 		return ErrNotFound
 	}
+	if deleteData && jr.job.Kind != "torrent" {
+		m.mu.Unlock()
+		return fmt.Errorf("job %s is not a torrent", id)
+	}
+	jr.deleteData = deleteData
 	if jr.job.State == state.StateDone || jr.job.State == state.StateCancelled {
 		m.mu.Unlock()
 		return fmt.Errorf("job %s is %s", id, jr.job.State)
@@ -705,6 +754,7 @@ func (m *Manager) finishCancel(jr *jobRun) {
 	if part != "" {
 		os.RemoveAll(part)
 	}
+	m.removeFromClient(jr)
 	m.setState(jr, state.StateCancelled, "")
 	m.auditJob(jr, "cancel", "cancelled")
 }
@@ -794,25 +844,34 @@ func (m *Manager) runLoop(ctx context.Context, jr *jobRun, gen int) {
 		if m.checkStop(jr) {
 			return
 		}
-		// Acquire a worker slot.
-		select {
-		case m.sem <- struct{}{}:
-		case <-ctx.Done():
-			m.checkStop(jr)
-			return
+		// Acquire a worker slot. Torrent jobs don't take one: the client
+		// downloads them, and one can take days.
+		kind := m.snapshot(jr).Kind
+		if kind != "torrent" {
+			select {
+			case m.sem <- struct{}{}:
+			case <-ctx.Done():
+				m.checkStop(jr)
+				return
+			}
 		}
 		m.awake.Acquire()
 		m.setState(jr, state.StateRunning, "")
 		before := jr.written.Load()
 		var err error
-		if m.snapshot(jr).Kind == "git" {
+		switch kind {
+		case "git":
 			err = m.attemptGit(ctx, jr)
-		} else {
+		case "torrent":
+			err = m.attemptTorrent(ctx, jr)
+		default:
 			err = m.attempt(ctx, jr)
 		}
 		progressed := jr.written.Load() > before
 		m.awake.Release()
-		<-m.sem
+		if kind != "torrent" {
+			<-m.sem
+		}
 
 		if err == nil {
 			return // finished; state set by finish
@@ -898,6 +957,7 @@ func (m *Manager) checkStop(jr *jobRun) bool {
 		m.finishCancel(jr)
 		return true
 	case pause:
+		m.pauseInClient(jr)
 		m.setState(jr, state.StatePaused, "")
 		return true
 	}

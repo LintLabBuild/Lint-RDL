@@ -66,6 +66,9 @@ func (m *Manager) Move(id, dir, reason string) (JobView, error) {
 	if j.Kind == "git" {
 		return JobView{}, errors.New("moving Git repositories is not supported yet; move the folder yourself")
 	}
+	if j.Kind == "torrent" {
+		return JobView{}, errors.New("torrent files belong to your torrent client; move them there (it keeps seeding from the new place)")
+	}
 	dest, err := m.o.Paths.ResolveDir(dir)
 	if err != nil {
 		return JobView{}, err

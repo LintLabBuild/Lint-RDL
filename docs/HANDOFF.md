@@ -130,6 +130,25 @@ broken:
 On **Linux:** the same, plus a GNOME Files / Dolphin bookmark showing up in
 `rdl folders`, and `systemd-inhibit --list` while downloading.
 
+- [ ] **Torrents with a real client** (task 08, [TORRENTS.md](TORRENTS.md)),
+  only tested against fake APIs in the cloud. With a legal torrent (e.g. a
+  Linux distribution ISO) and each client you have (qBittorrent with its Web
+  UI on `127.0.0.1`, `transmission-daemon`, `aria2c --enable-rpc
+  --rpc-secret=...`):
+  - `rdl torrent setup`: a wrong password is refused and nothing is saved;
+    the right one says "Connected"; `torrent-secret` is not in `config.yaml`;
+  - `rdl probe <file.torrent>` lists the files; `rdl probe <magnet>` shows
+    the name;
+  - `rdl get <magnet> --to <folder>`: the torrent appears in the client with
+    that save folder; `rdl list` shows progress, peers and the state (metadata
+    first for a magnet); pause/resume in rdl pauses/resumes in the client;
+  - stop `rdl serve` mid-download and start it again: the job re-attaches
+    (not added twice); stop the client: the job shows retrying, then goes on;
+  - `rdl cancel <id>` removes it from the client and keeps the files;
+    finished torrents keep seeding in the client;
+  - qBittorrent 4.x and 5.x (pause/resume vs stop/start); Telegram with
+    `torrent.remote: false` refuses a magnet.
+
 ### Known gaps to expect
 
 - **Google Drive:** large files first show a "can't scan for viruses" HTML

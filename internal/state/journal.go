@@ -41,7 +41,7 @@ func (s JobState) Terminal() bool {
 // Job is everything rdl must remember to resume a download after a crash.
 type Job struct {
 	ID        string    `json:"id"`
-	Kind      string    `json:"kind,omitempty"`      // "" = file over HTTP, "git" = repository clone
+	Kind      string    `json:"kind,omitempty"`      // "" = file over HTTP, "git" = repository clone, "torrent" = handed to the user's torrent client
 	URL       string    `json:"url"`                 // original URL, re-requested on every attempt
 	FinalURL  string    `json:"final_url,omitempty"` // last URL after redirects (informational)
 	Dir       string    `json:"dir"`                 // real, checked save folder
@@ -93,6 +93,16 @@ type Job struct {
 	GitFull   bool   `json:"git_full,omitempty"`
 	Commit    string `json:"commit,omitempty"`
 	FileCount int    `json:"file_count,omitempty"`
+
+	// Torrent jobs (Kind "torrent"): the v1 info-hash rdl re-attaches by
+	// after a restart, the .torrent file (absent for magnets; kept so a
+	// retry can hand it over again), whether the client has it, and
+	// whether rdl paused it there.
+	InfoHash      string `json:"info_hash,omitempty"`
+	TorrentFile   []byte `json:"torrent_file,omitempty"`
+	TorrentAdded  bool   `json:"torrent_added,omitempty"`
+	TorrentPaused bool   `json:"torrent_paused,omitempty"`
+	TorrentClient string `json:"torrent_client,omitempty"`
 
 	FinalPath string `json:"final_path,omitempty"`
 	// DestReason says why the job went to Dir when a suggestion was used

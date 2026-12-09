@@ -100,10 +100,15 @@ func openApp(needLock bool) (*app, error) {
 			}
 		},
 	}
+	if tc, err := torrentClientFor(cfg); err != nil {
+		fmt.Fprintln(os.Stderr, "rdl: torrent client:", err)
+	} else if tc != nil {
+		opts.Torrent = tc
+	}
 	if a.m, err = engine.New(opts); err != nil {
 		return nil, err
 	}
-	a.disp = &command.Dispatcher{M: a.m, Paths: a.paths, URLs: a.urls, Disk: a.disk, Audit: a.audit, ShowFiles: true,
+	a.disp = &command.Dispatcher{M: a.m, Paths: a.paths, URLs: a.urls, Disk: a.disk, Audit: a.audit, ShowFiles: true, TorrentRemote: cfg.Torrent.Remote,
 		Places: places.Open(filepath.Join(sd, places.FileName))}
 	return a, nil
 }

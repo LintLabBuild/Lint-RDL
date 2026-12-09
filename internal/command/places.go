@@ -40,7 +40,7 @@ func (d *Dispatcher) learn(id Identity, rawURL, name, kind, from, folder string)
 func (d *Dispatcher) Suggest(rawURL, name, kind string) ([]places.Suggestion, error) {
 	f, ok := places.FeaturesOf(rawURL, name, kind)
 	if !ok {
-		return nil, errors.New("suggest needs an http(s) link")
+		return nil, errors.New("suggest needs an http(s) or magnet link")
 	}
 	st := d.Places
 	if st == nil {

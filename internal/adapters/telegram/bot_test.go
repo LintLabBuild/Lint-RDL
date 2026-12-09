@@ -842,3 +842,17 @@ func TestStore(t *testing.T) {
 		}
 	}
 }
+
+// A magnet link from Telegram is refused while torrent.remote is false
+// (and torrents are off), with the reason.
+func TestMagnetRefusedFromTelegram(t *testing.T) {
+	x := setup(t, nil)
+	from := x.f.count()
+	x.f.say(olga, olga, "magnet:?xt=urn:btih:c12fe1c06bba254a9dc9f519b335aa7c1367a88a&dn=x")
+	x.f.waitFor(from, "refusal", func(c call) bool {
+		return c.chat() == olga && strings.Contains(c.text(), "owner at the PC")
+	})
+	if len(x.disp.M.List()) != 0 {
+		t.Fatal("a job was added")
+	}
+}

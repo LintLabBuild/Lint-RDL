@@ -12,6 +12,7 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/gitdl"
 	"github.com/lintlabbuild/lint-rdl/internal/inspect"
 	"github.com/lintlabbuild/lint-rdl/internal/policy"
+	"github.com/lintlabbuild/lint-rdl/internal/torrent"
 )
 
 // Resumable verdicts.
@@ -50,6 +51,7 @@ type ProbeResult struct {
 	Contents *inspect.Contents `json:"contents,omitempty"`
 	Warnings []string          `json:"warnings,omitempty"`
 	Git      *GitProbe         `json:"git,omitempty"`
+	Torrent  *TorrentProbe     `json:"torrent,omitempty"`
 }
 
 // GitProbe describes a repository link.
@@ -62,6 +64,16 @@ type GitProbe struct {
 // Probe inspects a link with the manager's policies: files, web folders
 // and Git repositories.
 func (m *Manager) Probe(ctx context.Context, rawURL string) (*ProbeResult, error) {
+	if torrent.IsMagnet(rawURL) {
+		if m.o.Torrent == nil {
+			return nil, ErrTorrentOff
+		}
+		mg, err := torrent.ParseMagnet(rawURL)
+		if err != nil {
+			return nil, err
+		}
+		return ProbeTorrent(nil, mg, mg.String(), m.TorrentClientName()), nil
+	}
 	u, err := m.o.URLPolicy.CheckRawURL(rawURL)
 	if err != nil {
 		return nil, err
@@ -104,6 +116,9 @@ func (m *Manager) Probe(ctx context.Context, rawURL string) (*ProbeResult, error
 	res, err := probeHTTP(ctx, m.client, u, m.o.UserAgent)
 	if res != nil {
 		res.Notes = append(notes, res.Notes...)
+	}
+	if err == nil && looksLikeTorrent(res) {
+		res = m.probeTorrentLink(ctx, res)
 	}
 	return res, err
 }

@@ -22,6 +22,9 @@ type Features struct {
 	Category string `json:"category,omitempty"` // image, video, ... other
 }
 
+// SiteTorrent is the site key of every magnet link.
+const SiteTorrent = "torrent"
+
 // Categories, coarse on purpose.
 const (
 	CatImage    = "image"
@@ -86,6 +89,14 @@ func Site(u *url.URL) string {
 // and is left empty for links like site.com/file.zip.
 func FeaturesOf(rawURL, name, kind string) (Features, bool) {
 	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err == nil && strings.EqualFold(u.Scheme, "magnet") {
+		// Torrents (task 08) share one site key, "torrent".
+		if name == "" {
+			q, _ := url.ParseQuery(strings.TrimPrefix(u.Opaque, "?") + u.RawQuery)
+			name = q.Get("dn")
+		}
+		return Features{Site: SiteTorrent, Category: Category(name, kind)}, true
+	}
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return Features{}, false
 	}

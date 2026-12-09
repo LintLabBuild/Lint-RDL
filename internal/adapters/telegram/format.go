@@ -164,6 +164,8 @@ func formatJob(v engine.JobView) string {
 			s += esc(" · " + size(v.ExpectedSize))
 		}
 		switch {
+		case v.Kind == "torrent":
+			s += "\n" + esc("Downloaded and checked by "+v.TorrentClient+"; seeding is up to it")
 		case v.Kind == "git":
 			s += "\nGit commit " + code(short(v.Commit))
 		case v.Verified:
@@ -195,6 +197,12 @@ func formatJob(v engine.JobView) string {
 	}
 	if v.Speed > 0 && v.State == state.StateRunning {
 		facts = append(facts, policy.HumanBytes(int64(v.Speed))+"/s")
+	}
+	if v.Kind == "torrent" && v.State == state.StateRunning {
+		facts = append(facts, fmt.Sprintf("%d peers", v.Peers))
+		if v.TorrentState != "" && v.TorrentState != "downloading" {
+			facts = append(facts, v.TorrentState)
+		}
 	}
 	if v.ETA > 0 && v.State == state.StateRunning {
 		facts = append(facts, "ETA "+(time.Duration(v.ETA)*time.Second).Round(time.Second).String())
