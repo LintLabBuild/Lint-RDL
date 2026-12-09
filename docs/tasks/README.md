@@ -6,7 +6,7 @@ reviews it. This page is the index.
 
 | # | Task | Issue | Status | PR |
 |---|---|---|---|---|
-| 01 | [Cleanup: remove the Hugging Face helper, fix CI lint, redact secrets in logs](01-cleanup-hf-lint/) | — | 🔎 | [#11](https://github.com/LintLabBuild/Lint-RDL/pull/11) |
+| 01 | [Cleanup: remove the Hugging Face helper, fix CI lint, redact secrets in logs](01-cleanup-hf-lint/) | — | ✅ | [#11](https://github.com/LintLabBuild/Lint-RDL/pull/11) |
 | 02 | [Smart destinations v1](02-smart-destinations/) | #6 | ⏳ | |
 | 03 | [Background service + local API (`rdl serve`)](03-daemon-api/) | #7 | ⏳ | |
 | 04 | [Web UI (served by the service)](04-web-ui/) | #7 | ⏳ | |
@@ -73,6 +73,14 @@ Commands a person can run.
   - `go test -race ./...` must pass.
 - CI also runs `staticcheck`: no unused code, and error strings start
   lowercase.
+- **Windows behaviour is tested on Windows:** CI runs every test on a real
+  `windows-latest` machine. Windows-only code gets a test that runs there:
+  - skip it elsewhere with `runtime.GOOS`, or use a `_windows_test.go` file;
+  - examples: read the Mark of the Web back, create a junction with
+    `mklink /J`, a second instance being refused.
+- **After pushing, check CI:**
+  `gh api repos/LintLabBuild/Lint-RDL/commits/<sha>/check-runs`. Read the logs
+  of failed jobs (`gh api .../actions/jobs/<id>/logs`) and fix them.
 - Every feature and every bug fix gets a test. The task page says why each
   test exists.
 - Security rules stay (see `docs/THREATS.md`), and new defences get a row there:
