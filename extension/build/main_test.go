@@ -80,4 +80,15 @@ func TestBuild(t *testing.T) {
 			}
 		}
 	}
+	// Content scripts share the DOM with the page: their click handlers
+	// act only on real clicks, never on ones a page script dispatches.
+	for _, name := range []string{"github.js", "alt.js"} {
+		b, err := os.ReadFile(filepath.Join("..", "src", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(b), "e.isTrusted") {
+			t.Errorf("%s: the click handler must check e.isTrusted", name)
+		}
+	}
 }

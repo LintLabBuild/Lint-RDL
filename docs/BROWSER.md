@@ -131,6 +131,7 @@ Open them from the gear in the toolbar popup or the extension's
 | "rdl isn't running: run `rdl serve --install`" | The extension tried to start the service and it didn't come up. Run `rdl serve` in a terminal to see why (often: no save folder; run `rdl setup`) |
 | The manifest "points to another rdl" | You moved or reinstalled rdl: run `rdl browser install` again |
 | A download still goes to the browser | It's below the size limit, the site is excluded, Alt was held, it was a `blob:`/`data:` download made by the page, or it finished before the extension could cancel it |
+| A download from a form (a "Download" button that submits a form) fails in rdl | The browser doesn't say a download was a POST, so rdl repeats it as a plain GET. Exclude the site in the settings, or hold Alt (if enabled) when you click |
 | A link needs your login | Cookie forwarding isn't built yet: use **Let the browser download it** |
 
 The host logs one line per request (command and result, never the link's

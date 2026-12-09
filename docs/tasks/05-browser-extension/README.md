@@ -110,8 +110,11 @@ GitHub button: ![](screenshots/github-button-light.png)
   BROWSER.md. Firefox loads it only as a temporary add-on until it is signed.
 - **Safari** (needs an Xcode app wrapper).
 - "**All links on this page**" in the context menu (batch).
-- Downloads started by a form POST or a `blob:`/`data:` URL can't be handed
-  over (rdl can't repeat them); they stay in the browser.
+- `blob:`/`data:` downloads stay in the browser. A download started by a
+  form **POST** can't be recognised (the downloads API doesn't give the
+  method): it is captured, rdl's GET usually fails, and "Let the browser
+  download it" repeats it as a GET too. Turn capture off (or hold Alt) for
+  such sites.
 - Not tested in Edge, Brave or Firefox here (only Chromium); not tested on
   Windows or macOS by hand (HANDOFF lists the checks). GitHub's live DOM
   wasn't reachable: the button is tested on a fixture shaped like GitHub's

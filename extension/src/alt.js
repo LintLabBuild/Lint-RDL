@@ -5,7 +5,7 @@
 (function () {
   const api = globalThis.browser || globalThis.chrome;
   document.addEventListener('click', (e) => {
-    if (!e.altKey) return;
+    if (!e.altKey || !e.isTrusted) return; // the page can't fake it
     const a = e.target && e.target.closest && e.target.closest('a[href]');
     if (!a || !/^https?:/i.test(a.href)) return;
     try {
