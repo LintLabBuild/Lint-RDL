@@ -38,7 +38,7 @@ func cmdMCP(args []string, stdout, stderr io.Writer) error {
 	defer cancel()
 	if cl, err := client.Find(config.StateDir()); err == nil {
 		defer cl.Close()
-		s := &mcp.Server{D: cl, Name: "rdl", Version: version, Log: stderr}
+		s := &mcp.Server{D: cl, Name: "rdl", Version: version, Log: stderr, Power: loadPowerFlag()}
 		fmt.Fprintln(stderr, "rdl mcp: ready (stdio), connected to the rdl service. Downloads continue after the agent closes.")
 		return s.Serve(ctx, stdin, stdout)
 	}
@@ -66,7 +66,14 @@ func cmdMCP(args []string, stdout, stderr io.Writer) error {
 			}
 		}
 	}()
-	s := &mcp.Server{D: a.disp, Name: "rdl", Version: version, Log: stderr}
+	s := &mcp.Server{D: a.disp, Name: "rdl", Version: version, Log: stderr, Power: a.cfg.Power.AgentCanPower}
 	fmt.Fprintln(stderr, "rdl mcp: ready (stdio). Unfinished downloads resume later with `rdl run` (or run `rdl serve` so they continue in the background).")
 	return s.Serve(ctx, stdin, stdout)
+}
+
+// loadPowerFlag: power tools for agents only when power.agent_can_power
+// is set (the service checks it again on every call).
+func loadPowerFlag() bool {
+	cfg, err := loadConfig()
+	return err == nil && cfg.Power.AgentCanPower
 }

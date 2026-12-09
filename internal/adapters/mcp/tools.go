@@ -92,8 +92,44 @@ func init() {
 	}
 }
 
-func toolByName(name string) (tool, bool) {
-	for _, t := range tools {
+// powerTools are listed only when the owner set power.agent_can_power
+// (the dispatcher checks the role again on every call).
+var powerTools = []tool{
+	{Name: "when_done",
+		Description: "Sleep, hibernate or shut down the PC when every download is finished (after a countdown the user can cancel). action=nothing clears it. Only when the user asked for it.",
+		Schema: obj(map[string]any{"action": map[string]any{"type": "string", "enum": []string{"sleep", "hibernate", "shutdown", "nothing"}}}, "action"),
+		run: func(ctx context.Context, s *Server, args json.RawMessage) (any, error) {
+			var a struct {
+				Action string `json:"action"`
+			}
+			if err := decode(args, &a); err != nil {
+				return nil, err
+			}
+			r := s.dispatch(ctx, "when-done", []string{a.Action}, nil)
+			if err := resErr(r); err != nil {
+				return nil, err
+			}
+			return r.Message, nil
+		}},
+	{Name: "cancel_power", Description: "Cancel a pending power action (when_done or a running countdown).", Schema: obj(map[string]any{}),
+		run: func(ctx context.Context, s *Server, args json.RawMessage) (any, error) {
+			r := s.dispatch(ctx, "cancel-power", nil, nil)
+			if err := resErr(r); err != nil {
+				return nil, err
+			}
+			return r.Message, nil
+		}},
+}
+
+func (s *Server) tools() []tool {
+	if s.Power {
+		return append(append([]tool(nil), tools...), powerTools...)
+	}
+	return tools
+}
+
+func (s *Server) toolByName(name string) (tool, bool) {
+	for _, t := range s.tools() {
 		if t.Name == name {
 			return t, true
 		}
@@ -101,12 +137,12 @@ func toolByName(name string) (tool, bool) {
 	return tool{}, false
 }
 
-func toolList() []map[string]any {
+func (s *Server) toolList() []map[string]any {
 	var out []map[string]any
-	for _, t := range tools {
+	for _, t := range s.tools() {
 		m := map[string]any{"name": t.Name, "description": t.Description, "inputSchema": t.Schema}
 		ann := map[string]any{"readOnlyHint": t.ReadOnly, "openWorldHint": t.Name == "probe" || t.Name == "add" || t.Name == "add_batch" || t.Name == "relink"}
-		if t.Name == "cancel" {
+		if t.Name == "cancel" || t.Name == "when_done" {
 			ann["destructiveHint"] = true
 		}
 		m["annotations"] = ann
