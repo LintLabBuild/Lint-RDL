@@ -109,6 +109,24 @@ broken:
   `rdl unpair telegram all` stops answers at once; the bot in a group stays
   silent; `rdl-service.log` has no token
 
+- [ ] **Segments + several networks** (task 07, [NETWORK.md](NETWORK.md)),
+  never run on real hardware in the cloud. On a PC with two real uplinks
+  (e.g. home Ethernet + a phone's mobile data over USB tethering):
+  - `rdl net list`: both adapters `up` with `default route`; the phone
+    marked metered (or not; note which);
+  - a 5–10 GB file from a fast CDN (e.g. a Hugging Face model): time it with
+    `--segments 1`, then `--segments 4` with `interfaces: off`, then
+    `--segments 4` with `interfaces: [Ethernet, <phone>]`; write the three
+    speeds into the task 07 page;
+  - while the two-adapter download runs, check both adapters carry traffic
+    (Task Manager → Performance, or `ip -s link`), then unplug the phone:
+    the download must continue on Ethernet and finish with a matching SHA-256;
+  - kill rdl a few times during a segmented download (Task Manager) and run
+    it again: it resumes, and the SHA-256 matches;
+  - Linux: once without `setcap` (rdl prints the hint once) and once with
+    `sudo setcap cap_net_raw+ep $(command -v rdl)`;
+  - Wi-Fi + Ethernet on the same router: expect no gain (one shared line).
+
 On **Linux:** the same, plus a GNOME Files / Dolphin bookmark showing up in
 `rdl folders`, and `systemd-inhibit --list` while downloading.
 

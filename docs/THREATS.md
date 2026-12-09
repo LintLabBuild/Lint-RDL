@@ -22,6 +22,10 @@ NAS, cloud metadata), and the PC itself (nothing downloaded is ever run).
 | System proxy routes around the dial check | `Transport.Proxy = nil`. With rdl's own `proxy:` set, the target name is resolved and checked first. | `TestSystemProxyIgnored`, `TestProxyPrecheck` |
 | A remote user loosens the rules | `allow-private`, `domain_allowlist` and `proxy` are changed only by the CLI at the PC; the command dispatcher has no config commands | `TestRolesAndOwnership` (config command unreachable) |
 | Parser confusion | Fuzzing: every URL the policy accepts is http(s), has no userinfo, and is not a private literal | `FuzzCheckRawURL` |
+| Pinning a connection to a network adapter skips the SSRF check | The pin runs in the same `Dialer.Control` hook, only after the address check passed; it can't replace it | `TestPinKeepsSSRFCheck` |
+| A VPN or tunnel adapter is used without the owner knowing | `interfaces: auto` never picks VPN/tunnel adapters, loopback, or adapters without a default route; a VPN is used only when listed by name | `TestSelect` |
+| Pinning to a missing adapter silently uses another route | A missing adapter fails the pin with its name (no source address to fall back to), and `Select` reports missing adapters | `TestPinMissingAdapterFails`, `TestSelect`, `TestNetList` |
+| Too many connections get the owner's address banned | Segments are off by default; `max_connections_per_host` (4) is shared by all jobs; 429/503 lowers the job's connection count | `TestSegmentsMaxConnectionsPerHost`, `TestSegmentsBusyServerUsesFewerConnections` |
 
 **Known gaps**
 - With `proxy:` configured, the check uses rdl's own DNS answer. The proxy
@@ -126,6 +130,10 @@ file on Windows, but not inside `.git`.
 | Crash or power cut | fsync, then a journal write with hash state; on start, truncate to the checkpoint | `TestCrashRecovery` (20 kills plus garbage after the checkpoint) |
 | Stalls, slow links | Stall watchdog (default 2 min), low-speed limit | `TestStallReconnects` |
 | Expired signed URL | The original URL is requested again on every attempt | `TestSignedURLExpiry` |
+| Segments mix pieces of two versions of a file | Segments only with a strong ETag or Last-Modified, a known size and a real `206`; every segment sends `If-Range`; a `200`, `416`, a new ETag/date or size stops every segment and restarts from 0 | `TestSegmentsETagChangeRestarts`, `TestSegmentsNoValidatorsFallsBack` |
+| A segment writes outside its range, or two segments write the same bytes | Each range is handed out under a lock; work stealing only splits after the bytes already claimed, and a connection never writes past its (possibly shortened) end | `TestSegmentsWorkStealing`, `TestSegmentsCorrectForN1to8` |
+| Crash during a segmented download | fsync, then the journal records each segment's durable bytes and the hash of the in-order prefix; bytes past a segment's checkpoint are downloaded again | `TestSegmentsCrashRecovery` (20 kills plus garbage after every segment's checkpoint) |
+| Server answers segment ranges wrongly | The job falls back to one connection, keeping only the in-order prefix | `TestSegmentsWrongContentRangeFallsBack`, `TestSegmentsServerIgnoresRangesFallsBack` |
 
 ## Access (command layer, `internal/command`)
 
