@@ -89,6 +89,7 @@ const (
 	StateIdle      = "idle"
 	StateArmed     = "armed"     // when-done: waits for the queue
 	StateCountdown = "countdown" // the action runs when Remaining reaches 0
+	StateRunning   = "running"   // the countdown reached 0; the action is running
 	StateFired     = "fired"
 	StateFailed    = "failed"
 	StateCancelled = "cancelled"
@@ -133,6 +134,9 @@ type Controller struct {
 
 // ErrCounting: a countdown is already running.
 var ErrCounting = errors.New("a power action is already counting down; cancel it first (cancel-power)")
+
+// ErrRunning: the countdown reached zero and the action is running now.
+var ErrRunning = errors.New("a power action is running right now; try again when it has finished")
 
 func (c *Controller) secs() int {
 	n := int((c.Countdown + time.Second - 1) / time.Second)
@@ -182,6 +186,9 @@ func (c *Controller) Arm(a Action, by string, busy bool) (Status, error) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.st.State == StateRunning {
+		return c.statusLocked(), ErrRunning
+	}
 	if c.st.State == StateCountdown && !(a == Nothing && c.st.Reason == "when-done") {
 		return c.statusLocked(), ErrCounting
 	}
@@ -211,6 +218,9 @@ func (c *Controller) Now(a Action, by string) (Status, error) {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.st.State == StateRunning {
+		return c.statusLocked(), ErrRunning
+	}
 	if c.st.State == StateCountdown {
 		return c.statusLocked(), ErrCounting
 	}
@@ -307,9 +317,13 @@ func (c *Controller) run(stop chan struct{}, tick <-chan time.Time, done func())
 			c.mu.Unlock()
 			continue
 		}
-		// Zero: from here on cancel has nothing to stop.
+		// Zero: from here on cancel has nothing to stop, and new
+		// downloads, arm and power now leave the running action alone
+		// (it must never start twice).
 		c.stop = nil
 		a, by := c.st.Action, c.st.By
+		c.st.State = StateRunning
+		c.st.Remaining = 0
 		c.st.Message = "Running: " + a.Verb() + " now."
 		c.emitLocked()
 		c.mu.Unlock()

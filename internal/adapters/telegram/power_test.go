@@ -98,6 +98,16 @@ func TestPowerFlow(t *testing.T) {
 	x.f.waitFor(i, "cancelled", func(c call) bool {
 		return c.Method == "editMessageText" && strings.Contains(c.text(), "Cancelled") && len(c.buttons()) == 0
 	})
+	// The dispatcher's spelling (/when-done) asks Confirm too; it never
+	// arms directly.
+	from = x.f.count()
+	x.f.say(olga, olga, "/when-done sleep")
+	x.f.waitFor(from, "question for /when-done", func(c call) bool {
+		return c.chat() == olga && strings.Contains(c.text(), "Sleep after the next downloads finish?") && c.buttons()["Confirm"] != ""
+	})
+	if st := x.disp.Power.Status(); st.Pending() {
+		t.Fatalf("/when-done armed without Confirm: %+v", st)
+	}
 	ex.mu.Lock()
 	defer ex.mu.Unlock()
 	if len(ex.ran) != 0 {

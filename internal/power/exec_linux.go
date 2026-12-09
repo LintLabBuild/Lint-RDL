@@ -7,14 +7,42 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 )
 
 // System returns the executor for this OS: systemctl suspend, hibernate
 // or poweroff (systemd-logind decides; polkit may ask for a password).
 func System() Executor {
-	p, err := exec.LookPath("systemctl")
+	p, err := findSystemctl(fileExists)
 	return &linuxExec{systemctl: p, lookErr: err, run: runArgv, sysState: "/sys/power/state"}
+}
+
+// systemctlPaths are tried before PATH, so a writable folder early in
+// PATH can't plant its own systemctl.
+var systemctlPaths = []string{"/usr/bin/systemctl", "/bin/systemctl"}
+
+func fileExists(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && fi.Mode().IsRegular()
+}
+
+// findSystemctl returns the absolute path of systemctl: a standard place
+// first, else a PATH lookup that must give an absolute path.
+func findSystemctl(exists func(string) bool) (string, error) {
+	for _, p := range systemctlPaths {
+		if exists(p) {
+			return p, nil
+		}
+	}
+	p, err := exec.LookPath("systemctl")
+	if err != nil {
+		return "", err
+	}
+	if !filepath.IsAbs(p) {
+		return "", fmt.Errorf("systemctl found at a relative path %q", p)
+	}
+	return p, nil
 }
 
 type linuxExec struct {

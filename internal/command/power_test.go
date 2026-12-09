@@ -211,3 +211,35 @@ func TestPowerNowConfirmCancelAndRoles(t *testing.T) {
 		t.Fatal(res.Message)
 	}
 }
+
+type slowPower struct {
+	started, release chan struct{}
+}
+
+func (s slowPower) Check(power.Action) error { return nil }
+func (s slowPower) Run(power.Action) error {
+	close(s.started)
+	<-s.release
+	return nil
+}
+
+// Once the countdown reached zero, cancel-power says it is too late
+// instead of "nothing was set".
+func TestCancelPowerTooLate(t *testing.T) {
+	r, _ := newPowerRig(t)
+	sp := slowPower{started: make(chan struct{}), release: make(chan struct{})}
+	r.d.Power.Exec = sp
+	r.d.Power.Countdown = time.Second
+	ctx := context.Background()
+	if res := r.d.Dispatch(ctx, Command{Name: "power", Args: []string{"sleep"}, Flags: map[string]string{"confirm": "yes"}, Identity: pOwner}); !res.OK {
+		t.Fatal(res.Message)
+	}
+	r.tick <- time.Now()
+	<-sp.started
+	res := r.d.Dispatch(ctx, Command{Name: "cancel-power", Identity: pOwner})
+	if res.OK || !strings.Contains(res.Message, "too late") {
+		t.Fatalf("cancel while running: %+v", res)
+	}
+	close(sp.release)
+	r.waitState(t, power.StateFired)
+}

@@ -262,3 +262,64 @@ func TestReleaseAll(t *testing.T) {
 		t.Fatal("count went negative")
 	}
 }
+
+// blockExec blocks in Run until released (like SetSuspendState, which
+// returns only after the PC wakes up).
+type blockExec struct {
+	mu      sync.Mutex
+	runs    int
+	started chan struct{}
+	release chan struct{}
+}
+
+func (b *blockExec) Check(Action) error { return nil }
+func (b *blockExec) Run(Action) error {
+	b.mu.Lock()
+	b.runs++
+	b.mu.Unlock()
+	b.started <- struct{}{}
+	<-b.release
+	return nil
+}
+
+// While the action runs (the PC sleeps; on wake the queue resumes),
+// new work, Cancel, Arm and Now must not re-arm or start a second
+// countdown: the action never fires twice.
+func TestActionRunsOnlyOnce(t *testing.T) {
+	r := newRig(1)
+	bx := &blockExec{started: make(chan struct{}, 4), release: make(chan struct{})}
+	r.c.Exec = bx
+	r.c.Arm(Sleep, "cli:me", true)
+	r.c.QueueChanged(false)
+	r.step(t)
+	<-bx.started
+	if s := r.c.Status(); s.State != StateRunning || s.Pending() {
+		t.Fatalf("while running: %+v", s)
+	}
+	r.c.QueueChanged(true) // jobs resume after waking up
+	r.c.QueueChanged(false)
+	if s := r.c.Status(); s.State != StateRunning {
+		t.Fatalf("re-armed while running: %+v", s)
+	}
+	if _, ok := r.c.Cancel("x"); ok {
+		t.Fatal("cancel reported success while running")
+	}
+	if _, err := r.c.Now(Shutdown, "x"); !errors.Is(err, ErrRunning) {
+		t.Fatalf("now while running: %v", err)
+	}
+	if _, err := r.c.Arm(Shutdown, "x", true); !errors.Is(err, ErrRunning) {
+		t.Fatalf("arm while running: %v", err)
+	}
+	close(bx.release)
+	r.waitState(t, StateFired)
+	select {
+	case r.tick <- time.Now():
+		t.Fatal("a second countdown is running")
+	case <-time.After(50 * time.Millisecond):
+	}
+	bx.mu.Lock()
+	defer bx.mu.Unlock()
+	if bx.runs != 1 {
+		t.Fatalf("ran %d times", bx.runs)
+	}
+}

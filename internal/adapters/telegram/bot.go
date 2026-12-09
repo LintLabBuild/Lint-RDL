@@ -399,8 +399,9 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 		b.reply(ctx, chat, joinCapped(lines, maxMessage))
 	case "wait", "add-batch":
 		b.reply(ctx, chat, "Not available in chat. Progress messages update by themselves.")
-	case "whendone", "power", "cancelpower":
-		b.powerCommand(ctx, chat, pu, name, args)
+	case "whendone", "power", "cancelpower", "when-done", "cancel-power":
+		// The dispatcher's spellings go through the same Confirm flow.
+		b.powerCommand(ctx, chat, pu, strings.ReplaceAll(name, "-", ""), args)
 	default:
 		if !slices.Contains(command.Names, name) {
 			b.reply(ctx, chat, "Unknown command. /help")

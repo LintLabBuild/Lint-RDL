@@ -757,7 +757,9 @@
       b.hidden = false;
     } else {
       b.hidden = true;
-      if (prev && (prev.state === 'countdown' || prev.state === 'armed') && st.message) toast(st.message, st.state === 'failed');
+      const wasPending = prev && (prev.state === 'countdown' || prev.state === 'armed' || prev.state === 'running');
+      if (st.state === 'running') toast(st.message, false);
+      else if (wasPending && st.message) toast(st.message, st.state === 'failed');
       else if (st.state === 'failed') toast(st.message, true);
     }
   }

@@ -44,3 +44,25 @@ func TestLinuxExecutorCommands(t *testing.T) {
 		t.Fatal("no systemctl accepted")
 	}
 }
+
+// A systemctl planted in an early PATH folder is not used when the
+// standard one exists; a PATH lookup must give an absolute path.
+func TestFindSystemctlPrefersStandardPath(t *testing.T) {
+	dir := t.TempDir()
+	fake := filepath.Join(dir, "systemctl")
+	os.WriteFile(fake, []byte("#!/bin/sh\n"), 0o700)
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	p, err := findSystemctl(func(p string) bool { return p == "/bin/systemctl" })
+	if err != nil || p != "/bin/systemctl" {
+		t.Fatalf("got %q %v", p, err)
+	}
+	p, err = findSystemctl(func(string) bool { return false })
+	if err != nil || p != fake {
+		t.Fatalf("fallback: %q %v", p, err)
+	}
+	t.Setenv("PATH", ".")
+	t.Chdir(dir)
+	if p, err := findSystemctl(func(string) bool { return false }); err == nil {
+		t.Fatalf("relative PATH entry accepted: %q", p)
+	}
+}

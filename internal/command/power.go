@@ -52,6 +52,9 @@ func (d *Dispatcher) runPower(name string, c Command) Result {
 	switch name {
 	case "cancel-power":
 		st, was := d.Power.Cancel(c.Identity.ID)
+		if !was && st.State == power.StateRunning {
+			return bad(st, fmt.Errorf("too late to cancel: the PC is going to %s right now", st.Action.Verb()))
+		}
 		if !was {
 			return ok(power.Status{State: st.State, Countdown: st.Countdown, Message: "No power action was set."})
 		}
