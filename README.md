@@ -6,7 +6,7 @@ Downloads that survive network drops, crashes and reboots, check themselves
 when they finish, and can be started from the terminal, a browser, your phone
 or an AI agent. Built for Windows and Linux.
 
-![The rdl web UI](docs/tasks/04b-ui-polish/screenshots/desktop-light.png)
+![The rdl web UI](docs/tasks/04c-ui-motion/screenshots/desktop-light.png)
 
 ---
 
@@ -38,7 +38,7 @@ rest**, and that I can trust with a 30 GB file on a bad connection.
 | **Browser extension** | Chrome, Edge, Brave and Firefox: click a download as usual and rdl takes it over, shows what it is and suggests the folder. On GitHub, **Download with rdl** next to **Code** clones the repository. No port is opened (native messaging). [docs/BROWSER.md](docs/BROWSER.md) |
 | **Safe by default** | Never runs what it downloads. Never fetches from your private network. Never writes outside your chosen folders. |
 | **Runs in the background** | `rdl serve` keeps downloading with no window open and starts at login (`rdl serve --install`). Every `rdl` command, and your AI agent, then controls that one service: pause, cancel or add jobs from any terminal. |
-| **Web UI, also on your phone** | `rdl web open` and the service's UI opens in your browser: live progress, add a link (it shows what the link is, then suggests the folder), pause, move. From a phone through Tailscale with a password. Locked down: local only by default, strict CSP, CSRF and Host checks. [Screenshots](docs/tasks/04-web-ui/) |
+| **Web UI, also on your phone** | `rdl web open` and the service's UI opens in your browser: live progress with moving stripes, add a link (it shows what the link is, then suggests the folder), pause, move; every button explains itself. Colours are easy to change ([THEMING.md](docs/THEMING.md)). From a phone through Tailscale with a password. Locked down: local only by default, strict CSP, CSRF and Host checks. [Screenshots and video](docs/tasks/04c-ui-motion/) |
 | **AI agents (MCP)** | `rdl mcp` lets Claude Code or any MCP agent download a whole model set in 3 calls (add_batch → wait → list), verified, without babysitting. With `rdl serve` running, downloads continue after the agent closes. [docs/MCP.md](docs/MCP.md) |
 | **Same on Windows and Linux** | One small binary with no dependencies. Keeps the PC awake while downloading. |
 

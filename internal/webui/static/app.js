@@ -3,6 +3,7 @@
 // the server goes in with textContent (file names and links are untrusted).
 (function () {
   const $ = (s, el) => (el || document).querySelector(s);
+  const SVGNS = 'http://www.w3.org/2000/svg';
 
   // h('div', {class: 'x', onclick: fn, title: 't'}, child, 'text', ...)
   function h(tag, attrs, ...kids) {
@@ -20,21 +21,134 @@
     }
     return el;
   }
+  // An inline SVG from a list of [tag, attrs] or path strings, built with
+  // DOM calls (never parsed from markup).
+  function svg(spec, cls, viewBox) {
+    const s = document.createElementNS(SVGNS, 'svg');
+    s.setAttribute('viewBox', viewBox || '0 0 24 24');
+    s.setAttribute('aria-hidden', 'true');
+    if (cls) s.setAttribute('class', cls);
+    for (const part of spec) {
+      const [tag, a] = typeof part === 'string' ? ['path', part] : part;
+      const el = document.createElementNS(SVGNS, tag);
+      if (typeof a === 'string') el.setAttribute('d', a);
+      else for (const [k, v] of Object.entries(a)) el.setAttribute(k, String(v));
+      s.append(el);
+    }
+    return s;
+  }
   function folderIcon() {
-    const ns = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('viewBox', '0 0 20 20');
-    svg.setAttribute('class', 'folder-icon');
-    svg.setAttribute('aria-hidden', 'true');
-    const path = document.createElementNS(ns, 'path');
-    path.setAttribute('d', 'M2.5 5.5a1.5 1.5 0 0 1 1.5-1.5h3.6l1.8 2h6.6a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5z');
-    svg.append(path);
-    return svg;
+    return svg(['M2.5 5.5a1.5 1.5 0 0 1 1.5-1.5h3.6l1.8 2h6.6a1.5 1.5 0 0 1 1.5 1.5v7a1.5 1.5 0 0 1-1.5 1.5H4a1.5 1.5 0 0 1-1.5-1.5z'], 'folder-icon', '0 0 20 20');
   }
   // replaceChildren turns null into the text "null": drop empty slots first.
   const fill = (el, ...kids) => el.replaceChildren(...kids.flat().filter((k) => k !== null && k !== undefined && k !== false));
   // A one-line text that ends with "…" when too long, full text on hover.
   const ell = (text, cls, tag) => h(tag || 'span', { class: 'ellipsis ' + (cls || ''), title: text }, text);
+
+  // ---- icons: one style (24-unit grid, 2 px round strokes) ----
+  const UI = {
+    pause: ['M9 5.5v13', 'M15 5.5v13'],
+    play: ['M8 5.3v13.4a.6.6 0 0 0 .9.5l10.4-6.7a.6.6 0 0 0 0-1L8.9 4.8a.6.6 0 0 0-.9.5z'],
+    rotate: ['M19.5 12a7.5 7.5 0 1 1-2.6-5.7', 'M19.5 4.5v4h-4'],
+    folderMove: ['M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.2h8a1.5 1.5 0 0 1 1.5 1.5v8.3a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z', 'M9 14h6.5m0 0-2.2-2.2m2.2 2.2-2.2 2.2'],
+    folderOpen: ['M3.5 18V7.5A1.5 1.5 0 0 1 5 6h4l2 2.2h6.5A1.5 1.5 0 0 1 19 9.7V11', 'M3.5 18l2.6-6a1.5 1.5 0 0 1 1.4-1h12.3a1 1 0 0 1 .9 1.4L18.3 18a1.5 1.5 0 0 1-1.4 1H4.5a1 1 0 0 1-1-1z'],
+    folderPlus: ['M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.2h8a1.5 1.5 0 0 1 1.5 1.5v8.3a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5z', 'M12 11v5.5M9.25 13.75h5.5'],
+    layers: ['M12 4l8.5 4.5L12 13 3.5 8.5z', 'M3.5 12.5L12 17l8.5-4.5', 'M3.5 16.5L12 21l8.5-4.5'],
+    x: ['M6.5 6.5l11 11', 'M17.5 6.5l-11 11'],
+    broom: ['M20 4l-6.5 6.5', 'M11.2 8.8l4 4', 'M11.2 8.8L5.5 13a1 1 0 0 0-.1 1.5l4.1 4.1a1 1 0 0 0 1.5-.1l4.2-5.7', 'M8 16l-1.8 1.8M10.3 17.8l-1.5 1.7'],
+    eye: ['M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z', ['circle', { cx: 12, cy: 12, r: 3 }]],
+    eyeOff: ['M4 4l16 16', 'M9.9 5.8A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.6 3.4M14.1 14.2A3 3 0 0 1 9.8 9.9M6.6 6.9C4 8.6 2.5 12 2.5 12S6 18.5 12 18.5a9 9 0 0 0 4.5-1.2'],
+    download: ['M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5', 'M5 20h14'],
+    check: ['M5 12.5l4.5 4.5L19 7.5'],
+    chevRight: ['M10 7l5 5-5 5'],
+    more: [['circle', { cx: 6, cy: 12, r: 1.2 }], ['circle', { cx: 12, cy: 12, r: 1.2 }], ['circle', { cx: 18, cy: 12, r: 1.2 }]],
+    plus: ['M12 5.5v13M5.5 12h13'],
+  };
+  const icon = (name) => { const s = svg(UI[name], 'i'); s.setAttribute('data-icon', name); return s; };
+
+  // A button that explains itself: icon + label, a tooltip (data-tip) on
+  // hover and keyboard focus, and the same words in its accessible name.
+  function btn(o) {
+    return h('button', {
+      type: 'button', id: o.id, class: 'btn ' + (o.cls || ''), 'data-act': o.act,
+      'data-tip': o.tip, 'data-tip-title': o.label, 'aria-label': o.label + ': ' + o.tip, disabled: o.disabled,
+      onclick: o.onclick,
+    }, icon(o.icon), o.iconOnly ? null : h('span', {}, o.label));
+  }
+
+  // ---- motion helpers (durations come from theme.css) ----
+  const reduceMQ = matchMedia('(prefers-reduced-motion: reduce)');
+  const phoneMQ = matchMedia('(max-width: 760px)');
+  const motionOK = () => !reduceMQ.matches;
+  function token(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+  function dur(name) {
+    const v = token(name);
+    const n = parseFloat(v);
+    if (!isFinite(n)) return 0;
+    return /ms$/.test(v) ? n : n * 1000;
+  }
+  const ease = () => token('--ease-out') || 'ease-out';
+  const easeIO = () => token('--ease-in-out') || 'ease-in-out';
+
+  // A new row expands and slides down into place.
+  function animateIn(el) {
+    if (!motionOK() || !el.offsetParent) return;
+    el.classList.add('enter');
+    const cs = getComputedStyle(el);
+    const a = el.animate([
+      { height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0, transform: 'translateY(-10px)' },
+      { height: el.offsetHeight + 'px', paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom, opacity: 1, transform: 'none' },
+    ], { duration: dur('--dur-slow'), easing: ease() });
+    const end = () => el.classList.remove('enter');
+    a.onfinish = end;
+    a.oncancel = end;
+  }
+  // A row collapses and goes away.
+  function leave(el) {
+    if (el.classList.contains('leaving')) return;
+    if (!motionOK() || !el.offsetParent) { el.remove(); return; }
+    el.classList.add('leaving');
+    const cs = getComputedStyle(el);
+    const a = el.animate([
+      { height: el.offsetHeight + 'px', paddingTop: cs.paddingTop, paddingBottom: cs.paddingBottom, opacity: 1 },
+      { height: '0px', paddingTop: '0px', paddingBottom: '0px', opacity: 0 },
+    ], { duration: dur('--dur'), easing: easeIO(), fill: 'forwards' });
+    a.onfinish = () => el.remove();
+    a.oncancel = () => el.remove();
+  }
+  function bump(el) {
+    if (!el || !motionOK()) return;
+    el.classList.remove('bump');
+    void el.offsetWidth;
+    el.classList.add('bump');
+  }
+  // Update an element in place from a freshly built copy, so running CSS
+  // animations (the moving stripes) and transitions (bar width) carry on.
+  // Buttons are matched by their action (data-act); a different action
+  // gets a new element. Event handlers look the job up by id at click time.
+  const KEEP = ['enter', 'leaving'];
+  const refit = new Set(); // path elements morph changed: fitted again by refitPaths
+  function morph(a, b) {
+    if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName ||
+      (a.nodeType === 1 && a.getAttribute('data-act') !== b.getAttribute('data-act'))) { a.replaceWith(b); return; }
+    if (a.nodeType === 3) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
+    if (a.nodeType !== 1) return;
+    // A path that didn't change keeps its fitted text: measuring it again on
+    // every progress event would force a layout per row.
+    if (a.classList.contains('tail-path')) {
+      if (a.getAttribute('data-path') === b.getAttribute('data-path') && a.hasAttribute('data-raw') === b.hasAttribute('data-raw')) return;
+      refit.add(a);
+    }
+    const kept = KEEP.filter((c) => a.classList.contains(c));
+    for (const at of [...a.attributes]) if (at.name !== 'style' && !b.hasAttribute(at.name)) a.removeAttribute(at.name);
+    for (const at of [...b.attributes]) if (at.name !== 'style' && a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
+    for (const c of kept) a.classList.add(c);
+    if (a.style && a.style.cssText !== b.style.cssText) a.style.cssText = b.style.cssText;
+    const ak = [...a.childNodes];
+    const bk = [...b.childNodes];
+    for (let i = 0; i < bk.length; i++) { if (i < ak.length) morph(ak[i], bk[i]); else a.append(bk[i]); }
+    for (let i = bk.length; i < ak.length; i++) ak[i].remove();
+  }
 
   // ---- formatting ----
   function bytes(n) {
@@ -88,6 +202,62 @@
     toastTimer = setTimeout(() => { t.hidden = true; }, isError ? 7000 : 4500);
   }
 
+  // ---- tooltips: one element, shown on hover (after a short delay) and
+  // at once on keyboard focus; Escape, scrolling or a click hide it ----
+  function setupTips() {
+    const tip = $('#tip');
+    let timer = 0;
+    let anchor = null;
+    let pending = null;
+    let lastPointer = 0;
+    const place = (el) => {
+      const host = el.closest('dialog') || document.body;
+      if (tip.parentElement !== host) host.append(tip);
+      const desc = el.getAttribute('data-tip');
+      const title = el.getAttribute('data-tip-title');
+      fill(tip, title ? h('strong', {}, title) : null, h('span', {}, desc));
+      tip.hidden = false;
+      tip.classList.remove('show');
+      const r = el.getBoundingClientRect();
+      const tr = tip.getBoundingClientRect();
+      let top = r.top - tr.height - 8;
+      if (top < 8) top = r.bottom + 8;
+      const left = Math.max(8, Math.min(r.left + r.width / 2 - tr.width / 2, window.innerWidth - tr.width - 8));
+      tip.style.left = Math.round(left) + 'px';
+      tip.style.top = Math.round(top) + 'px';
+      anchor = el;
+      el.setAttribute('aria-describedby', 'tip');
+      requestAnimationFrame(() => { if (anchor === el) tip.classList.add('show'); });
+    };
+    const hide = () => {
+      clearTimeout(timer);
+      pending = null;
+      if (anchor) anchor.removeAttribute('aria-describedby');
+      anchor = null;
+      tip.classList.remove('show');
+      tip.hidden = true;
+    };
+    document.addEventListener('pointerover', (e) => {
+      if (e.pointerType === 'touch') return;
+      const el = e.target.closest ? e.target.closest('[data-tip]') : null;
+      if (el && (el === anchor || el === pending)) return;
+      hide();
+      if (!el) return;
+      pending = el;
+      timer = setTimeout(() => { pending = null; if (el.isConnected) place(el); }, dur('--dur-tip-delay'));
+    });
+    document.addEventListener('pointerdown', () => { lastPointer = Date.now(); hide(); });
+    document.addEventListener('focusin', (e) => {
+      const el = e.target.closest ? e.target.closest('[data-tip]') : null;
+      hide();
+      if (el && Date.now() - lastPointer > 400) place(el);
+    });
+    document.addEventListener('focusout', hide);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') hide(); });
+    window.addEventListener('scroll', hide, true);
+    window.addEventListener('resize', hide);
+  }
+
   // ---- accent colour ----
   const ACCENTS = [['Blue', '#2f6fd6'], ['Teal', '#0f7f86'], ['Green', '#2e7d4f'], ['Purple', '#6a4fd0'],
     ['Rose', '#c03d68'], ['Orange', '#c2600f'], ['Graphite', '#4b5563']];
@@ -105,7 +275,7 @@
   function renderSwatches() {
     const cur = getAccent().toLowerCase();
     const box = $('#swatches');
-    fill(box, 
+    fill(box,
       h('button', { type: 'button', class: 'swatch system', title: 'System accent', 'aria-label': 'System accent', 'aria-pressed': String(!cur), onclick: () => setAccent('') }, 'Auto'),
       ...ACCENTS.map(([name, hex]) => {
         const b = h('button', { type: 'button', class: 'swatch', title: name, 'aria-label': name, 'aria-pressed': String(cur === hex), onclick: () => setAccent(hex) });
@@ -125,14 +295,64 @@
   }
 
   // ---- views ----
+  const VIEWS = ['downloads', 'finished', 'folders'];
   function show(view) {
-    for (const t of document.querySelectorAll('.tab')) {
+    if (!VIEWS.includes(view)) view = 'downloads';
+    document.body.dataset.view = view;
+    for (const t of document.querySelectorAll('.nav-item[data-view]')) {
       if (t.dataset.view === view) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
     }
-    $('#view-downloads').hidden = view !== 'downloads';
+    $('#view-downloads').hidden = view === 'folders';
     $('#view-folders').hidden = view !== 'folders';
     if (view === 'folders') loadFolders();
-    if (location.hash !== '#' + view) history.replaceState(null, '', view === 'downloads' ? '/' : '#' + view);
+    const hash = view === 'downloads' ? '' : '#' + view;
+    if (location.hash !== hash) history.replaceState(null, '', hash || '/');
+  }
+
+  // ---- sections: on a phone, Queue and Finished fold away (remembered) ----
+  function store(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* blocked */ } }
+  function load(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function setupSections() {
+    for (const sec of document.querySelectorAll('.group[data-section]')) {
+      const key = 'rdl.collapsed.' + sec.dataset.section;
+      const toggle = sec.querySelector('.group-toggle');
+      const body = sec.querySelector('.group-body');
+      // Only a phone folds sections. On a desktop each view shows one
+      // section, so the title is not a control there: no tab stop and no
+      // aria-expanded (it would announce a toggle that does nothing).
+      const mode = () => {
+        if (phoneMQ.matches) {
+          toggle.removeAttribute('tabindex');
+          toggle.setAttribute('aria-expanded', String(!sec.classList.contains('collapsed') && !sec.classList.contains('collapsing')));
+        } else {
+          toggle.setAttribute('tabindex', '-1');
+          toggle.removeAttribute('aria-expanded');
+        }
+      };
+      const set = (c) => {
+        sec.classList.toggle('collapsed', c);
+        sec.classList.remove('collapsing');
+        mode();
+      };
+      set(load(key) === '1');
+      phoneMQ.addEventListener('change', mode);
+      toggle.addEventListener('click', () => {
+        if (!phoneMQ.matches) return;
+        const c = !sec.classList.contains('collapsed') && !sec.classList.contains('collapsing');
+        store(key, c ? '1' : '0');
+        for (const a of body.getAnimations()) a.cancel();
+        if (!motionOK()) { set(c); return; }
+        if (c) {
+          toggle.setAttribute('aria-expanded', 'false');
+          sec.classList.add('collapsing');
+          const a = body.animate([{ height: body.offsetHeight + 'px' }, { height: '0px' }], { duration: dur('--dur-slow'), easing: easeIO() });
+          a.onfinish = () => set(true);
+        } else {
+          set(false);
+          body.animate([{ height: '0px' }, { height: body.offsetHeight + 'px' }], { duration: dur('--dur-slow'), easing: easeIO() });
+        }
+      });
+    }
   }
 
   // ---- file-type icons (inline SVG, drawn with DOM calls) ----
@@ -155,6 +375,7 @@
     program: [['rect', { x: 3, y: 4.5, width: 18, height: 15, rx: 2 }], ['path', 'M3 8.5h18M7 12.5l2.5 2-2.5 2M12 16.5h4']],
     repository: [['circle', { cx: 7, cy: 5.5, r: 2 }], ['circle', { cx: 7, cy: 18.5, r: 2 }], ['circle', { cx: 17, cy: 7.5, r: 2 }], ['path', 'M7 7.5v9M17 9.5c0 4-4 4-8.5 7.5']],
     other: [['path', 'M6 3h8l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM14 3v4h4']],
+    done: [['path', 'M5 12.5l4.5 4.5L19 7.5']],
   };
   function fileKind(j) {
     if (j.kind === 'git') return 'repository';
@@ -164,18 +385,8 @@
     for (const [k, list] of Object.entries(EXT)) if (list.split(' ').includes(ext)) return k;
     return 'other';
   }
-  function kindIcon(kind) {
-    const ns = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(ns, 'svg');
-    svg.setAttribute('viewBox', '0 0 24 24');
-    svg.setAttribute('aria-hidden', 'true');
-    for (const [tag, a] of ICONS[kind] || ICONS.other) {
-      const el = document.createElementNS(ns, tag);
-      if (typeof a === 'string') el.setAttribute('d', a);
-      else for (const [k, v] of Object.entries(a)) el.setAttribute(k, String(v));
-      svg.append(el);
-    }
-    return h('span', { class: 'kind-icon', 'data-kind': kind, title: kind[0].toUpperCase() + kind.slice(1) }, svg);
+  function kindIcon(kind, shown) {
+    return h('span', { class: 'kind-icon', 'data-kind': kind, title: kind[0].toUpperCase() + kind.slice(1) }, svg(ICONS[shown || kind] || ICONS.other));
   }
 
   // ---- paths relative to the save folders ----
@@ -227,7 +438,7 @@
     }
     // Only the last segment is left: it stays, and CSS cuts its end.
   }
-  const pathEl = (p, prefix, raw) => {
+  function pathSegs(p, raw) {
     let segs, j;
     if (raw || relPath(p) === p) {
       j = sepOf(p);
@@ -237,16 +448,35 @@
       j = ' › ';
       segs = relPath(p).split(j);
     }
-    const el = h('span', { class: 'tail-path', title: p }, h('span', {}, segs.join(j)));
-    pathParts.set(el, { segs, join: j });
+    return { segs, join: j };
+  }
+  const pathEl = (p, prefix, raw) => {
+    const pp = pathSegs(p, raw);
+    const el = h('span', { class: 'tail-path', title: p, 'data-path': p, 'data-raw': raw || undefined }, h('span', {}, pp.segs.join(pp.join)));
+    pathParts.set(el, pp);
     if (pathRO) pathRO.observe(el);
     return prefix ? h('span', { class: 'where' }, h('span', { class: 'where-to' }, prefix), el) : el;
   };
+  // Morphing put a new path into a kept path element: fit those again.
+  function refitPaths() {
+    const els = [...refit];
+    refit.clear();
+    for (const el of els) {
+      pathParts.set(el, pathSegs(el.getAttribute('data-path'), el.hasAttribute('data-raw')));
+      if (pathRO) pathRO.observe(el);
+      fitPath(el);
+    }
+  }
 
   // ---- queue ----
   const jobs = new Map();
   const whyText = new Map();
   const openRows = new Set(); // compact rows whose actions are shown on a phone
+  // Jobs kept in the queue for a moment so their change can be seen: a
+  // finished download shows "Done" before it moves to Finished; a cancelled
+  // one turns red before it collapses. id → {kind, job}
+  const holds = new Map();
+  let rendered = false;
   const STATE = {
     queued: 'Queued', running: 'Downloading', retrying: 'Retrying', paused: 'Paused',
     'paused-disk': 'Waiting for space', 'paused-nodir': 'Folder missing', verifying: 'Verifying',
@@ -256,30 +486,91 @@
   const FINISHED = ['done', 'cancelled'];
   const isFinished = (j) => FINISHED.includes(j.state);
 
+  // Every job action: label, icon, what it does (tooltip), look.
+  const ACT = {
+    pause: { label: 'Pause', icon: 'pause', tip: 'Stop for now. Keeps what is downloaded; Resume continues from there.' },
+    resume: { label: 'Resume', icon: 'play', tip: 'Continue from where it stopped.', cls: 'accent' },
+    retry: { label: 'Retry', icon: 'rotate', tip: 'Try this download again.', cls: 'accent' },
+    cancel: { label: 'Cancel', icon: 'x', tip: 'Stop this download and delete the partial file.', cls: 'danger' },
+    move: { label: 'Move…', icon: 'folderMove', tip: 'Move the file to another folder. rdl suggests that folder next time.' },
+    why: { label: 'Why here?', icon: 'eye', tip: 'Show why rdl chose this folder.', cls: 'quiet' },
+    hidewhy: { label: 'Hide why', icon: 'eyeOff', tip: 'Hide the explanation.', cls: 'quiet' },
+    clear: { label: 'Clear', icon: 'broom', tip: 'Clear from the list.' },
+    cleardone: { label: 'Clear', icon: 'broom', tip: 'Clear from the list. The file stays where it is.' },
+  };
+  function actBtn(kind, id, extraCls) {
+    const a = ACT[kind];
+    return btn({ act: kind, label: a.label, icon: a.icon, tip: a.tip, cls: 'small ' + (a.cls || '') + ' ' + (extraCls || ''), onclick: () => doAct(kind, id) });
+  }
+  function doAct(kind, id) {
+    const j = jobs.get(id);
+    if (!j) return;
+    if (kind === 'cancel') return cancelJob(id);
+    if (kind === 'move') return openBrowse({ title: 'Move ' + j.name, action: 'Move here', start: j.dir, onPick: (p) => act('move', j, [p]) });
+    if (kind === 'hidewhy') { whyText.delete(id); return renderQueue(); }
+    if (kind === 'clear' || kind === 'cleardone') return act('remove', j);
+    return act(kind, j);
+  }
+
   function upsert(j) {
     if (!j || !j.id) return;
     const prev = jobs.get(j.id);
     jobs.set(j.id, j);
-    const old = document.getElementById('job-' + j.id);
-    if (old && prev && isFinished(prev) === isFinished(j)) old.replaceWith(jobEl(j)); else renderQueue();
-    $('#queue-count').textContent = countText();
-  }
-  function countText() {
-    let active = 0;
-    for (const j of jobs.values()) if (ACTIVE.includes(j.state)) active++;
-    return jobs.size ? (active ? active + ' active · ' : '') + jobs.size + ' total' : '';
+    // Finished while on screen: show "Done" in place, then move it.
+    if (prev && !isFinished(prev) && j.state === 'done' && !holds.has(j.id) && motionOK()) {
+      const li = $('#queue > #job-' + CSS.escape(j.id));
+      if (li && li.offsetParent) {
+        holds.set(j.id, { kind: 'finish' });
+        setTimeout(() => { holds.delete(j.id); renderQueue(); bump($('#nav-finished-count')); }, dur('--dur-done'));
+      }
+    }
+    renderQueue();
   }
   function renderQueue() {
     const list = [...jobs.values()].sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
-    const open = list.filter((j) => !isFinished(j));
-    const fin = list.filter(isFinished);
-    fill($('#queue'), ...open.map(jobEl));
-    fill($('#finished'), ...fin.map(jobEl));
-    $('#queue-idle').hidden = open.length > 0 || fin.length === 0;
-    $('#finished-head').hidden = fin.length === 0;
-    $('#finished-count').textContent = '(' + fin.length + ')';
+    const open = [];
+    const fin = [];
+    for (const j of list) {
+      const hold = holds.get(j.id);
+      if (hold) open.push(hold.kind === 'cancel' ? hold.job : j);
+      else if (isFinished(j)) fin.push(j);
+      else open.push(j);
+    }
+    const entered = reconcile($('#queue'), open, true).concat(reconcile($('#finished'), fin, false));
+    if (rendered) for (const el of entered) animateIn(el);
+    rendered = true;
+    const active = open.filter((j) => ACTIVE.includes(j.state)).length;
+    const real = list.filter((j) => !isFinished(j)).length;
+    $('#queue-count').textContent = open.length ? String(open.length) : '';
+    $('#queue-sub').textContent = active ? active + ' active' : '';
+    $('#finished-count').textContent = fin.length ? String(fin.length) : '';
+    $('#nav-queue-count').textContent = real ? String(real) : '';
+    $('#nav-finished-count').textContent = fin.length ? String(fin.length) : '';
+    $('#queue-idle').hidden = open.length > 0 || list.length === 0;
     $('#queue-empty').hidden = list.length > 0;
-    $('#queue-count').textContent = countText();
+    $('#finished-empty').hidden = fin.length > 0;
+  }
+  // Bring a list in line with `arr` (in order): existing rows are updated
+  // in place, new rows are returned (to animate in), missing rows collapse.
+  function reconcile(listEl, arr, inQueue) {
+    const have = new Map();
+    for (const li of listEl.children) if (!li.classList.contains('leaving')) have.set(li.id, li);
+    const keep = new Set();
+    const entered = [];
+    let prev = null;
+    for (const j of arr) {
+      const id = 'job-' + j.id;
+      const fresh = jobEl(j, inQueue);
+      let el = have.get(id);
+      if (el) { morph(el, fresh); refitPaths(); } else { el = fresh; entered.push(el); }
+      keep.add(id);
+      let want = prev ? prev.nextSibling : listEl.firstChild;
+      while (want && want !== el && want.classList.contains('leaving')) want = want.nextSibling;
+      if (want !== el) listEl.insertBefore(el, want);
+      prev = el;
+    }
+    for (const [id, li] of have) if (!keep.has(id)) leave(li);
+    return entered;
   }
   async function refresh() {
     const r = await cmd('list');
@@ -293,18 +584,38 @@
     const r = await cmd(name, [j.id].concat(args || []));
     if (!r.ok) { toast(r.message, true); return r; }
     if (name === 'remove') { jobs.delete(j.id); whyText.delete(j.id); openRows.delete(j.id); renderQueue(); }
-    else if (name === 'why') { whyText.set(j.id, r.data || {}); upsert(jobs.get(j.id)); }
+    else if (name === 'why') { whyText.set(j.id, r.data || {}); renderQueue(); }
     else if (name === 'move') { upsert(r.data); toast('Moved to ' + relPath(r.data.dir) + '. rdl will suggest that folder next time.'); }
     else { const s = await cmd('status', [j.id]); if (s.ok) upsert(s.data); }
     return r;
   }
 
-  function jobEl(j) {
+  // Cancel: the row turns red for a moment, then collapses; the job then
+  // shows under Finished as "Cancelled".
+  async function cancelJob(id) {
+    const j = jobs.get(id);
+    if (!j || holds.has(id)) return;
+    holds.set(id, { kind: 'cancel', job: j });
+    renderQueue();
+    const t0 = performance.now();
+    const r = await cmd('cancel', [id]);
+    if (!r.ok) { holds.delete(id); renderQueue(); toast(r.message, true); return; }
+    const wait = Math.max(0, dur('--dur-slow') * 1.5 - (performance.now() - t0));
+    setTimeout(async () => {
+      const s = await cmd('status', [id]);
+      holds.delete(id);
+      if (s.ok) jobs.set(id, s.data);
+      renderQueue();
+    }, wait);
+  }
+
+  function jobEl(j, inQueue) {
+    const hold = holds.get(j.id);
     const st = j.state;
     const size = j.expected_size;
     const done = st === 'done';
     const where = j.final_path || j.dir || '';
-    const pill = h('span', { class: 'pill ' + st }, STATE[st] || st);
+    const pill = h('span', { class: 'pill ' + st }, done ? icon('check') : null, STATE[st] || st);
 
     const msgs = [];
     if (j.error && (st === 'failed' || st === 'retrying' || st.startsWith('paused-'))) msgs.push(h('p', { class: 'job-msg error' }, j.error));
@@ -312,19 +623,18 @@
     const w = whyText.get(j.id);
     if (w) msgs.push(h('p', { class: 'job-why' }, (w.reason || 'No suggestion was used: the folder was chosen directly, or it is the default folder.')));
 
-    const B = (label, fn, cls, title) => h('button', { type: 'button', class: 'btn small ' + (cls || ''), title, onclick: fn }, label);
     const actions = [];
-    if (ACTIVE.includes(st)) actions.push(B('Pause', () => act('pause', j)), B('Cancel', () => act('cancel', j), 'danger', 'Stop this download and delete the partial file'));
-    if (st === 'paused') actions.push(B('Resume', () => act('resume', j), 'primary'), B('Cancel', () => act('cancel', j), 'danger', 'Stop this download and delete the partial file'));
-    if (st === 'failed') actions.push(B('Retry', () => act('retry', j), 'primary'));
-    if (done) actions.push(B('Move…', () => openBrowse({ title: 'Move ' + j.name, action: 'Move here', start: j.dir, onPick: (p) => act('move', j, [p]) })));
-    if (where) actions.push(B(w ? 'Hide why' : 'Why here?', () => { if (w) { whyText.delete(j.id); upsert(j); } else act('why', j); }, 'quiet', 'Why rdl saved it in this folder'));
-    if (done || st === 'failed' || st === 'cancelled') {
-      actions.push(B('Clear', () => act('remove', j), 'danger', done ? 'Clear from the list. The file stays where it is.' : 'Clear from the list'));
+    if (!hold) {
+      if (ACTIVE.includes(st)) actions.push(actBtn('pause', j.id), actBtn('cancel', j.id));
+      if (st === 'paused') actions.push(actBtn('resume', j.id), actBtn('cancel', j.id));
+      if (st === 'failed') actions.push(actBtn('retry', j.id));
+      if (done) actions.push(actBtn('move', j.id));
+      if (where) actions.push(actBtn(w ? 'hidewhy' : 'why', j.id));
+      if (done || st === 'failed' || st === 'cancelled') actions.push(actBtn(done ? 'cleardone' : 'clear', j.id));
     }
     const actionsEl = actions.length ? h('div', { class: 'job-actions' }, ...actions) : null;
 
-    if (isFinished(j)) {
+    if (isFinished(j) && !inQueue) {
       const open = openRows.has(j.id);
       // Toggled in place (not re-rendered) so keyboard focus stays on "⋯";
       // Tab then reaches the actions, Escape closes them again.
@@ -333,8 +643,9 @@
         li.classList.toggle('open', on);
         li.querySelector('.more-btn').setAttribute('aria-expanded', String(on));
       };
-      const more = h('button', { type: 'button', class: 'btn small more-btn', 'aria-expanded': String(open), 'aria-label': 'Actions for ' + (j.name || 'this download'), title: 'Actions',
-        onclick: (e) => setOpen(e.currentTarget.closest('li'), !openRows.has(j.id)) }, '⋯');
+      const more = h('button', { type: 'button', class: 'btn small icon-only more-btn', 'data-act': 'more', 'aria-expanded': String(open),
+        'aria-label': 'Actions for ' + (j.name || 'this download'), 'data-tip': 'Show Move, Why here? and Clear', 'data-tip-title': 'Actions',
+        onclick: (e) => setOpen(e.currentTarget.closest('li'), !openRows.has(j.id)) }, icon('more'));
       const sz = j.kind === 'git' ? (j.file_count ? j.file_count + ' files' : 'cloned') : (done ? bytes(size > 0 ? size : j.downloaded) : '');
       return h('li', { class: 'job compact' + (open ? ' open' : ''), id: 'job-' + j.id,
         onkeydown: (e) => {
@@ -349,11 +660,12 @@
         pill, more, actionsEl, ...msgs);
     }
 
-    const pct = size > 0 ? Math.min(100, (j.downloaded / size) * 100) : -1;
-    const bar = h('div', { class: 'bar' + (pct < 0 && st === 'running' ? ' indeterminate' : ''), role: 'progressbar',
-      'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct >= 0 ? Math.round(pct) : undefined }, h('span'));
+    const pct = done ? 100 : size > 0 ? Math.min(100, (j.downloaded / size) * 100) : -1;
+    const barState = done ? 'done' : st === 'paused' || st === 'paused-disk' || st === 'paused-nodir' ? 'paused' : st;
+    const bar = h('div', { class: 'bar ' + barState + (pct < 0 && st === 'running' ? ' indeterminate' : ''), role: 'progressbar',
+      'aria-label': 'Progress', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct >= 0 ? Math.round(pct) : undefined }, h('span'));
     if (pct >= 0) bar.firstChild.style.width = pct.toFixed(1) + '%';
-    else if (st !== 'running') bar.firstChild.style.width = '0';
+    else bar.firstChild.style.width = st === 'running' ? '100%' : '0%';
 
     const rate = [];
     if (st === 'running' && j.speed > 0) rate.push(bytes(j.speed) + '/s');
@@ -364,10 +676,12 @@
     }
     let amount;
     if (j.kind === 'git') amount = 'Git clone';
+    else if (done) amount = bytes(size > 0 ? size : j.downloaded) + ' · done';
     else amount = size > 0 ? bytes(j.downloaded) + ' of ' + bytes(size) + ' · ' + Math.floor(pct) + '%' : bytes(j.downloaded);
 
-    return h('li', { class: 'job', id: 'job-' + j.id },
-      kindIcon(fileKind(j)),
+    const cls = 'job' + (hold && hold.kind === 'finish' ? ' finishing' : '') + (hold && hold.kind === 'cancel' ? ' cancelling' : '');
+    return h('li', { class: cls, id: 'job-' + j.id },
+      kindIcon(fileKind(j), hold && hold.kind === 'finish' ? 'done' : ''),
       h('div', { class: 'job-body' },
         h('div', { class: 'job-top' }, ell(j.name || j.url, 'job-name'), pill),
         st === 'failed' ? null : h('div', { class: 'progress' }, bar, rate.length ? h('span', { class: 'rate' }, rate.join(' · ')) : null),
@@ -378,13 +692,18 @@
 
   // ---- live events ----
   let es = null;
+  function setLive(on) {
+    $('#live').classList.toggle('on', on);
+    $('#live-dot').classList.toggle('on', on);
+    $('#live-text').textContent = on ? 'Live' : 'Reconnecting…';
+    $('#live-dot').title = on ? 'Live updates on' : 'Reconnecting…';
+  }
   function connect() {
     if (es) es.close();
     es = new EventSource('/v1/events');
-    const live = $('#live');
-    es.addEventListener('open', () => { live.classList.add('on'); live.title = 'Live updates on'; refresh(); });
+    es.addEventListener('open', () => { setLive(true); refresh(); });
     es.addEventListener('error', () => {
-      live.classList.remove('on'); live.title = 'Reconnecting…';
+      setLive(false);
       if (es.readyState === EventSource.CLOSED) setTimeout(() => session().then(connect).catch(() => {}), 3000);
     });
     for (const t of ['queued', 'state', 'progress', 'done', 'failed', 'notice']) {
@@ -432,15 +751,32 @@
       h('summary', {}, c.summary || 'Contents'), h('ul', {}, ...rows, more));
   }
 
+  // The probe opens under the link bar (height animates), and folds away.
+  function openProbe() {
+    const wrap = $('#probe-wrap');
+    if (!wrap.hidden) return;
+    wrap.hidden = false;
+    $('#adder').classList.add('open');
+    if (motionOK()) wrap.animate([{ height: '0px', opacity: 0 }, { height: wrap.offsetHeight + 'px', opacity: 1 }], { duration: dur('--dur'), easing: ease() });
+  }
+  function closeProbe() {
+    const wrap = $('#probe-wrap');
+    if (wrap.hidden) return;
+    const done = () => { wrap.hidden = true; $('#adder').classList.remove('open'); if (!pending) fill($('#probe')); };
+    if (!motionOK()) { done(); return; }
+    const a = wrap.animate([{ height: wrap.offsetHeight + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], { duration: dur('--dur'), easing: easeIO() });
+    a.onfinish = done;
+  }
+  const closeBtn = (label) => btn({ act: 'close', label, icon: 'x', tip: 'Close this without downloading anything.', cls: 'small quiet', onclick: clearAdd });
+
   function renderProbe() {
     const box = $('#probe');
     const p = pending;
-    if (!p) { box.hidden = true; fill(box); return; }
-    box.hidden = false;
-    if (p.loading) { fill(box, h('p', { class: 'muted' }, 'Checking the link…')); return; }
+    if (!p) { closeProbe(); return; }
+    if (p.loading) { fill(box, h('p', { class: 'muted' }, 'Checking the link…')); openProbe(); return; }
     if (p.error) {
-      fill(box, h('div', { class: 'probe-head' }, h('h3', {}, 'Can’t download this link'),
-        h('button', { type: 'button', class: 'btn small', onclick: clearAdd }, 'Close')), h('p', { class: 'error' }, p.error));
+      fill(box, h('div', { class: 'probe-head' }, h('h3', {}, 'Can’t download this link'), closeBtn('Close')), h('p', { class: 'error' }, p.error));
+      openProbe();
       return;
     }
     const r = p.probe;
@@ -456,7 +792,7 @@
         onclick: () => (s.is_parent ? openParent(s) : choose(s)) },
         h('input', { type: 'radio', name: 'dest', tabindex: '-1', checked: sel || undefined, 'aria-hidden': 'true' }),
         h('span', { class: 'text' }, ell(s.label, 'name'), ell(s.reason || s.path, 'why')),
-        s.is_parent ? h('span', { class: 'chev', 'aria-hidden': 'true' }, 'open') : null));
+        s.is_parent ? h('span', { class: 'chev', 'aria-hidden': 'true' }, 'open', icon('chevRight')) : null));
     });
     choices.push(h('button', { type: 'button', class: 'choice', onclick: () => openBrowse({ title: 'Save to…', action: 'Save here', onPick: (path) => choose({ path, label: base(path), reason: '' }, true) }) },
       h('span', { class: 'text' }, h('span', { class: 'name' }, 'Other…'), h('span', { class: 'why' }, 'Browse your save folders'))));
@@ -470,8 +806,8 @@
         h('span', {}, 'Download all ' + files + ' files (subfolders are not included)'));
     }
     const can = !!p.choice && (r.kind !== 'folder' || (p.all && files > 0));
-    fill(box, 
-      h('div', { class: 'probe-head' }, ell(title, '', 'h3'), h('button', { type: 'button', class: 'btn small', onclick: clearAdd }, 'Cancel')),
+    fill(box,
+      h('div', { class: 'probe-head' }, ell(title, '', 'h3'), closeBtn('Cancel')),
       h('div', { class: 'facts' }, ...probeFacts(r)),
       notes.length ? h('div', { class: 'notes' }, ...notes) : null,
       contentsEl(r.contents),
@@ -480,8 +816,10 @@
       allBox,
       h('div', { class: 'picker-actions' },
         p.choice ? h('span', { class: 'muted small path-wrap' }, pathEl(p.choice.path, 'to')) : h('span', { class: 'muted small' }, 'Pick a folder'),
-        h('button', { type: 'button', class: 'btn primary', id: 'download-btn', disabled: !can || undefined, onclick: download }, 'Download')),
+        btn({ id: 'download-btn', act: 'download', label: 'Download', icon: 'download', cls: 'primary', disabled: !can || undefined,
+          tip: 'Start downloading into the chosen folder. It keeps going when you close this page.', onclick: download })),
     );
+    openProbe();
   }
 
   function choose(s, custom) {
@@ -518,8 +856,8 @@
     const p = pending;
     if (!p || !p.choice) return;
     const r = p.probe;
-    const btn = $('#download-btn');
-    btn.disabled = true;
+    const b = $('#download-btn');
+    b.disabled = true;
     const kind = r.type ? r.type.kind : '';
     const common = { to: p.choice.path, reason: p.choice.reason, kind };
     let urls = [[p.url, { sha256: r.sha256, size: r.kind === 'file' && r.size > 0 && !r.encoding ? r.size : '' }]];
@@ -528,16 +866,17 @@
     let last = null;
     for (const [u, extra] of urls) {
       const res = await cmd('add', [u], Object.assign({}, common, extra));
-      if (res.ok) { ok++; last = res.data; } else toast(res.message, true);
+      if (res.ok) { ok++; last = res.data; upsert(res.data); } else toast(res.message, true);
     }
     if (ok) {
       const site = (() => { try { return new URL(p.url).hostname.replace(/^www\./, ''); } catch (e) { return ''; } })();
       toast((ok > 1 ? ok + ' downloads' : last.name) + ' → ' + p.choice.label + '. rdl will suggest this folder for ' + (site ? site + ' ' : '') + 'links like this.');
       $('#link').value = '';
       clearAdd();
+      if (document.body.dataset.view !== 'downloads') show('downloads');
       refresh();
     } else {
-      btn.disabled = false;
+      b.disabled = false;
     }
   }
 
@@ -594,23 +933,26 @@
         loadBrowse();
       };
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); make(); } });
-      body.push(h('div', { class: 'row' }, inp, h('button', { type: 'button', class: 'btn', onclick: make }, 'Create')));
+      body.push(h('div', { class: 'row' }, inp, btn({ act: 'create', label: 'Create', icon: 'plus', tip: 'Create this folder here and open it.', onclick: make })));
       setTimeout(() => inp.focus(), 0);
     }
     const acts = [];
     if (cur) {
-      acts.push(h('button', { type: 'button', class: 'btn', onclick: () => { b.mkdir = !b.mkdir; renderBrowse(); } }, 'New folder'));
+      acts.push(btn({ act: 'mkdir', label: 'New folder', icon: 'folderPlus', tip: 'Make a new folder inside this one.', onclick: () => { b.mkdir = !b.mkdir; renderBrowse(); } }));
       if (b.opts.parents && b.stack.length > 1) {
         const isParent = b.parents.includes(cur.path);
-        acts.push(h('button', { type: 'button', class: 'btn', onclick: async () => {
-          const r = await cmd('parent', [isParent ? 'remove' : 'add', cur.path]);
-          toast(r.message, !r.ok);
-          loadBrowse(); loadFolders();
-        } }, isParent ? 'Unmark parent' : 'Mark as parent'));
+        acts.push(btn({ act: 'parent', label: isParent ? 'Unmark parent' : 'Mark as parent', icon: 'layers',
+          tip: isParent ? 'Show this folder’s subfolders as separate suggestions again.' : 'Suggest this folder as one entry; pick a subfolder when you save.',
+          onclick: async () => {
+            const r = await cmd('parent', [isParent ? 'remove' : 'add', cur.path]);
+            toast(r.message, !r.ok);
+            loadBrowse(); loadFolders();
+          } }));
       }
     }
     if (cur && b.opts.onPick) {
-      acts.push(h('button', { type: 'button', class: 'btn primary', onclick: () => { $('#picker-dialog').close(); b.opts.onPick(cur.path); } }, b.opts.action || 'Choose'));
+      acts.push(btn({ act: 'pick', label: b.opts.action || 'Choose', icon: 'check', cls: 'primary', tip: 'Use the folder shown here.',
+        onclick: () => { $('#picker-dialog').close(); b.opts.onPick(cur.path); } }));
     }
     body.push(h('div', { class: 'picker-actions' }, cur ? h('span', { class: 'muted small path-wrap' }, pathEl(cur.path)) : h('span', { class: 'muted small' }, 'Pick a save folder'), h('div', { class: 'row wrap-row' }, ...acts)));
     fill($('#picker-body'), ...body);
@@ -624,16 +966,18 @@
     const rows = (f.ok ? f.data || [] : []).map((x) => h('li', {},
       h('span', { class: 'text' }, ell(x.label, 'name'), h('span', { class: 'path' }, pathEl(x.path, '', true))),
       h('span', { class: 'tag' }, x.source === 'root' ? 'save folder' : 'pinned'),
-      h('button', { type: 'button', class: 'btn small', onclick: () => openBrowse({ title: x.label, start: x.path, rootLabel: x.label, parents: true }) }, 'Browse')));
+      btn({ act: 'browse', label: 'Browse', icon: 'folderOpen', cls: 'small', tip: 'Look inside, make folders, mark parents.',
+        onclick: () => openBrowse({ title: x.label, start: x.path, rootLabel: x.label, parents: true }) })));
     for (const pp of parents) {
       rows.push(h('li', {}, h('span', { class: 'text' }, ell(base(pp) + ' ▸', 'name'), h('span', { class: 'path' }, pathEl(pp, '', true))), h('span', { class: 'tag' }, 'parent'),
-        h('button', { type: 'button', class: 'btn small', onclick: async () => { const r = await cmd('parent', ['remove', pp]); toast(r.message, !r.ok); loadFolders(); } }, 'Unmark')));
+        btn({ act: 'unmark', label: 'Unmark', icon: 'x', cls: 'small', tip: 'Stop treating this folder as a parent. Nothing is deleted.',
+          onclick: async () => { const r = await cmd('parent', ['remove', pp]); toast(r.message, !r.ok); loadFolders(); } })));
     }
     if (!rows.length) rows.push(h('li', {}, h('span', { class: 'muted' }, 'No save folders yet. Add one at the PC: rdl roots add <folder>')));
     fill($('#folders'), ...rows);
     const disks = (d.ok ? d.data || [] : []).map((x) => {
       const used = x.total ? 1 - x.free / x.total : 0;
-      const m = h('div', { class: 'meter', role: 'meter', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(used * 100) }, h('span'));
+      const m = h('div', { class: 'meter', role: 'meter', 'aria-label': 'Used space', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(used * 100) }, h('span'));
       m.firstChild.style.width = (used * 100).toFixed(1) + '%';
       return h('li', {}, h('span', { class: 'text' }, ell(x.folder, 'name'), h('span', { class: 'path' }, bytes(x.free) + ' free of ' + bytes(x.total)), m));
     });
@@ -643,9 +987,11 @@
   // ---- start ----
   async function start() {
     applyAccent(getAccent());
+    setupTips();
+    setupSections();
     const s = await session();
     $('#whoami').textContent = 'Signed in as ' + s.identity + ' (owner). The session ends after 12 h without use, or on ' + new Date(s.expires).toLocaleDateString() + '.';
-    for (const t of document.querySelectorAll('.tab')) t.addEventListener('click', () => show(t.dataset.view));
+    for (const t of document.querySelectorAll('.nav-item[data-view]')) t.addEventListener('click', () => show(t.dataset.view));
     $('#add-form').addEventListener('submit', (e) => {
       e.preventDefault();
       const u = $('#link').value.trim();
@@ -656,12 +1002,12 @@
       await fetch('/logout', { method: 'POST', credentials: 'same-origin', headers: { 'X-Rdl-Csrf': csrf } });
       location.replace('/login');
     });
-    show(location.hash === '#folders' ? 'folders' : 'downloads');
+    show(location.hash.slice(1) || 'downloads');
     await loadSaveFolders();
     await refresh();
     connect();
     // Retry countdowns and "next try in" need a tick even without events.
-    setInterval(() => { for (const j of jobs.values()) if (j.state === 'retrying') upsert(j); }, 1000);
+    setInterval(() => { if ([...jobs.values()].some((j) => j.state === 'retrying')) renderQueue(); }, 1000);
   }
   start().catch((e) => { if (e.message !== 'signed out') toast('Could not load: ' + e.message, true); });
 })();

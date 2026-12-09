@@ -178,16 +178,40 @@ curl --unix-socket ~/.local/state/rdl/rdl.sock -H "Authorization: Bearer $(cat ~
 
 ## Web UI
 
-`rdl serve` also serves a browser UI when `web.enabled` is true: the queue
-with live progress (active downloads as cards with a file-type icon, speed and
-time left; finished ones as compact rows under "Finished"), pause / resume /
-cancel / retry / move / "why here?" / clear (clears the entry from the list,
-the file stays), paths shown relative to their save folder
-(`Downloads › Models`, full path on hover), adding a link (rdl shows the probe first, then up to 5 suggested
-folders with their reasons, a parent folder opens its subfolders newest first,
-"Other…" browses your save folders, "New folder"), the save folders with
-parent marking, and free space. It works on a phone too. Screenshots:
-[tasks/04b-ui-polish](tasks/04b-ui-polish/).
+`rdl serve` also serves a browser UI when `web.enabled` is true.
+
+- **Layout.** On a computer, a sidebar on the left: **Downloads** (the
+  queue, with a count), **Finished** (with a count), **Folders**, the live
+  status and Settings. On a phone: a small top bar, a bottom bar (Downloads,
+  Folders, Settings), and Queue and Finished stacked; tap a section's title
+  to fold it away (remembered in that browser).
+- **Adding a link.** Paste it in the link bar at the top and press
+  **Check**: rdl shows what the link is first (type, size, resumable,
+  warnings), then up to 5 suggested folders with their reasons, right under
+  the bar. A parent folder opens its subfolders newest first, "Other…"
+  browses your save folders, "New folder" makes one. **Download** starts it.
+- **The queue.** Each download shows a file-type icon, its progress bar,
+  speed and time left. While it downloads, slanted stripes move along the
+  bar; when it's paused they stand still and the bar turns amber; queued
+  downloads have faint still stripes; verifying is a soft purple. When a
+  download finishes, its bar fills green with a check for a moment, then the
+  row slides over to Finished. Your system's "reduce motion" setting turns
+  all movement off.
+- **Buttons say what they do.** Every action has an icon and a label, and a
+  tooltip when you point at it or reach it with the keyboard: Pause (keeps
+  what's downloaded), Resume, Retry, **Cancel** (red text on a light red tint: stops and deletes the
+  partial file), Move… (rdl suggests that folder next time), **Why here?**
+  (the eye: why rdl chose this folder), Clear (clears the entry from the list,
+  the file stays).
+- **Paths** are shown relative to their save folder (`Downloads › Models`,
+  full path on hover); when too long, whole folders are dropped from the
+  start (`… › Games › Mods`).
+- **Folders**: the save folders with parent marking, and free space.
+- **Colours**: Settings → Accent colour (follows your system's accent, or
+  pick one; stored in that browser). To change the look for everyone, edit
+  `internal/webui/static/theme.css` and rebuild: see [THEMING.md](THEMING.md).
+
+Screenshots and a short video: [tasks/04c-ui-motion](tasks/04c-ui-motion/).
 
 ```sh
 rdl config set web.enabled true      # then restart: rdl serve --stop; rdl serve
