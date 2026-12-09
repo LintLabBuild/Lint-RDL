@@ -54,9 +54,9 @@ func TestLongAndMultiLineAnswers(t *testing.T) {
 	if r != "/a: 1 GB free\n/b: &lt;2&gt; GB &amp; more" {
 		t.Fatalf("lines: %q", r)
 	}
-	long := formatResult(command.Result{Message: strings.Repeat("x\n", 6000) + "‮"})
+	long := formatResult(command.Result{Message: strings.Repeat("x\n", 6000) + "\u202e"})
 	validHTML(t, long)
-	if n := len([]rune(long)); n > 4096 || strings.Contains(long, "‮") || !strings.HasPrefix(long, "❌ x\nx") {
+	if n := len([]rune(long)); n > 4096 || strings.Contains(long, "\u202e") || !strings.HasPrefix(long, "❌ x\nx") {
 		t.Fatalf("long answer: %d runes", n)
 	}
 	var lines []string
