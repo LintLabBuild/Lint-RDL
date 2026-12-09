@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "rdl: resumable downloads",
+  "short_name": "rdl",
+  "version": "0.1.0",
+  "description": "Hands your downloads to rdl: they resume after drops, are checked, and go to the folder you'd pick.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqrHAGqmpi7f2RVNvVWSUtLEStnjlCU/26vXDHzfLwENjz8tsNSGHaYGgSc7XmDpWx73JcLlsxAnn0laNZdxbhe7dwJQpYifqfnNLEdEsB7oP/I3iY8ooyVoUiUiyswvFepjP0wjUfy4F0SoG0IICDKpQldQQ2Vh9PHZInuC+mQp+C8qSsbZJCLn0BX9gak0NHiMaWtWmOdjDXFcv3NZavxHh6yRpQI5silx+W6KkVu1zHmVvYNtiDIGxlobgHRLUPlqdAR9QCIjGqpkx03Fd8bSO78WG5DMNgENLRTzLO7zKUg23vd0PBFok2eVrAzdo77BP3bKjc7DnRTR3ZKf+twIDAQAB",
+  "minimum_chrome_version": "116",
+  "permissions": ["downloads", "contextMenus", "nativeMessaging", "storage"],
+  "host_permissions": ["https://github.com/*"],
+  "optional_host_permissions": ["<all_urls>"],
+  "optional_permissions": ["scripting"],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": {
+    "default_title": "rdl downloads",
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png" }
+  },
+  "options_ui": { "page": "options.html", "open_in_tab": true },
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "content_scripts": [
+    {
+      "matches": ["https://github.com/*"],
+      "js": ["github.js"],
+      "css": ["github.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "content_security_policy": {
+    "extension_pages": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+  }
+}
