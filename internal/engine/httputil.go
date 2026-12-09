@@ -163,6 +163,7 @@ type attemptError struct {
 	wait  time.Duration // for Retry-After
 	err   error
 	auth  bool // 401/403/410 (maybe an expired signed link)
+	busy  bool // 429/503: the server wants fewer connections
 	reset bool // partial file was discarded
 }
 

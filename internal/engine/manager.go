@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/lintlabbuild/lint-rdl/internal/gitdl"
+	"github.com/lintlabbuild/lint-rdl/internal/netif"
 	"github.com/lintlabbuild/lint-rdl/internal/policy"
 	"github.com/lintlabbuild/lint-rdl/internal/power"
 	"github.com/lintlabbuild/lint-rdl/internal/state"
@@ -60,6 +61,24 @@ type Options struct {
 	GitPath        string
 	GitHosts       []string
 	GitFullHistory bool
+	// SegmentsPerFile is the default number of connections per download
+	// (1 = off). SegmentHosts overrides it per host (and its subdomains).
+	SegmentsPerFile int
+	SegmentHosts    map[string]int
+	// MaxConnsPerHost caps connections to one host, shared by all jobs
+	// (default 4).
+	MaxConnsPerHost int
+	// MinSegment is the smallest range a segment is split into (default 1 MB).
+	MinSegment int64
+	// Adapters returns the network adapters to spread connections over
+	// (nil or empty = the OS's normal route). Called at every attempt, so
+	// an adapter that comes back rejoins.
+	Adapters func() ([]netif.Iface, error)
+	// MPTCP asks for Multipath TCP on every connection (Linux).
+	MPTCP bool
+	// Warn receives one-time warnings that belong to no job (e.g. how to
+	// enable adapter pinning on Linux).
+	Warn func(string)
 	// OnEvent receives job events (progress is throttled to ~1/s per job).
 	OnEvent func(Event)
 }
@@ -91,6 +110,9 @@ type JobView struct {
 	Speed      float64   `json:"speed"`         // bytes/s
 	ETA        float64   `json:"eta,omitempty"` // seconds
 	NextRetry  time.Time `json:"next_retry,omitempty"`
+	// Conns is the number of connections working on it right now
+	// (segmented downloads).
+	Conns int `json:"conns,omitempty"`
 	// CatchingUp > 0 while the ratchet re-reads (and verifies) the part
 	// already saved, without writing it.
 	CatchingUp int64 `json:"catching_up,omitempty"`
@@ -108,6 +130,7 @@ type jobRun struct {
 	job       *state.Job
 	written   atomic.Int64
 	catchup   atomic.Int64 // ratchet: bytes re-read so far (not written)
+	conns     atomic.Int32 // segmented: connections working now
 	speed     float64
 	nextRetry time.Time
 	running   bool
@@ -133,6 +156,12 @@ type Manager struct {
 	// both succeed (each through its own open handle), so concurrent
 	// moves of a job could leave it pointing at the wrong path.
 	moveMu sync.Mutex
+
+	// hostMu guards hosts (connection slots per host) and clients (one
+	// per network adapter).
+	hostMu  sync.Mutex
+	hosts   map[string]chan struct{}
+	clients map[string]*http.Client
 
 	mu      sync.Mutex
 	jobs    map[string]*jobRun
@@ -188,6 +217,15 @@ func New(o Options) (*Manager, error) {
 	if o.RenameRetries <= 0 {
 		o.RenameRetries = 10
 	}
+	if o.SegmentsPerFile <= 0 {
+		o.SegmentsPerFile = 1
+	}
+	if o.MaxConnsPerHost <= 0 {
+		o.MaxConnsPerHost = 4
+	}
+	if o.MinSegment <= 0 {
+		o.MinSegment = 1 << 20
+	}
 	if o.UserAgent == "" {
 		o.UserAgent = DefaultUserAgent
 	}
@@ -200,10 +238,12 @@ func New(o Options) (*Manager, error) {
 		changed: make(chan struct{}),
 		sem:     make(chan struct{}, o.MaxParallel),
 		limiter: newRateLimiter(o.SpeedLimit),
+		hosts:   map[string]chan struct{}{},
+		clients: map[string]*http.Client{},
 	}
 	m.client = o.Client
 	if m.client == nil {
-		m.client = o.URLPolicy.NewClient(policy.ClientOptions{})
+		m.client = o.URLPolicy.NewClient(policy.ClientOptions{MPTCP: o.MPTCP})
 	}
 	m.ctx, m.stop = context.WithCancel(context.Background())
 	jobs, _ := o.Journal.All()
@@ -239,6 +279,11 @@ func (m *Manager) Close() {
 	m.stop()
 	m.wg.Wait()
 	policy.CloseIdle(m.client)
+	m.hostMu.Lock()
+	for _, c := range m.clients {
+		policy.CloseIdle(c)
+	}
+	m.hostMu.Unlock()
 }
 
 // Rescan loads jobs that another rdl process added to the journal since
@@ -323,6 +368,7 @@ type AddRequest struct {
 	Via            string
 	ResumeMode     string // optional per-job resume mode
 	DestReason     string // optional: why this folder (shown by `rdl why`)
+	Segments       int    // optional: parallel connections (0 = config default)
 }
 
 // Add validates and queues a download. Policy checks happen here and
@@ -379,9 +425,12 @@ func (m *Manager) Add(r AddRequest) (*state.Job, error) {
 			return nil, err
 		}
 	}
+	if r.Segments < 0 || r.Segments > MaxSegments {
+		return nil, fmt.Errorf("--segments must be 1..%d", MaxSegments)
+	}
 	now := time.Now().UTC()
 	job := &state.Job{
-		ResumeMode: r.ResumeMode, DestReason: capReason(r.DestReason),
+		ResumeMode: r.ResumeMode, DestReason: capReason(r.DestReason), Segments: r.Segments,
 		ID: id, URL: u.String(), Dir: dir, Name: name, NameFixed: fixed,
 		Owner: r.Owner, Via: r.Via, CreatedAt: now, UpdatedAt: now,
 		ExpectedSize: size, ExpectedSHA256: sha, State: state.StateQueued, Resumable: true,
@@ -449,8 +498,14 @@ func (m *Manager) notifyLocked() {
 }
 
 func (m *Manager) viewLocked(jr *jobRun) JobView {
-	v := JobView{Job: *jr.job, Downloaded: jr.written.Load(), Speed: jr.speed, NextRetry: jr.nextRetry, CatchingUp: jr.catchup.Load()}
+	v := JobView{Job: *jr.job, Downloaded: jr.written.Load(), Speed: jr.speed, NextRetry: jr.nextRetry, CatchingUp: jr.catchup.Load(),
+		Conns: int(jr.conns.Load())}
 	v.HashState = nil
+	if v.Seg != nil {
+		s := *v.Seg // journal snapshots are never changed in place
+		s.HashState = nil
+		v.Seg = &s
+	}
 	if v.Speed > 0 && v.ExpectedSize > 0 && v.Downloaded < v.ExpectedSize {
 		v.ETA = float64(v.ExpectedSize-v.Downloaded) / v.Speed
 	}
@@ -644,6 +699,7 @@ func (m *Manager) finishCancel(jr *jobRun) {
 	part := jr.job.PartPath
 	jr.job.Written = 0
 	jr.job.HashState = nil
+	jr.job.Seg = nil
 	jr.written.Store(0)
 	m.mu.Unlock()
 	if part != "" {

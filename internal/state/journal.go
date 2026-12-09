@@ -123,6 +123,15 @@ type SegPart struct {
 	Done  int64 `json:"done"`
 }
 
+// DoneBytes is the sum of the durable bytes of all parts.
+func (s *SegState) DoneBytes() int64 {
+	var t int64
+	for _, p := range s.Parts {
+		t += p.Done
+	}
+	return t
+}
+
 // Complete reports whether the part is fully on disk.
 func (p SegPart) Complete() bool { return p.Done >= p.End-p.Start }
 

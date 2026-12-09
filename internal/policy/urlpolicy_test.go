@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"net/url"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -268,5 +269,42 @@ func TestStreamingSitesBlocked(t *testing.T) {
 	}
 	if !IsStreamManifest("application/vnd.apple.mpegurl; charset=utf-8", "x") || IsStreamManifest("video/mp4", "a.mp4") {
 		t.Fatal("manifest detection")
+	}
+}
+
+// TestPinKeepsSSRFCheck: a client that pins its sockets to a network
+// adapter (ClientOptions.Pin) still refuses private targets at dial time,
+// and the pin hook never even runs for them.
+func TestPinKeepsSSRFCheck(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("secret")) }))
+	defer srv.Close()
+	_, port, _ := net.SplitHostPort(srv.Listener.Addr().String())
+	pinned := 0
+	pin := func(network, address string, c syscall.RawConn) error { pinned++; return nil }
+
+	p := &URLPolicy{}
+	c := p.NewClient(ClientOptions{Pin: pin, HTTP1: true})
+	tr := c.Transport.(*checkingTransport).rt.(*http.Transport)
+	base := tr.DialContext
+	tr.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		return base(ctx, network, "127.0.0.1:"+port)
+	}
+	if _, err := c.Get("http://rebind.test:" + port + "/"); !errors.Is(err, ErrBlocked) {
+		t.Fatalf("expected block at dial time with pinning on, got %v", err)
+	}
+	if pinned != 0 {
+		t.Fatal("the pin hook must run only after the address check passed")
+	}
+
+	// Allowed target: the pin hook runs on the real socket.
+	p2 := &URLPolicy{AllowPrivate: []netip.Prefix{netip.MustParsePrefix("127.0.0.1/32")}}
+	c2 := p2.NewClient(ClientOptions{Pin: pin, HTTP1: true})
+	resp, err := c2.Get(srv.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if pinned != 1 {
+		t.Fatalf("pin hook ran %d times, want 1", pinned)
 	}
 }
