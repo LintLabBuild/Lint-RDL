@@ -66,7 +66,7 @@ var ErrDenied = errors.New("not allowed for your role")
 var Names = []string{
 	"probe", "add", "add-batch", "list", "status", "wait", "pause", "resume",
 	"cancel", "retry", "relink", "verify", "folders", "ls", "mkdir", "when-done", "power",
-	"cancel-power", "limit", "disk", "whoami", "suggest", "move", "parent", "why", "remove",
+	"cancel-power", "limit", "disk", "whoami", "suggest", "move", "parent", "why", "remove", "children",
 }
 
 // Runner runs commands: a Dispatcher in this process, or a client of the
@@ -182,7 +182,7 @@ func (d *Dispatcher) Dispatch(ctx context.Context, c Command) Result {
 		result = "error: " + res.Message
 	}
 	switch name {
-	case "list", "status", "wait", "whoami", "folders", "ls", "disk", "suggest", "why":
+	case "list", "status", "wait", "whoami", "folders", "ls", "disk", "suggest", "why", "children":
 	default:
 		url := ""
 		if len(c.Args) > 0 && (name == "probe" || name == "add") {
@@ -418,7 +418,7 @@ func (d *Dispatcher) run(ctx context.Context, name string, c Command) Result {
 		}
 		return Result{OK: true, Message: "created " + p, Data: p}
 
-	case "suggest", "move", "parent", "why":
+	case "suggest", "move", "parent", "why", "children":
 		return d.runPlaces(name, c)
 
 	case "disk":

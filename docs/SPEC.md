@@ -446,6 +446,8 @@ Releases: GitHub Actions builds `rdl.exe` (Windows amd64/arm64) and Linux binari
 | HF token | **Removed in task 01** (with the Hugging Face helper). Was: `RDL_HF_TOKEN` environment variable, sent only to `huggingface.co`. | Superseded. |
 | Unicode NFC | **Not yet done** (needs `golang.org/x/text`). Bidi, zero-width and other format characters are removed. | Tracked in THREATS.md. |
 | Linux keep-awake | No-op; run under `systemd-inhibit`. | Windows is the target. |
+| Web password hash (§8, task 04) | Salted **PBKDF2-SHA256, 600 000 rounds** (`crypto/pbkdf2`) in a `0600` file in the config folder, instead of Argon2id. | Argon2 isn't in the standard library; 600 000 rounds is the OWASP figure for PBKDF2-SHA256. |
+| Web login links (task 04) | `rdl web link` makes a single-use 5-minute code; the link page spends it only on a button press (POST). Tunnel requests need a password to be set, then links work there too. | Passwordless at the PC; link previews can't use the code. Details in `tasks/04-web-ui`. |
 
 ## Additions requested after phase 1
 

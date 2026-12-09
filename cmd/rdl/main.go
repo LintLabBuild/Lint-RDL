@@ -60,6 +60,11 @@ Background service:
   While it runs, every command above talks to it, and downloads keep going
   after the command (or your agent) exits.
 
+Web UI (served by rdl serve when web.enabled is true):
+  rdl web link | open [--host name]     one-time sign-in link (5 min) / open it in your browser
+  rdl web password [--clear]            set the password for phones and tunnels (hashed, never in config.yaml)
+  rdl web [status]                      is it on, where, is a password set
+
 AI agents:
   rdl mcp                               MCP server over stdio (started by your agent)
   rdl mcp --print-config                config snippet for Claude Code / Claude Desktop
@@ -141,6 +146,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdMCP(rest, stdout, stderr)
 	case "serve":
 		err = cmdServe(rest, stdout, stderr)
+	case "web":
+		err = cmdWeb(rest, stdout)
 	case "when-done", "power", "cancel-power", "pair", "unpair", "daemon":
 		err = fmt.Errorf("%s arrives in a later phase (see docs/USAGE.md)", cmd)
 	default:

@@ -1,0 +1,401 @@
+// Browser test of the rdl web UI (task 04). Not run in CI (CI has no
+// Playwright). Run it from the repository root:
+//
+//   node internal/webui/e2e/web.e2e.js            # needs Go, Node and Playwright (chromium)
+//   SHOTS=1 node internal/webui/e2e/web.e2e.js    # also writes docs/tasks/04-web-ui/screenshots/*.png
+//
+// It builds rdl and rdl-testserver, starts `rdl serve` with the web UI in a
+// temporary config/state (allow_private 127.0.0.1 only there), signs in
+// with `rdl web link`, adds a link, checks the probe, picks a suggested
+// folder, watches progress to done, pauses and resumes another job, signs in
+// with a password, and checks: no console errors or CSP violations, no
+// element overflowing its container at 1280 / 1024 / 853 / 640 / 390 px
+// (100 / 125 / 150 / 200 % zoom and a phone), security headers.
+'use strict';
+const { chromium } = require('playwright');
+const { spawn, execFileSync } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const net = require('net');
+
+const repo = path.resolve(__dirname, '..', '..', '..');
+const shotsDir = path.join(repo, 'docs', 'tasks', '04-web-ui', 'screenshots');
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rdl-e2e-'));
+const exe = process.platform === 'win32' ? '.exe' : '';
+const procs = [];
+let failures = 0;
+
+function log(...a) { console.log('·', ...a); }
+function check(cond, msg) {
+  if (cond) { console.log('  ok  ', msg); return; }
+  failures++;
+  console.log('  FAIL', msg);
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function freePort() {
+  return new Promise((resolve) => {
+    const s = net.createServer();
+    s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); });
+  });
+}
+
+function start(cmd, args, env, waitFor) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(cmd, args, { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    procs.push(p);
+    let out = '';
+    const on = (b) => {
+      out += b.toString();
+      const m = out.match(waitFor);
+      if (m) resolve({ p, m, out: () => out });
+    };
+    p.stdout.on('data', on);
+    p.stderr.on('data', on);
+    p.on('exit', (code) => reject(new Error(cmd + ' exited ' + code + ':\n' + out)));
+    setTimeout(() => reject(new Error('timeout waiting for ' + waitFor + ' from ' + cmd + ':\n' + out)), 60000);
+  });
+}
+
+async function main() {
+  log('build');
+  const bin = path.join(tmp, 'bin');
+  execFileSync('go', ['build', '-o', path.join(bin, 'rdl' + exe), './cmd/rdl'], { cwd: repo, stdio: 'inherit' });
+  execFileSync('go', ['build', '-o', path.join(bin, 'rdl-testserver' + exe), './cmd/rdl-testserver'], { cwd: repo, stdio: 'inherit' });
+  const rdlBin = path.join(bin, 'rdl' + exe);
+
+  // Save folders with a few subfolders, so the picker has something to show.
+  const root = path.join(tmp, 'Downloads');
+  for (const d of ['Models', 'Games/Cyberpunk 2077/Mods', 'Projects/Lint-RDL', 'Projects/A very long project folder name that must not clip the layout', 'College']) {
+    fs.mkdirSync(path.join(root, d), { recursive: true });
+  }
+  const now = Date.now() / 1000;
+  fs.utimesSync(path.join(root, 'Projects/Lint-RDL'), now, now + 10);
+  const port = await freePort();
+  const cfgDir = path.join(tmp, 'cfg');
+  fs.mkdirSync(cfgDir);
+  fs.writeFileSync(path.join(cfgDir, 'config.yaml'), [
+    'roots:', '  - ' + JSON.stringify(root), 'disk_min_free_gb: 0', 'favorite_folders: false',
+    'allow_private: [127.0.0.1]', "speed_limit: '3MB/s'",
+    'web:', '  enabled: true', '  bind: 127.0.0.1:' + port, '',
+  ].join('\n'));
+  const env = Object.assign({}, process.env, {
+    RDL_CONFIG: path.join(cfgDir, 'config.yaml'), RDL_CONFIG_DIR: cfgDir, RDL_STATE_DIR: path.join(tmp, 'st'),
+    NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost',
+  });
+  const rdl = (...args) => execFileSync(rdlBin, args, { env, encoding: 'utf8' });
+
+  log('test server');
+  const ts = await start(path.join(bin, 'rdl-testserver' + exe), ['-size', '12MB'], env, /serving \d+ bytes at (http:\/\/[^\s/]+)/);
+  const base = ts.m[1];
+
+  log('rdl serve with the web UI on port', port);
+  await start(rdlBin, ['serve'], env, /web UI on http/);
+  const origin = 'http://127.0.0.1:' + port;
+
+  // Teach rdl one choice and mark a parent, so suggestions have reasons.
+  rdl('add', base + '/model.safetensors?learn=1', '--to', path.join(root, 'Models'));
+  rdl('folders', 'parent', 'add', path.join(root, 'Projects'));
+
+  const link = rdl('web', 'link').split('\n')[0].trim();
+  check(link.startsWith(origin + '/login?code='), 'rdl web link prints a login link: ' + link.replace(/code=.*/, 'code=…'));
+
+  const browser = await chromium.launch();
+  const errors = [];
+  const watch = (page, label) => {
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(label + ': ' + m.text()); });
+    page.on('pageerror', (e) => errors.push(label + ': ' + e.message));
+  };
+
+  // Not signed in: the app redirects to the sign-in page.
+  const anon = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const ap = await anon.newPage();
+  watch(ap, 'anon');
+  const r0 = await ap.goto(origin + '/');
+  check(ap.url().endsWith('/login'), 'no session → /login');
+  const h0 = r0.headers();
+  check((h0['content-security-policy'] || '').includes("script-src 'self'") && h0['x-content-type-options'] === 'nosniff' &&
+    h0['referrer-policy'] === 'no-referrer' && (h0['content-security-policy'] || '').includes("frame-ancestors 'none'"), 'security headers on the sign-in page');
+  const api401 = await ap.evaluate(async () => (await fetch('/v1/command', { method: 'POST', body: '{"name":"list"}' })).status);
+  check(api401 === 401 || api401 === 403, 'API without a session is refused (' + api401 + ')');
+  if (process.env.SHOTS) await shot(ap, 'login-light.png');
+
+  log('sign in with the link');
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const page = await ctx.newPage();
+  watch(page, 'app');
+  const csp = [];
+  await page.addInitScript(() => {
+    document.addEventListener('securitypolicyviolation', (e) => { window.__csp = (window.__csp || []).concat(e.violatedDirective + ' ' + e.blockedURI); });
+  });
+  await page.goto(link);
+  check(page.url() === origin + '/login', 'the code leaves the address bar at once');
+  await page.click('#code-btn');
+  await page.waitForURL(origin + '/');
+  await page.waitForSelector('#queue li.job');
+  check(true, 'signed in, the queue shows the earlier job');
+  const cookies = await ctx.cookies();
+  const sc = cookies.find((c) => c.name === 'rdl_session');
+  check(sc && sc.httpOnly && sc.sameSite === 'Strict', 'session cookie is HttpOnly + SameSite=Strict');
+  const again = await (await browser.newContext()).newPage();
+  await again.goto(link);
+  await again.click('#code-btn');
+  await again.waitForSelector('#code-error:not([hidden])');
+  check(/already used/.test(await again.textContent('#code-error')), 'the login link works only once');
+  await again.context().close();
+
+  log('add a link: probe first');
+  await page.fill('#link', base + '/file.bin?web=1');
+  await page.click('#check-btn');
+  await page.waitForSelector('#probe .facts');
+  const facts = await page.textContent('#probe .facts');
+  check(/Size/.test(facts) && /12(\.0)? MB/.test(facts) && /Resumable\s*yes/.test(facts), 'probe shows size and resumable: ' + facts.replace(/\s+/g, ' '));
+  check(!/\bnull\b|undefined/.test(await page.textContent('#probe')), 'no "null"/"undefined" text in the probe card');
+  const choices = await page.$$eval('#probe .choice .name', (els) => els.map((e) => e.textContent));
+  check(choices.length >= 3 && choices.length <= 6 && choices[choices.length - 1] === 'Other…', 'folder picker: suggestions + Other…: ' + choices.join(' | '));
+  const reasons = await page.$$eval('#probe .choice .why', (els) => els.map((e) => e.textContent));
+  check(reasons.some((r) => /last time|you use this|default/i.test(r)), 'suggestions carry reasons: ' + reasons.slice(0, 3).join(' | '));
+  if (process.env.SHOTS) {
+    await page.click('#probe .choice:has-text("Models")');
+    await shot(page, 'desktop-add-light.png');
+  }
+
+  // Pick the parent folder: it opens its children, newest first.
+  await page.click('#probe .choice:has-text("Projects")');
+  await page.waitForSelector('#picker-dialog[open] .browse li button');
+  const kids = await page.$$eval('#picker-dialog .browse li button', (els) => els.map((e) => e.textContent));
+  check(kids[0] && kids[0].includes('Lint-RDL'), 'parent ▸ lists children newest first: ' + kids.join(' | '));
+  await page.click('#picker-dialog .browse li button:has-text("Lint-RDL")');
+  await page.click('#picker-dialog .btn.primary');
+  const chosen = await page.textContent('#probe .picker-actions');
+  check(chosen.includes('Lint-RDL'), 'picked a child of the parent');
+  // …but we go with the learned "Models" suggestion.
+  await page.click('#probe .choice:has-text("Models")');
+  await page.click('#download-btn');
+  await page.waitForSelector('#probe', { state: 'hidden' });
+  log('watch progress to done');
+  const sawProgress = await page.waitForSelector('#queue li.job .badge.running', { timeout: 20000 }).then(() => true, () => false);
+  check(sawProgress, 'live progress (SSE) shows the download running');
+  if (process.env.SHOTS) await sleep(1200);
+  await page.waitForFunction(() => [...document.querySelectorAll('#queue li.job')].filter((li) => li.querySelector('.badge.done')).length >= 2, null, { timeout: 60000 });
+  check(fs.existsSync(path.join(root, 'Models', 'file.bin')), 'file saved in the picked folder (Models/file.bin)');
+
+  log('pause and resume another job');
+  rdl('add', base + '/file.bin?web=2', '--to', path.join(root, 'College'));
+  await page.waitForSelector('#queue li.job:has(.badge.running) >> text=Pause', { timeout: 20000 });
+  await page.click('#queue li.job:has(.badge.running) button:has-text("Pause")');
+  await page.waitForSelector('#queue li.job .badge.paused', { timeout: 10000 });
+  check(true, 'paused');
+  await page.click('#queue li.job:has(.badge.paused) button:has-text("Resume")');
+  await page.waitForFunction(() => !document.querySelector('#queue li.job .badge.paused'), null, { timeout: 10000 });
+  check(true, 'resumed');
+
+  // A long name and an error, to check clipping.
+  rdl('add', base + '/file.bin?x=' + 'long'.repeat(10), '--to', path.join(root, 'Projects/A very long project folder name that must not clip the layout'), '--name',
+    'A really long file name that keeps going and going to check the ellipsis in the queue list.bin');
+  await page.waitForSelector('#queue li.job .job-name[title*="really long"]');
+  await page.click('#queue li.job:has(.badge.done) button:has-text("Why here?")');
+  await page.waitForSelector('#queue .job-why');
+  check(true, 'why shows the reason');
+
+  if (process.env.SHOTS) {
+    await sleep(1500);
+    await shot(page, 'desktop-light.png');
+  }
+
+  log('layout: no overflow at 100/125/150/200 % zoom and a phone');
+  for (const w of [1280, 1024, 853, 640, 390]) {
+    await page.setViewportSize({ width: w, height: 900 });
+    for (const view of ['downloads', 'folders']) {
+      await page.click('.tab[data-view="' + view + '"]');
+      await sleep(250);
+      const bad = await page.evaluate(overflowing);
+      check(bad.length === 0, `no overflow at ${w}px (${view})` + (bad.length ? ': ' + bad.slice(0, 5).join('; ') : ''));
+    }
+    await page.click('.tab[data-view="downloads"]');
+  }
+  await page.setViewportSize({ width: 1280, height: 860 });
+
+  log('hostile names: shown as text, never as HTML, and never overflowing');
+  {
+    const evil = '<img src=x onerror=window.__xss=1>';
+    const errsBefore = errors.length;
+    const evilDir = path.join(root, 'Projects', process.platform === 'win32' ? 'img src=x onerror' : evil);
+    fs.mkdirSync(evilDir, { recursive: true });
+    const long = 'x'.repeat(200) + '.bin'; // rdl may shorten it: match the start
+    rdl('add', base + '/file.bin?evil=1', '--to', evilDir, '--name', long);
+    // A link that fails: its error message carries attacker text.
+    try { rdl('add', base + '/missing?' + evil, '--to', path.join(root, 'College')); } catch (e) { /* refused at once is fine too */ }
+    await page.waitForSelector('#queue li.job .job-name[title^="xxxxxxxxxx"]', { timeout: 20000 });
+    await page.waitForSelector('#queue li.job:has(.job-name[title^="xxxxxxxxxx"]) .badge.done', { timeout: 60000 });
+    // The parent picker lists the hostile folder name as text.
+    await page.click('.tab[data-view="folders"]');
+    await page.waitForSelector('#folders li button:has-text("Browse")');
+    await page.click('#folders li:has(.tag:has-text("save folder")) button:has-text("Browse")');
+    await page.waitForSelector('#picker-dialog[open] .browse li button');
+    await page.click('#picker-dialog .browse li button:has-text("Projects")');
+    await page.waitForSelector('#picker-dialog .browse li button:has-text("onerror")');
+    const ev = await page.evaluate(() => ({
+      imgs: document.querySelectorAll('img').length,
+      xss: window.__xss === 1,
+      text: document.body.innerText.includes('src=x onerror'),
+    }));
+    check(ev.imgs === 0 && !ev.xss && ev.text, 'hostile folder and file names render as plain text (no <img>, no script)');
+    const badPicker = await page.evaluate(overflowing);
+    check(badPicker.length === 0, 'picker with a hostile name does not overflow' + (badPicker.length ? ': ' + badPicker.slice(0, 5).join('; ') : ''));
+    await page.click('#picker-dialog button[value="cancel"]');
+    await page.click('.tab[data-view="downloads"]');
+    for (const w of [1280, 390]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await sleep(250);
+      const bad = await page.evaluate(overflowing);
+      check(bad.length === 0, `a 200-character name and a hostile path don't overflow at ${w}px` + (bad.length ? ': ' + bad.slice(0, 5).join('; ') : ''));
+    }
+    await page.setViewportSize({ width: 1280, height: 860 });
+    check(await page.evaluate(() => document.querySelectorAll('img').length === 0 && window.__xss !== 1), 'no injected element in the queue either');
+    // Clean up so later screenshots stay as they were.
+    for (const sel of ['#queue li.job:has(.job-name[title^="xxxxxxxxxx"])', '#queue li.job:has(.job-name[title="missing"])']) {
+      const b = await page.$(sel + ' button:has-text("Remove")');
+      if (b) { await b.click(); await page.waitForSelector(sel, { state: 'detached', timeout: 10000 }); }
+    }
+    errors.splice(errsBefore, errors.length, ...errors.slice(errsBefore).filter((e) => !/404/.test(e)));
+  }
+
+  log('folders view');
+  await page.click('.tab[data-view="folders"]');
+  await page.waitForSelector('#folders li .tag');
+  const fv = await page.textContent('#folders');
+  check(fv.includes('Downloads') && fv.includes('parent'), 'folders view lists the save folder and the parent');
+  check(/free of/.test(await page.textContent('#disks')), 'free space shown');
+  await page.click('.tab[data-view="downloads"]');
+
+  const v = await page.evaluate(() => window.__csp || []);
+  check(v.length === 0, 'no CSP violations' + (v.length ? ': ' + v.join(', ') : ''));
+
+  log('password sign-in');
+  execFileSync(rdlBin, ['web', 'password'], { env, input: 'correct horse battery\ncorrect horse battery\n' });
+  const pctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const pp = await pctx.newPage();
+  watch(pp, 'password');
+  await pp.goto(origin + '/login');
+  await pp.fill('#password', 'wrong password!');
+  await pp.click('#login-form button');
+  await pp.waitForSelector('#login-error:not([hidden])');
+  check(/wrong password/.test(await pp.textContent('#login-error')), 'wrong password refused');
+  errors.splice(0, errors.length, ...errors.filter((e) => !/401/.test(e))); // the failed fetch logs a 401
+  await pp.fill('#password', 'correct horse battery');
+  await pp.click('#login-form button');
+  await pp.waitForURL(origin + '/');
+  await pp.waitForSelector('#queue li.job');
+  check(true, 'password sign-in works');
+  await pctx.close();
+
+  if (process.env.SHOTS) {
+    log('screenshots');
+    const dark = await browser.newContext({ viewport: { width: 1280, height: 860 }, deviceScaleFactor: 2, colorScheme: 'dark' });
+    await dark.addCookies(cookies);
+    const dp = await dark.newPage();
+    watch(dp, 'dark');
+    await dp.goto(origin + '/');
+    await dp.waitForSelector('#queue li.job');
+    await dp.fill('#link', base + '/model.safetensors?shot=1');
+    await dp.click('#check-btn');
+    await dp.waitForSelector('#probe .choice');
+    await sleep(600);
+    await dp.evaluate(() => { document.getElementById('toast').hidden = true; });
+    await dp.screenshot({ path: path.join(shotsDir, 'desktop-dark.png'), fullPage: true });
+    await dark.close();
+
+    const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    await phone.addCookies(cookies);
+    const php = await phone.newPage();
+    watch(php, 'phone');
+    await php.goto(origin + '/');
+    await php.waitForSelector('#queue li.job');
+    await sleep(600);
+    await php.evaluate(() => { document.getElementById('toast').hidden = true; });
+    await php.screenshot({ path: path.join(shotsDir, 'phone-light.png'), fullPage: true });
+    await php.fill('#link', base + '/file.bin?phone=1');
+    await php.click('#check-btn');
+    await php.waitForSelector('#probe .choice');
+    await sleep(400);
+    await php.evaluate(() => { document.getElementById('toast').hidden = true; });
+    await php.screenshot({ path: path.join(shotsDir, 'phone-add-light.png'), fullPage: true });
+    await php.click('.tab[data-view="folders"]');
+    await php.waitForSelector('#disks li');
+    await sleep(300);
+    await php.evaluate(() => { document.getElementById('toast').hidden = true; });
+    await php.screenshot({ path: path.join(shotsDir, 'phone-folders-dark.png').replace('-dark', '-light') });
+    await phone.close();
+  }
+
+  check(errors.length === 0, 'no console errors' + (errors.length ? ':\n    ' + errors.join('\n    ') : ''));
+  await browser.close();
+}
+
+// Elements sticking out of their parent (parent not scrolling/clipping), or
+// a page wider than the window.
+function overflowing() {
+  const out = [];
+  if (document.documentElement.scrollWidth > window.innerWidth + 1) out.push('page is ' + document.documentElement.scrollWidth + 'px wide');
+  for (const el of document.querySelectorAll('body *')) {
+    if (!el.offsetParent && getComputedStyle(el).position !== 'fixed') continue;
+    const p = el.parentElement;
+    if (!p || p === document.body) continue;
+    const ps = getComputedStyle(p);
+    if (ps.overflowX !== 'visible' || ps.display === 'contents') continue;
+    const r = el.getBoundingClientRect();
+    const pr = p.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) continue;
+    if (r.right > pr.right + 1 || r.left < pr.left - 1) {
+      out.push((el.id || el.className || el.tagName) + ' in ' + (p.id || p.className || p.tagName) + ` (${Math.round(r.left)}..${Math.round(r.right)} vs ${Math.round(pr.left)}..${Math.round(pr.right)})`);
+    }
+  }
+  // Text cut off without an ellipsis.
+  for (const el of document.querySelectorAll('body *')) {
+    if (!el.offsetParent) continue;
+    const s = getComputedStyle(el);
+    if ((s.overflowX === 'hidden' || s.overflowX === 'clip') && s.textOverflow !== 'ellipsis' && el.scrollWidth > el.clientWidth + 1 && el.children.length === 0) {
+      out.push('clipped text: ' + el.textContent.slice(0, 40));
+    }
+  }
+  return out;
+}
+
+async function shot(page, name) {
+  const ctx = page.context();
+  const big = await ctx.browser().newContext({ viewport: page.viewportSize(), deviceScaleFactor: 2 });
+  await big.addCookies(await ctx.cookies());
+  const p = await big.newPage();
+  await p.goto(page.url());
+  await p.waitForLoadState('networkidle').catch(() => {});
+  await sleep(500);
+  if (name === 'desktop-add-light.png') {
+    const input = await page.inputValue('#link');
+    await p.fill('#link', input);
+    await p.click('#check-btn');
+    await p.waitForSelector('#probe .choice');
+    await p.click('#probe .choice:has-text("Models")');
+  }
+  if (name === 'login-light.png') await p.waitForSelector('#login-form');
+  else await p.waitForSelector('#queue li.job');
+  await sleep(300);
+  await p.evaluate(() => { const t = document.getElementById('toast'); if (t) t.hidden = true; });
+  await p.screenshot({ path: path.join(shotsDir, name), fullPage: true });
+  await big.close();
+}
+
+main().then(() => {
+  console.log(failures ? `\n${failures} check(s) FAILED` : '\nall browser checks passed');
+}, (e) => {
+  failures++;
+  console.error(e);
+}).finally(() => {
+  try { execFileSync(path.join(tmp, 'bin', 'rdl' + exe), ['serve', '--stop'], { env: Object.assign({}, process.env, { RDL_STATE_DIR: path.join(tmp, 'st') }), stdio: 'ignore' }); } catch (e) { /* not running */ }
+  for (const p of procs) { try { p.kill(); } catch (e) { /* gone */ } }
+  setTimeout(() => {
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { /* busy */ }
+    process.exit(failures ? 1 : 0);
+  }, 500);
+});

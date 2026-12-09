@@ -32,9 +32,15 @@ remote interface can change it.
 | `low_speed_bytes` / `low_speed_seconds` | `0` / `60` | Reconnect if slower than this for that long (0 = off) |
 | `max_mkdir_depth` | `8` | Folder depth limit for `mkdir` |
 | `retry_after_cap_seconds` | `3600` | Upper bound for a server's `Retry-After` |
-| `web.enabled`, `web.bind` | `false`, `127.0.0.1:8765` | Phase 2 |
+| `web.enabled` | `false` | Serve the web UI from `rdl serve` ([USAGE](USAGE.md#web-ui)). Restart the service after changing any `web.*` key. |
+| `web.bind` | `127.0.0.1:8765` | Where the web UI listens (`host:port`). Anything but a loopback address (e.g. a Tailscale `100.x` address, or `0.0.0.0`) is **refused without a web password**. Prefer `127.0.0.1` plus a tunnel ([TUNNELS.md](TUNNELS.md)). |
+| `web.hosts` | `[]` | Extra host names the web UI answers to, e.g. `[rdl.tail1234.ts.net]` for a tunnel. The bind host, `localhost`, `127.0.0.1` and `::1` always work; any other `Host` is refused (DNS-rebinding defence). Plain names only: no scheme, port or path. Set with `rdl config set web.hosts "[rdl.tail1234.ts.net]"`. |
 | `telegram.enabled` | `false` | Phase 3 (the token lives in the credential store) |
 | `power.countdown_seconds`, `power.agent_can_power` | `60`, `false` | Phase 2 |
+
+The **web password** is never in this file: `rdl web password` stores a
+salted PBKDF2-SHA256 hash (600 000 rounds) in `web-password` (`0600`) in the
+config folder.
 
 State (journal, audit log, lock) lives in `%LOCALAPPDATA%\rdl` or
 `~/.local/state/rdl`; `RDL_STATE_DIR` overrides it. Partial files live in a

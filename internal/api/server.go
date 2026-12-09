@@ -13,6 +13,7 @@
 //	GET  /v1/events   Server-Sent Events: engine events the caller may see
 //	GET  /v1/health   {"version","pid","started","jobs"}
 //	POST /v1/stop     stop the service (owner only)
+//	POST /v1/web/link {"host"} -> {"url"}: one-time web login link (owner only)
 package api
 
 import (
@@ -84,6 +85,12 @@ type Server struct {
 	Started time.Time
 	// Stop is called by POST /v1/stop (owner only).
 	Stop func()
+	// WebLink makes a one-time web UI login link (POST /v1/web/link,
+	// owner only); nil when the web UI is off.
+	WebLink func(host string) (string, error)
+	// NoStop hides /v1/stop and /v1/web/link (the web listener: a browser
+	// session can't stop the service or mint login links).
+	NoStop bool
 	// Logf receives one line per request (already redacted).
 	Logf func(format string, a ...any)
 	// Heartbeat is the SSE keep-alive interval (default 15 s).
@@ -134,7 +141,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.mux.HandleFunc("POST /v1/command", s.handleCommand)
 		s.mux.HandleFunc("GET /v1/events", s.handleEvents)
 		s.mux.HandleFunc("GET /v1/health", s.handleHealth)
-		s.mux.HandleFunc("POST /v1/stop", s.handleStop)
+		if !s.NoStop {
+			s.mux.HandleFunc("POST /v1/stop", s.handleStop)
+			s.mux.HandleFunc("POST /v1/web/link", s.handleWebLink)
+		}
 	})
 	id, code, err := s.identify(r)
 	if err != nil {
@@ -280,6 +290,34 @@ func (s *Server) handleStop(w http.ResponseWriter, r *http.Request) {
 	if s.Stop != nil {
 		go s.Stop()
 	}
+}
+
+func (s *Server) handleWebLink(w http.ResponseWriter, r *http.Request) {
+	if identityOf(r).Role != command.RoleOwner {
+		writeJSON(w, http.StatusForbidden, map[string]any{"ok": false, "message": "only the owner can make web login links"})
+		return
+	}
+	if s.WebLink == nil {
+		writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "message": "the web UI is off: `rdl config set web.enabled true`, then restart the service"})
+		return
+	}
+	var req struct {
+		Host string `json:"host"`
+	}
+	if r.ContentLength != 0 {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "message": "bad request: " + err.Error()})
+			return
+		}
+	}
+	u, err := s.WebLink(req.Host)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "message": err.Error()})
+		return
+	}
+	// The link is a secret: never logged.
+	s.logf("web login link made by %s", identityOf(r).ID)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "url": u})
 }
 
 func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {

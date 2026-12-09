@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net"
 	"net/netip"
 	"net/url"
 	"os"
@@ -60,6 +61,10 @@ type Config struct {
 type WebConfig struct {
 	Enabled bool
 	Bind    string
+	// Hosts are extra host names the web UI answers to (tunnel names such
+	// as rdl.example.ts.net); the bind host, localhost and 127.0.0.1
+	// always work.
+	Hosts []string
 }
 
 // TelegramConfig is the Telegram section (phase 3). The token lives in the
@@ -203,6 +208,18 @@ func wantMap(v *yamlValue) (map[string]string, error) {
 	return v.m, nil
 }
 
+// parseInlineList reads "[a, b]" (a list inside a section).
+func parseInlineList(s string, line int) ([]string, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return nil, nil
+	}
+	if !strings.HasPrefix(s, "[") || !strings.HasSuffix(s, "]") {
+		return nil, fmt.Errorf("line %d: expected a list like [a, b]", line)
+	}
+	return parseFlowList(s, line)
+}
+
 func parseBool(s string) (bool, error) {
 	switch strings.ToLower(s) {
 	case "true", "yes", "on":
@@ -303,6 +320,11 @@ func (c *Config) set(key string, v *yamlValue) error {
 					c.Web.Enabled, err = parseBool(s)
 				case "bind":
 					c.Web.Bind = s
+				case "hosts":
+					c.Web.Hosts, err = parseInlineList(s, v.line)
+					for i, h := range c.Web.Hosts {
+						c.Web.Hosts[i] = strings.ToLower(h)
+					}
 				default:
 					err = fmt.Errorf("unknown key web.%s", k)
 				}
@@ -392,7 +414,27 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("root %q must be an absolute path", r)
 		}
 	}
+	if _, _, err := net.SplitHostPort(c.Web.Bind); err != nil {
+		return fmt.Errorf("web.bind must be host:port, e.g. 127.0.0.1:8765")
+	}
+	for _, h := range c.Web.Hosts {
+		if !validHostName(h) {
+			return fmt.Errorf("web.hosts: %q must be a plain host name like rdl.example.ts.net (no scheme, port or path)", h)
+		}
+	}
 	return nil
+}
+
+func validHostName(h string) bool {
+	if h == "" || len(h) > 253 || h != strings.ToLower(h) {
+		return false
+	}
+	for _, r := range h {
+		if !(r == '.' || r == '-' || (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9')) {
+			return false
+		}
+	}
+	return !strings.HasPrefix(h, ".") && !strings.HasPrefix(h, "-")
 }
 
 // SpeedLimitBytes returns the global speed cap in bytes/s (0 = off).
@@ -555,6 +597,11 @@ func (c *Config) Render() string {
 	b.WriteString("web:\n")
 	b.WriteString("  enabled: " + strconv.FormatBool(c.Web.Enabled) + "\n")
 	b.WriteString("  bind: " + quoteYAML(c.Web.Bind) + "\n")
+	hosts := make([]string, len(c.Web.Hosts))
+	for i, h := range c.Web.Hosts {
+		hosts[i] = quoteYAML(h)
+	}
+	b.WriteString("  hosts: [" + strings.Join(hosts, ", ") + "]  # tunnel host names, e.g. [rdl.example.ts.net]\n")
 	b.WriteString("telegram:\n")
 	b.WriteString("  enabled: " + strconv.FormatBool(c.Telegram.Enabled) + "  # token lives in the OS credential store\n")
 	b.WriteString("power:\n")

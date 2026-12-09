@@ -215,3 +215,23 @@ func (c *Client) Events(ctx context.Context, fn func(engine.Event)) error {
 	}
 	return errors.New("rdl service closed the event stream")
 }
+
+// WebLink asks the service for a one-time web UI login link (owner only).
+// host, if set, is a tunnel host name from web.hosts to put in the link.
+func (c *Client) WebLink(ctx context.Context, host string) (string, error) {
+	resp, err := c.do(ctx, http.MethodPost, "/v1/web/link", map[string]string{"host": host}, command.Identity{})
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	var m struct {
+		URL string `json:"url"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&m); err != nil {
+		return "", err
+	}
+	if m.URL == "" {
+		return "", errors.New("rdl service: empty login link")
+	}
+	return m.URL, nil
+}
