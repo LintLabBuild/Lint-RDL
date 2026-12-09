@@ -1,5 +1,5 @@
 # 04 · Web UI (served by the service)
-**Status:** 🔎 in review · **Issue:** #7 (web UI part) · **PR:** (pending)
+**Status:** 🔎 in review · **Issue:** #7 (web UI part) · **PR:** [#14](https://github.com/LintLabBuild/Lint-RDL/pull/14)
 
 ## Goal
 Control downloads from a phone or any browser (over Tailscale or a tunnel),
