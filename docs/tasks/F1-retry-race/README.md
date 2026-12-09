@@ -1,5 +1,5 @@
 # F1 · Fix: Retry and Relink right after a failure
-**Status:** 🔎 in review · **Issue:** — · **PR:** see index
+**Status:** ✅ merged · **Issue:** — · **PR:** [#16](https://github.com/LintLabBuild/Lint-RDL/pull/16)
 
 ## Goal
 When a download fails, pressing Retry (or Relink) right away must work. Before
