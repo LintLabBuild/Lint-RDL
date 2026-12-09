@@ -75,11 +75,14 @@ type Chat struct {
 
 // Message is a Telegram message (only the fields rdl reads).
 type Message struct {
-	MessageID int64    `json:"message_id"`
-	From      *User    `json:"from,omitempty"`
-	Chat      Chat     `json:"chat"`
-	Text      string   `json:"text,omitempty"`
-	ReplyTo   *Message `json:"reply_to_message,omitempty"`
+	MessageID int64 `json:"message_id"`
+	From      *User `json:"from,omitempty"`
+	// SenderChat is set when the message was sent on behalf of a chat
+	// (anonymous group admin, channel post): such messages are ignored.
+	SenderChat *Chat    `json:"sender_chat,omitempty"`
+	Chat       Chat     `json:"chat"`
+	Text       string   `json:"text,omitempty"`
+	ReplyTo    *Message `json:"reply_to_message,omitempty"`
 }
 
 // CallbackQuery is a tap on an inline button.

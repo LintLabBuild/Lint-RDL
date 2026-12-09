@@ -69,6 +69,7 @@ type Bot struct {
 	actions  map[string]*action
 	awaiting map[int64]*awaitName
 	trackers map[string]*tracker
+	recent   map[int64]*window // updates per account (flood limit)
 
 	// addMu is held while a job is added and its progress message
 	// attached, and while flush picks work, so a fast job's first events
@@ -78,7 +79,7 @@ type Bot struct {
 
 // New returns a bot.
 func New(c Config) *Bot {
-	return &Bot{Config: c, actions: map[string]*action{}, awaiting: map[int64]*awaitName{}, trackers: map[string]*tracker{}}
+	return &Bot{Config: c, actions: map[string]*action{}, awaiting: map[int64]*awaitName{}, trackers: map[string]*tracker{}, recent: map[int64]*window{}}
 }
 
 func (b *Bot) now() time.Time {
@@ -157,7 +158,7 @@ func (b *Bot) Run(ctx context.Context) error {
 			go func(u Update) {
 				defer wg.Done()
 				defer func() { <-sem }()
-				b.handle(ctx, u)
+				b.safeHandle(ctx, u)
 			}(u)
 		}
 	}
@@ -221,6 +222,55 @@ func links(text string) []string {
 	return out
 }
 
+// safeHandle handles one update; a panic in it is logged and never takes
+// the service (and its downloads) down.
+func (b *Bot) safeHandle(ctx context.Context, u Update) {
+	defer func() {
+		if r := recover(); r != nil {
+			b.logf("telegram: internal error handling update %d: %v", u.UpdateID, r)
+		}
+	}()
+	b.handle(ctx, u)
+}
+
+// updatesPerMinute is how many messages and taps one account (paired or
+// not; owners excepted) gets handled per minute. More are ignored
+// silently, so nobody can make the bot send without limit (strangers'
+// /start hints, a paired user's plain text that never reaches the
+// dispatcher's own limit) and use up the bot's sending budget.
+const updatesPerMinute = 30
+
+type window struct {
+	start time.Time
+	n     int
+}
+
+// allowUpdate counts one update from account id in a one-minute window.
+func (b *Bot) allowUpdate(id int64) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	now := b.now()
+	if len(b.recent) > 4096 {
+		for k, w := range b.recent {
+			if now.Sub(w.start) >= time.Minute {
+				delete(b.recent, k)
+			}
+		}
+	}
+	w := b.recent[id]
+	if w == nil || now.Sub(w.start) >= time.Minute {
+		w = &window{start: now}
+		b.recent[id] = w
+	}
+	w.n++
+	return w.n <= updatesPerMinute
+}
+
+// admit applies the flood limit (owners are not limited).
+func (b *Bot) admit(id int64, pu PairedUser, paired bool) bool {
+	return (paired && pu.Role == command.RoleOwner) || b.allowUpdate(id)
+}
+
 const unpairedText = "This bot downloads to a PC and only answers people paired with it.\nAt the PC run <code>rdl pair telegram</code>, then send me <code>/pair 123456</code> with the code it shows."
 
 func (b *Bot) handle(ctx context.Context, u Update) {
@@ -229,7 +279,10 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 		return
 	}
 	m := u.Message
-	if m == nil || m.From == nil || m.From.IsBot {
+	// Only messages a person sent as themselves: not from bots, not on
+	// behalf of a channel or group (sender_chat: anonymous admins,
+	// channel posts), so nobody can speak as a paired account.
+	if m == nil || m.From == nil || m.From.IsBot || m.SenderChat != nil {
 		return
 	}
 	if m.Chat.Type != "private" && !b.AllowGroups {
@@ -241,6 +294,9 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 	}
 	name, args := parse(text)
 	pu, paired := b.Store.Lookup(m.From.ID)
+	if !b.admit(m.From.ID, pu, paired) {
+		return
+	}
 	if name == "pair" {
 		b.pair(ctx, m, args, pu, paired)
 		return
@@ -302,7 +358,7 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 		for _, f := range sf {
 			lines = append(lines, bold(f.Label)+" "+code(f.Path))
 		}
-		b.reply(ctx, chat, strings.Join(lines, "\n"))
+		b.reply(ctx, chat, joinCapped(lines, maxMessage))
 	case "ls":
 		r := b.dispatch(ctx, pu, "ls", args, nil)
 		ents, _ := r.Data.([]policy.Entry)
@@ -326,7 +382,7 @@ func (b *Bot) handle(ctx context.Context, u Update) {
 				lines = append(lines, "📄 "+esc(e.Name)+" "+esc(policy.HumanBytes(e.Size)))
 			}
 		}
-		b.reply(ctx, chat, strings.Join(lines, "\n"))
+		b.reply(ctx, chat, joinCapped(lines, maxMessage))
 	case "wait", "add-batch":
 		b.reply(ctx, chat, "Not available in chat. Progress messages update by themselves.")
 	default:
@@ -541,7 +597,24 @@ func (b *Bot) takeAction(id string, user int64) (*action, string) {
 	if a.user != user {
 		return nil, cbNotYou
 	}
+	if a.kind == "save" || a.kind == "cancel" {
+		// Claimed here, under the lock: two quick taps (handled in
+		// parallel) can't add the download twice.
+		a.sess.done = true
+	}
 	return a, ""
+}
+
+// claim ends a session that is still open; false if it already ended
+// (another tap or reply won).
+func (b *Bot) claim(s *addSession) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if s.done {
+		return false
+	}
+	s.done = true
+	return true
 }
 
 // finish marks a session done: its buttons stop working.
@@ -565,12 +638,15 @@ func (b *Bot) handleCallback(ctx context.Context, q *CallbackQuery) {
 	if q.Message != nil && q.Message.Chat.Type != "private" && !b.AllowGroups {
 		return
 	}
+	pu, paired := b.Store.Lookup(q.From.ID)
+	if !b.admit(q.From.ID, pu, paired) {
+		return
+	}
 	a, why := b.takeAction(q.Data, q.From.ID)
 	if a == nil {
 		b.API.AnswerCallback(ctx, q.ID, why)
 		return
 	}
-	pu, paired := b.Store.Lookup(q.From.ID)
 	if !paired {
 		b.API.AnswerCallback(ctx, q.ID, "You are not paired any more.")
 		return
@@ -617,6 +693,9 @@ func (b *Bot) newFolder(ctx context.Context, pu PairedUser, aw *awaitName, name 
 	p, _ := r.Data.(string)
 	if !r.OK || p == "" {
 		b.reply(ctx, aw.sess.chat, formatResult(r))
+		return
+	}
+	if !b.claim(aw.sess) {
 		return
 	}
 	b.save(ctx, pu, aw.sess, p, "new folder made in Telegram")
@@ -700,10 +779,12 @@ func (b *Bot) Publish(ev engine.Event) {
 	}
 	v := ev.Job
 	uid, fromTelegram := telegramUser(v.Owner)
+	if b.NotifyOwnerAll && (isFinal(v.State) || v.State == state.StatePausedDisk) && ev.Type != engine.EvProgress {
+		// Every other job: CLI, web, agents and other Telegram users
+		// (the one who added it already has its progress message).
+		b.notifyOwners(v, uid)
+	}
 	if !fromTelegram {
-		if b.NotifyOwnerAll && (isFinal(v.State) || v.State == state.StatePausedDisk) && ev.Type != engine.EvProgress {
-			b.notifyOwners(v)
-		}
 		return
 	}
 	text := formatJob(v)
@@ -730,7 +811,7 @@ func (b *Bot) Publish(ev engine.Event) {
 	}
 }
 
-func (b *Bot) notifyOwners(v engine.JobView) {
+func (b *Bot) notifyOwners(v engine.JobView, except int64) {
 	us, err := b.Store.List()
 	if err != nil {
 		return
@@ -739,7 +820,7 @@ func (b *Bot) notifyOwners(v engine.JobView) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	for _, u := range us {
-		if u.Role != command.RoleOwner {
+		if u.Role != command.RoleOwner || u.ID == except {
 			continue
 		}
 		key := v.ID + "@" + strconv.FormatInt(u.ID, 10) + "@" + string(v.State)
