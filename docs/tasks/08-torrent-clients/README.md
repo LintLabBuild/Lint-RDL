@@ -107,4 +107,39 @@ rdl list
 ```
 
 ## Review
-(Filled by the reviewer.)
+**Verdict:** approve (real-client test on the PC still pending, see HANDOFF).
+
+**Checked:** policy (off by default; magnet/`as`/`.torrent` from non-owner or
+non-CLI refused unless `torrent.remote`; API token identity is `cli`, web
+session is `web`, a role downgrade drops `atPC`; local `.torrent` read only by
+the CLI process, `torrent-data` refused off the PC); client endpoint (loopback
+check + loopback-only dialer, no proxy, no redirects, URLs built only under
+the base; magnets re-emitted with `xt`/`dn`/`tr` only, rdl itself never
+contacts trackers or web seeds); save folder (`ResolveDir` at add, real path
+re-checked before hand-over, absolute path to the client, unsafe torrent
+paths refused); secrets (`0600` file, body/header only, redacted errors,
+cookie jar in memory only); bencode limits and raw-bytes info-hash; adapter
+done detection (qBittorrent `uploading`/`stalledUP`/`pausedUP`/`stoppedUP`,
+Transmission `leftUntilDone == 0` with metadata, aria2 `complete` / done ≥
+total, magnet metadata step); engine state machine, re-attach by hash,
+back-off, pause/resume/cancel, no worker slot; web UI uses text nodes,
+Telegram escapes. `gofmt -l .` empty; `go vet` linux/windows/darwin clean;
+`go test -race ./...` green; torrent and engine `-count=3` green;
+`FuzzBencode` 60 s, no failures.
+
+**Found and fixed:**
+- Torrent names, file paths and magnet `dn`/`tr` with control characters were
+  accepted and printed raw by `rdl probe` (terminal escape injection); now
+  refused (trackers with them dropped). A magnet with two different
+  `xt=urn:btih` values silently used the last; now refused.
+  `TestControlCharsAndConflictingXT`, THREATS row.
+
+**Open items (not blocking):**
+- A running torrent job holds the keep-awake lock for as long as the client
+  downloads (also while stalled).
+- File path parts containing `:` are refused, which also rejects some
+  legitimate torrents ("Chapter 1: Intro.mp3"); relax per client later if
+  users hit it.
+- Client error strings (aria2 `errorMessage`, Transmission `errorString`) are
+  truncated but not stripped of control characters (same as other server
+  messages today).
