@@ -100,6 +100,8 @@ async function main() {
   const base = ts.m[1];
   // A big file: downloads that stay "running" long enough to look at.
   const big = (await start(path.join(bin, 'rdl-testserver' + exe), ['-size', '400MB'], env, /serving \d+ bytes at (http:\/\/[^\s/]+)/)).m[1];
+  // A tiny file: ten of them finish within about a second (the burst check).
+  const tiny = (await start(path.join(bin, 'rdl-testserver' + exe), ['-size', '64KB'], env, /serving \d+ bytes at (http:\/\/[^\s/]+)/)).m[1];
 
   log('rdl serve with the web UI on port', port);
   await start(rdlBin, ['serve'], env, /web UI on http/);
@@ -260,6 +262,49 @@ async function main() {
     check(c.includes(pauseJob), 'cancel: then it collapsed out of the queue and shows as Cancelled under Finished');
   }
 
+  log('burst: ten downloads finish within about a second');
+  {
+    await page.evaluate(() => {
+      window.__long = 0;
+      window.__gap = 0;
+      try { new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long = Math.max(window.__long, e.duration); }).observe({ type: 'longtask' }); } catch (e) { /* no longtask API */ }
+      let last = performance.now();
+      window.__sampling = true;
+      const tick = (t) => { window.__gap = Math.max(window.__gap, t - last); last = t; if (window.__sampling) requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    });
+    const names = [];
+    for (let i = 0; i < 10; i++) {
+      const n = 'burst-' + String(i).padStart(2, '0') + '.bin';
+      names.push(n);
+      rdl('add', tiny + '/file.bin?burst=' + i, '--to', path.join(root, 'College'), '--name', n);
+    }
+    await page.waitForFunction((ns) => ns.every((n) => document.querySelector('#finished li.job .job-name[title="' + n + '"]') && !document.querySelector('#queue li.job .job-name[title="' + n + '"]')), names, { timeout: 30000 });
+    await sleep(1500); // every hold, collapse and enter is over by now
+    const st = await page.evaluate((ns) => {
+      window.__sampling = false;
+      const ids = [...document.querySelectorAll('[id]')].map((e) => e.id);
+      const rows = ns.map((n) => [...document.querySelectorAll('li.job')].filter((li) => li.querySelector('.job-name[title="' + n + '"]')));
+      return {
+        dupIds: ids.filter((x, i) => ids.indexOf(x) !== i),
+        perName: rows.map((r) => r.length),
+        stuck: document.querySelectorAll('li.job.leaving, li.job.enter, li.job.finishing, li.job.cancelling, .group.collapsing').length,
+        finite: document.getAnimations().filter((a) => a.effect && a.effect.getTiming().iterations !== Infinity).length,
+        inline: [...document.querySelectorAll('li.job')].filter((li) => li.getAttribute('style')).length,
+        long: Math.round(window.__long), gap: Math.round(window.__gap),
+      };
+    }, names);
+    check(st.dupIds.length === 0 && st.perName.every((x) => x === 1), 'burst: each finished download has exactly one row, no duplicate ids' + (st.dupIds.length ? ': ' + st.dupIds.join(', ') : ''));
+    check(st.stuck === 0 && st.finite === 0 && st.inline === 0, 'burst: nothing stuck half-collapsed or mid-animation (' + st.stuck + ' rows in a motion state, ' + st.finite + ' finite animations)');
+    check(st.long < 200 && st.gap < 250, 'burst: no long jank (longest task ' + st.long + ' ms, longest frame gap ' + st.gap + ' ms)');
+    // Clear all ten at once: they collapse together, and none is left behind.
+    await view(page, 'finished');
+    await page.evaluate(() => { for (const b of document.querySelectorAll('#finished li.job:has(.job-name[title^="burst-"]) button[data-act="cleardone"]')) b.click(); });
+    await page.waitForFunction(() => !document.querySelector('li.job .job-name[title^="burst-"]'), null, { timeout: 10000 });
+    check(true, 'burst: clearing ten rows at once collapses them all');
+    await view(page, 'downloads');
+  }
+
   // A long name, a paused and a failed job, to check buttons and clipping.
   rdl('add', big + '/file.bin?x=' + 'long'.repeat(10), '--to', path.join(root, 'Projects/A very long project folder name that must not clip the layout'), '--name',
     'A really long file name that keeps going and going to check the ellipsis in the queue list.bin');
@@ -270,7 +315,7 @@ async function main() {
   await page.waitForSelector('li.job .pill.paused');
   await sleep(500);
 
-  log('buttons: icon + text + tooltip, Cancel is red');
+  log('buttons: icon + text + tooltip, Cancel is tinted red');
   {
     const b = await page.evaluate(buttons);
     check(b.count > 5 && b.noIcon.length === 0, 'every action button has an icon (' + b.count + ' buttons)' + (b.noIcon.length ? ': ' + b.noIcon.join(', ') : ''));
@@ -280,7 +325,7 @@ async function main() {
       'actions seen: ' + b.kinds.join(', '));
     check(b.icons.pause === 'pause' && b.icons.resume === 'play' && b.icons.retry === 'rotate' && b.icons.cancel === 'x' && b.icons.why === 'eye' && b.icons.clear === 'broom',
       'icons: Pause ⏸, Resume ▶, Retry ↻, Cancel ×, Why here? eye, Clear broom: ' + JSON.stringify(b.icons));
-    check(b.cancel.length > 0 && b.cancel.every((c) => c.red && c.white), 'Cancel is a solid red button with white text: ' + b.cancel.map((c) => c.bg + ' / ' + c.fg).join(', '));
+    check(b.cancel.length > 0 && b.cancel.every((c) => c.redText && c.tint && c.redBorder), 'Cancel is tinted red (red text and ×, light red tint, red border; not a solid fill): ' + [...new Set(b.cancel.map((c) => c.bg + ' / ' + c.fg + ' / ' + c.border))].join(', '));
     check(b.cancel.every((c) => c.ratio >= 4.5), 'Cancel text contrast >= 4.5:1: ' + b.cancel.map((c) => c.ratio.toFixed(2)).join(', '));
     check(b.gradientButtons.length === 0, 'no gradient buttons' + (b.gradientButtons.length ? ': ' + b.gradientButtons.join(', ') : ''));
     check(b.heights.length === 1, 'job buttons in cards share one height: ' + b.heights.join(', '));
@@ -554,6 +599,8 @@ async function main() {
     b = await page.$('#queue li.job:has(.job-name[title="missing"]) button[data-act="clear"]');
     if (b) { await b.click(); await page.waitForSelector('li.job:has(.job-name[title="missing"])', { state: 'detached', timeout: 10000 }); }
     check(true, 'Clear collapses the row away');
+    // Remove the hostile folder too, so it doesn't show up as "Projects ▸ (last: …)" in later screenshots.
+    fs.rmSync(evilDir, { recursive: true, force: true });
     errors.splice(errsBefore, errors.length, ...errors.slice(errsBefore).filter((e) => !/404/.test(e)));
   }
 
@@ -567,6 +614,61 @@ async function main() {
 
   const v = await page.evaluate(() => window.__csp || []);
   check(v.length === 0, 'no CSP violations' + (v.length ? ': ' + v.join(', ') : ''));
+
+  log('desktop: section titles are not a no-op toggle');
+  {
+    const t = await page.evaluate(() => [...document.querySelectorAll('.group-toggle')].map((b) => ({ tab: b.tabIndex, exp: b.getAttribute('aria-expanded') })));
+    check(t.every((x) => x.tab === -1 && x.exp === null), 'desktop: Queue / Finished titles are no tab stop and carry no aria-expanded (they only fold on a phone)');
+  }
+
+  log('text contrast >= 4.5:1, light and dark');
+  for (const scheme of ['light', 'dark']) {
+    for (const vp of [{ width: 1280, height: 860 }, { width: 390, height: 844, isMobile: true, hasTouch: true }]) {
+      const cc = await browser.newContext(Object.assign({ viewport: { width: vp.width, height: vp.height }, colorScheme: scheme }, vp.isMobile ? { isMobile: true, hasTouch: true } : {}));
+      await cc.addCookies(cookies);
+      const cp = await cc.newPage();
+      watch(cp, 'contrast');
+      await cp.goto(origin + '/');
+      await cp.waitForSelector('li.job', { state: 'attached' });
+      await sleep(800);
+      const low = [];
+      for (const v of vp.width > 760 ? ['downloads', 'finished', 'folders'] : ['downloads', 'folders']) {
+        await view(cp, v);
+        if (v === 'folders') await cp.waitForSelector('#folders li').catch(() => {});
+        await sleep(400);
+        low.push(...(await cp.evaluate(lowContrastText)).map((x) => v + ': ' + x));
+      }
+      check(low.length === 0, `text contrast >= 4.5:1 (${scheme}, ${vp.width}px)` + (low.length ? ': ' + [...new Set(low)].slice(0, 8).join('; ') : ''));
+      await cc.close();
+    }
+  }
+
+  log('idle: no animation loop and no busy timer when nothing moves');
+  {
+    for (const j of JSON.parse(rdl('list', '--json'))) if (/running|queued|verifying|retrying/.test(j.state)) rdl('cancel', j.id);
+    await sleep(1500);
+    const ic = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+    await ic.addCookies(cookies);
+    const ip = await ic.newPage();
+    watch(ip, 'idle');
+    await ip.addInitScript(() => {
+      window.__raf = 0;
+      const raf = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (f) => { window.__raf++; return raf(f); };
+      window.__intervals = 0;
+      const si = window.setInterval.bind(window);
+      window.setInterval = (f, ms, ...a) => { window.__intervals++; return si(f, ms, ...a); };
+    });
+    await ip.goto(origin + '/');
+    await ip.waitForSelector('li.job', { state: 'attached' });
+    await sleep(1500);
+    const r0 = await ip.evaluate(() => window.__raf);
+    await sleep(2000);
+    const r = await ip.evaluate((r0) => ({ raf: window.__raf - r0, intervals: window.__intervals,
+      running: document.getAnimations().filter((a) => a.playState === 'running').length }), r0);
+    check(r.raf === 0 && r.running === 0 && r.intervals <= 1, 'idle: no requestAnimationFrame loop (' + r.raf + ' calls in 2 s), no running animation (' + r.running + '), ' + r.intervals + ' interval (the retry countdown tick)');
+    await ic.close();
+  }
 
   log('password sign-in');
   execFileSync(rdlBin, ['web', 'password'], { env, input: 'correct horse battery\ncorrect horse battery\n' });
@@ -781,10 +883,61 @@ function buttons() {
     if (k === 'cancel') {
       const bg = rgb(s.backgroundColor);
       const fg = rgb(s.color);
-      out.cancel.push({ bg: s.backgroundColor, fg: s.color, red: bg.r > 150 && bg.g < 90 && bg.b < 90 && bg.a > 0.9, white: fg.r > 240 && fg.g > 240 && fg.b > 240, ratio: ratio(bg, fg) });
+      const bd = rgb(s.borderTopColor);
+      // Tinted like Resume / Retry, but red: red text and ×, a light red
+      // tint (not a solid fill), a red border.
+      out.cancel.push({ bg: s.backgroundColor, fg: s.color, border: s.borderTopColor,
+        redText: fg.r > 140 && fg.g < 90 && fg.b < 90, tint: bg.a > 0.9 && lum(bg) > 0.6 && bg.r > bg.g + 4 && bg.r > bg.b + 4,
+        redBorder: bd.r > bd.g + 40 && bd.r > bd.b + 40, ratio: ratio(bg, fg) });
     }
   }
   out.heights = [...hs];
+  return out;
+}
+
+// Visible text whose colour is below 4.5:1 against what is behind it
+// (translucent backgrounds composited up to the first opaque one). Disabled
+// controls are exempt (WCAG), and so is text inside a faded element.
+function lowContrastText() {
+  const parse = (c) => {
+    const m = c.match(/[\d.]+/g);
+    if (!m) return null;
+    let v = m.map(Number);
+    if (/^color\(/.test(c)) v = [v[0] * 255, v[1] * 255, v[2] * 255, v.length > 3 ? v[3] : 1];
+    return { r: v[0], g: v[1], b: v[2], a: v.length > 3 ? v[3] : 1 };
+  };
+  const over = (top, under) => ({ r: top.r * top.a + under.r * (1 - top.a), g: top.g * top.a + under.g * (1 - top.a), b: top.b * top.a + under.b * (1 - top.a), a: 1 });
+  const lum = (c) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };
+  const ratio = (a, b) => { const x = lum(a); const y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  const behind = (el) => {
+    const layers = [];
+    for (let e = el; e; e = e.parentElement) {
+      const c = parse(getComputedStyle(e).backgroundColor);
+      if (c && c.a > 0) { layers.push(c); if (c.a >= 1) break; }
+    }
+    let bg = { r: 255, g: 255, b: 255, a: 1 };
+    for (let i = layers.length - 1; i >= 0; i--) bg = layers[i].a >= 1 ? layers[i] : over(layers[i], bg);
+    return bg;
+  };
+  const out = [];
+  for (const el of document.querySelectorAll('body *')) {
+    if (!el.offsetParent || el.closest('.sr-only, [hidden], :disabled, .leaving, .enter, svg')) continue;
+    if (![...el.childNodes].some((n) => n.nodeType === 3 && n.nodeValue.trim())) continue;
+    let faded = false;
+    for (let e = el; e; e = e.parentElement) if (parseFloat(getComputedStyle(e).opacity) < 1) { faded = true; break; }
+    if (faded) continue;
+    const fg = parse(getComputedStyle(el).color);
+    const bg = behind(el);
+    const r = ratio(fg.a < 1 ? over(fg, bg) : fg, bg);
+    if (r < 4.5) out.push(JSON.stringify(el.textContent.trim().slice(0, 30)) + ' ' + r.toFixed(2));
+  }
+  // The link bar's placeholder is text people read too.
+  const inp = document.getElementById('link');
+  if (inp && inp.offsetParent) {
+    const ph = parse(getComputedStyle(inp, '::placeholder').color);
+    const r = ratio(ph, behind(inp));
+    if (r < 4.5) out.push('placeholder ' + r.toFixed(2));
+  }
   return out;
 }
 

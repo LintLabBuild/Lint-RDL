@@ -35,9 +35,10 @@ One line:
 Primary buttons, links, the moving progress bar, the active sidebar item and
 its count, focus rings, the "Downloading" pill and tinted backgrounds all
 follow. Note: where the browser knows the system accent (`AccentColor`,
-e.g. Chromium, Firefox, Safari), the `@supports (color: AccentColor)` block
-right below wins, so the UI follows the system colour. To force your own
-colour for everyone, delete that block.
+e.g. Chromium, Firefox, Safari), the two `@supports` blocks right below
+win, so the UI follows the system colour (the second one nudges it 15% away
+from the system's text colour, because system accents don't promise a
+4.5:1 contrast). To force your own colour for everyone, delete both blocks.
 
 People can also pick an accent per browser in **Settings → Accent colour**;
 that overrides `--accent` for them only (stored in `localStorage`).
@@ -52,11 +53,19 @@ that overrides `--accent` for them only (stored in `localStorage`).
   --btn-hover-bg: var(--surface-2);
   --btn-active-bg: var(--surface-3);
 
-  --danger: #c4291c;                /* Cancel: solid red */
-  --on-danger: #fff;
-  --danger-hover: #a92117;
+  --danger: #c4291c;                /* the red itself */
+  --danger-text: #a3201a;           /* Cancel's text and ×: keep >= 4.5:1 on the tint */
+  --on-danger: #fff;                /* text on a solid red fill (error toast) */
 }
 ```
+
+Cancel is tinted like Resume / Retry, but red: a light red fill
+(`--danger-tint-bg`, `--danger-tint-hover` on hover / press), a red border
+(`--danger-tint-border`), red text and ×. The tints are derived from
+`--danger` with `color-mix()` (stronger in dark mode, where `--danger-text`
+is a light red). For a solid red Cancel instead, set
+`--danger-tint-bg: var(--danger); --danger-tint-hover: var(--danger-hover);
+--danger-text: var(--on-danger);`.
 
 Size and shape: `--btn-height` (32 px), `--btn-height-sm` (28 px, job
 actions), `--btn-pad-x`, `--btn-radius`, `--btn-font-size`,
@@ -77,10 +86,10 @@ Buttons are flat: no gradients (a UI rule; the test checks it).
 
 ```css
 :root {
-  --radius-xs: 4px;   /* code, small chips */
-  --radius-sm: 6px;   /* inputs, choices, tooltips */
-  --radius: 10px;
-  --radius-lg: 12px;  /* the link bar, Queue / Finished groups, dialogs */
+  --radius-xs: 5px;   /* code, small chips */
+  --radius-sm: 8px;   /* inputs, choices, tooltips, nav items */
+  --radius: 12px;
+  --radius-lg: 14px;  /* the link bar, Queue / Finished groups, dialogs */
 }
 ```
 
@@ -96,7 +105,9 @@ between sections and the row padding use it.
 - Surfaces: `--bg` (page), `--surface` (groups, link bar), `--surface-2` /
   `--surface-3` (hover, pressed), `--side-bg` (sidebar).
 - Lines: `--border`, `--border-strong`, `--divider` (between rows).
-- Text: `--text`, `--text-muted`, `--text-faint`.
+- Text: `--text`, `--text-muted`, `--text-faint` (all three stay at least
+  4.5:1 on the page, the sidebar and the cards; the browser test measures
+  every visible text in light and dark).
 - Status: `--status-paused`, `--status-done`, `--status-verifying`,
   `--status-queued` (bar colours), and the pill pairs `--pill-*-bg` /
   `--pill-*-fg` (green, red, amber, grey, purple; blue comes from the
@@ -128,6 +139,7 @@ and uses `--highlight` (a faint top edge) instead. No shadows at all:
   --stripe: rgb(255 255 255 / .24);  /* the stripes on a downloading bar */
   --stripe-size: 16px;
   --stripe-speed: 800ms;             /* lower = faster */
+  --breathe-speed: 1400ms;           /* the "Verifying" pulse */
   --bar-height: 8px;
 }
 ```

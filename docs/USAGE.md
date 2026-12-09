@@ -199,7 +199,7 @@ curl --unix-socket ~/.local/state/rdl/rdl.sock -H "Authorization: Bearer $(cat ~
   all movement off.
 - **Buttons say what they do.** Every action has an icon and a label, and a
   tooltip when you point at it or reach it with the keyboard: Pause (keeps
-  what's downloaded), Resume, Retry, **Cancel** (red: stops and deletes the
+  what's downloaded), Resume, Retry, **Cancel** (red text on a light red tint: stops and deletes the
   partial file), Move… (rdl suggests that folder next time), **Why here?**
   (the eye: why rdl chose this folder), Clear (clears the entry from the list,
   the file stays).

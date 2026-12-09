@@ -127,11 +127,18 @@
   // Buttons are matched by their action (data-act); a different action
   // gets a new element. Event handlers look the job up by id at click time.
   const KEEP = ['enter', 'leaving'];
+  const refit = new Set(); // path elements morph changed: fitted again by refitPaths
   function morph(a, b) {
     if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName ||
       (a.nodeType === 1 && a.getAttribute('data-act') !== b.getAttribute('data-act'))) { a.replaceWith(b); return; }
     if (a.nodeType === 3) { if (a.nodeValue !== b.nodeValue) a.nodeValue = b.nodeValue; return; }
     if (a.nodeType !== 1) return;
+    // A path that didn't change keeps its fitted text: measuring it again on
+    // every progress event would force a layout per row.
+    if (a.classList.contains('tail-path')) {
+      if (a.getAttribute('data-path') === b.getAttribute('data-path') && a.hasAttribute('data-raw') === b.hasAttribute('data-raw')) return;
+      refit.add(a);
+    }
     const kept = KEEP.filter((c) => a.classList.contains(c));
     for (const at of [...a.attributes]) if (at.name !== 'style' && !b.hasAttribute(at.name)) a.removeAttribute(at.name);
     for (const at of [...b.attributes]) if (at.name !== 'style' && a.getAttribute(at.name) !== at.value) a.setAttribute(at.name, at.value);
@@ -310,12 +317,25 @@
       const key = 'rdl.collapsed.' + sec.dataset.section;
       const toggle = sec.querySelector('.group-toggle');
       const body = sec.querySelector('.group-body');
+      // Only a phone folds sections. On a desktop each view shows one
+      // section, so the title is not a control there: no tab stop and no
+      // aria-expanded (it would announce a toggle that does nothing).
+      const mode = () => {
+        if (phoneMQ.matches) {
+          toggle.removeAttribute('tabindex');
+          toggle.setAttribute('aria-expanded', String(!sec.classList.contains('collapsed') && !sec.classList.contains('collapsing')));
+        } else {
+          toggle.setAttribute('tabindex', '-1');
+          toggle.removeAttribute('aria-expanded');
+        }
+      };
       const set = (c) => {
         sec.classList.toggle('collapsed', c);
         sec.classList.remove('collapsing');
-        toggle.setAttribute('aria-expanded', String(!c));
+        mode();
       };
       set(load(key) === '1');
+      phoneMQ.addEventListener('change', mode);
       toggle.addEventListener('click', () => {
         if (!phoneMQ.matches) return;
         const c = !sec.classList.contains('collapsed') && !sec.classList.contains('collapsing');
@@ -437,10 +457,11 @@
     if (pathRO) pathRO.observe(el);
     return prefix ? h('span', { class: 'where' }, h('span', { class: 'where-to' }, prefix), el) : el;
   };
-  // Morphing puts the full path text back into a kept path element: fit
-  // every path of an updated row again.
-  function refitPaths(root) {
-    for (const el of root.querySelectorAll('.tail-path')) {
+  // Morphing put a new path into a kept path element: fit those again.
+  function refitPaths() {
+    const els = [...refit];
+    refit.clear();
+    for (const el of els) {
       pathParts.set(el, pathSegs(el.getAttribute('data-path'), el.hasAttribute('data-raw')));
       if (pathRO) pathRO.observe(el);
       fitPath(el);
@@ -541,7 +562,7 @@
       const id = 'job-' + j.id;
       const fresh = jobEl(j, inQueue);
       let el = have.get(id);
-      if (el) { morph(el, fresh); refitPaths(el); } else { el = fresh; entered.push(el); }
+      if (el) { morph(el, fresh); refitPaths(); } else { el = fresh; entered.push(el); }
       keep.add(id);
       let want = prev ? prev.nextSibling : listEl.firstChild;
       while (want && want !== el && want.classList.contains('leaving')) want = want.nextSibling;

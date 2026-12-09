@@ -46,9 +46,10 @@ More after shots: [phone, dark](screenshots/phone-dark.png),
    icon style (24-unit grid, 2 px round strokes), built with DOM calls:
    Pause ⏸, Resume ▶, Retry ↻, Move… (folder + arrow), Clear (broom; the file
    stays), **Why here? (eye)**, Check (magnifier), Download (arrow). **Cancel
-   is a solid red button with white text and a ×** (contrast 5.7:1). Resume
-   and Retry are tinted accent buttons (calmer than a second solid colour
-   next to the red). A custom tooltip (one `#tip` element, `role=tooltip`,
+   is red: a light red tint, a red border, red text and a ×** (6.7:1 light,
+   ≥ 4.5:1 dark; first built as a solid red button, toned down in review by
+   the owner because several solid red buttons were too loud). Resume and
+   Retry are the same kind of tinted button in the accent colour. A custom tooltip (one `#tip` element, `role=tooltip`,
    linked with `aria-describedby`) shows the label and what the button does
    on hover (after 350 ms) and at once on keyboard focus; Escape, a click or
    scrolling hide it. The same words are in each button's `aria-label`
@@ -119,7 +120,7 @@ keyboard use with a visible focus ring, contrast ≥ 4.5:1.
 | `TestNoHTMLSinksInScripts` (kept) | Icons, tooltips and rows are built with DOM calls and `textContent` | No XSS through file names in tooltips or rows |
 | `web.e2e.js`: stripes | A downloading bar's fill has `animation-name: bar-stripes`, `running`, a stripe gradient; 1.2 s of progress events later it's still the same element; after Pause it's `paused` and the paused colour; after Resume `running` again | The stripes really move, stop when paused, and don't restart on every update |
 | `web.e2e.js`: reduced motion | With `reducedMotion: 'reduce'` every bar has `animation-name: none`, `document.getAnimations()` is empty, a new row gets no enter animation, button transitions are `0s` | People who ask for no motion get none |
-| `web.e2e.js`: buttons | Every visible `.btn` has an SVG icon, a visible label or aria-label, a `data-tip` whose words are also in its aria-label, no gradient; icons are pause / play / rotate / x / eye / broom for Pause / Resume / Retry / Cancel / Why here? / Clear; Cancel is solid red with white text, contrast ≥ 4.5:1; card buttons share one height | "Buttons look like buttons, every button describes itself", and Why here? has the eye |
+| `web.e2e.js`: buttons | Every visible `.btn` has an SVG icon, a visible label or aria-label, a `data-tip` whose words are also in its aria-label, no gradient; icons are pause / play / rotate / x / eye / broom for Pause / Resume / Retry / Cancel / Why here? / Clear; Cancel is tinted red (red text and ×, light red tint, red border, not a solid fill), contrast ≥ 4.5:1; card buttons share one height | "Buttons look like buttons, every button describes itself", and Why here? has the eye |
 | `web.e2e.js`: tooltips | Hovering Pause shows "Pause · Stop for now…"; leaving hides it; Tab onto Check shows its tooltip with `aria-describedby="tip"` and a focus ring; Escape hides it | Explanations reach mouse and keyboard users |
 | `web.e2e.js`: views | Desktop has the left sidebar; Downloads shows only the queue, Finished only the finished list (`#finished`), Folders only folders; the nav shows counts; the probe opens inside the link bar | The new structure works |
 | `web.e2e.js`: phone sections | At 390 px: top bar, fixed bottom nav, both sections stacked; tapping "Queue" collapses it (aria-expanded false, body hidden), still collapsed after a reload, tapping again expands it with a height animation; no overflow; no CSP violation | Collapsing works and is remembered |

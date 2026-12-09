@@ -828,7 +828,7 @@ func TestStylesFollowUIRules(t *testing.T) {
 			}
 		}
 	}
-	for _, tok := range []string{"--accent:", "--danger:", "--on-danger:", "--radius:", "--space-4:", "--shadow:", "--dur:", "--ease-out:", "--status-paused:", "--stripe:"} {
+	for _, tok := range []string{"--accent:", "--danger:", "--on-danger:", "--danger-text:", "--danger-tint-bg:", "--radius:", "--space-4:", "--shadow:", "--dur:", "--ease-out:", "--status-paused:", "--stripe:"} {
 		if !strings.Contains(theme, tok) {
 			t.Errorf("theme.css lacks %s", tok)
 		}

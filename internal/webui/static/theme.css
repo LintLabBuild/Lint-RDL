@@ -29,7 +29,7 @@
   /* ---- Text ---- */
   --text: #1a1e23;
   --text-muted: #5b646f;
-  --text-faint: #8a929c;
+  --text-faint: #677079;        /* still >= 4.5:1 on --bg and --side-bg */
 
   /* ---- Status colours (bars, dots, icons) ---- */
   --ok: #1f7a3d;
@@ -58,9 +58,10 @@
   --btn-border: var(--border-strong);
   --btn-hover-bg: var(--surface-2);
   --btn-active-bg: var(--surface-3);
-  --danger: #c4291c;            /* Cancel: a solid red button */
-  --on-danger: #fff;
+  --danger: #c4291c;            /* the red: Cancel's tint, a cancelled row, error toasts */
+  --on-danger: #fff;            /* text on a solid --danger fill (error toast) */
   --danger-hover: #a92117;
+  --danger-text: #a3201a;       /* Cancel: red text and × on a light red tint (>= 4.5:1) */
   --btn-height: 32px;
   --btn-height-sm: 28px;
   --btn-pad-x: 12px;
@@ -106,11 +107,12 @@
   --stripe-muted: rgb(16 24 40 / .06);    /* queued: still stripes on the track */
   --stripe-size: 16px;
   --stripe-speed: 800ms;                  /* one stripe step */
+  --breathe-speed: 1400ms;                /* verifying: one soft pulse */
 
   /* ---- Motion ---- */
   --dur-fast: 150ms;            /* hover, press, colour changes */
-  --dur: 220ms;                 /* enter, collapse, panels */
-  --dur-slow: 300ms;            /* progress width, section height */
+  --dur: 220ms;                 /* rows leaving, panels opening */
+  --dur-slow: 300ms;            /* rows entering, sections folding, bar width */
   --dur-done: 900ms;            /* how long a finished item shows "Done" before it moves */
   --dur-tip-delay: 350ms;       /* hover time before a tooltip shows */
   --ease-out: cubic-bezier(.2, .8, .2, 1);
@@ -132,6 +134,13 @@
 @supports (color: AccentColor) {
   :root { --accent: AccentColor; --on-accent: AccentColorText; }
 }
+/* System accents don't promise 4.5:1 against their own text colour
+   (Chromium's default blue with white is 4.2:1), so where the browser can,
+   move the fill 15% away from that text colour (darker under white text,
+   lighter under black). */
+@supports (color: rgb(from AccentColor r g b)) {
+  :root { --accent: color-mix(in srgb, AccentColor 85%, rgb(from AccentColorText calc(255 - r) calc(255 - g) calc(255 - b))); }
+}
 
 /* ---- Derived from the accent (do not edit; change --accent) ---- */
 :root {
@@ -145,6 +154,10 @@
   --pill-blue-fg: color-mix(in srgb, var(--accent) 72%, #000);
   --danger-soft: color-mix(in srgb, var(--danger) 10%, var(--surface));
   --danger-line: color-mix(in srgb, var(--danger) 45%, var(--border));
+  /* Cancel: tinted like Resume / Retry, but red. */
+  --danger-tint-bg: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  --danger-tint-hover: color-mix(in srgb, var(--danger) 14%, var(--surface));
+  --danger-tint-border: var(--danger-line);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -162,7 +175,7 @@
     --divider: #24282d;
     --text: #e6e8eb;
     --text-muted: #a0a9b3;
-    --text-faint: #7b848e;
+    --text-faint: #838b95;
     --ok: #6fcf8f;
     --warn: #f0b552;
     --error: #ff8a80;
@@ -183,6 +196,7 @@
     --danger: #c4291c;
     --on-danger: #fff;
     --danger-hover: #d63a2d;
+    --danger-text: #ff9b92;
     --shadow-sm: 0 0 #0000;
     --shadow: 0 0 #0000;
     --shadow-lg: 0 12px 40px rgb(0 0 0 / .5);
@@ -204,6 +218,9 @@
     --accent-text: color-mix(in srgb, var(--accent) 40%, #fff);
     --pill-blue-bg: color-mix(in srgb, var(--accent) 26%, var(--surface));
     --pill-blue-fg: color-mix(in srgb, var(--accent) 40%, #fff);
+    --danger-tint-bg: color-mix(in srgb, var(--danger) 18%, var(--surface));
+    --danger-tint-hover: color-mix(in srgb, var(--danger) 26%, var(--surface));
+    --danger-tint-border: color-mix(in srgb, var(--danger) 60%, var(--border));
   }
 }
 
