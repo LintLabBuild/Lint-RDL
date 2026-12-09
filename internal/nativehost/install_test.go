@@ -34,7 +34,8 @@ func TestManifests(t *testing.T) {
 
 func TestLinuxPaths(t *testing.T) {
 	home := t.TempDir()
-	in := Installer{GOOS: "linux", Home: home, Exe: "/usr/local/bin/rdl"}
+	exe := filepath.Join(home, "bin", "rdl") // absolute on every OS
+	in := Installer{GOOS: "linux", Home: home, Exe: exe}
 	// Only Chrome when no other browser profile exists.
 	files := func() []string {
 		var out []string
@@ -77,8 +78,8 @@ func TestLinuxPaths(t *testing.T) {
 		}
 	}
 	other := in
-	other.Exe = "/elsewhere/rdl"
-	if st := other.Status(); !strings.Contains(st[0], "points to another rdl: /usr/local/bin/rdl") {
+	other.Exe = filepath.Join(home, "elsewhere", "rdl")
+	if st := other.Status(); !strings.Contains(st[0], "points to another rdl: "+exe) {
 		t.Fatalf("status with another exe: %v", st)
 	}
 	if _, err := in.Uninstall(); err != nil {

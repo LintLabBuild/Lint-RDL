@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/iotest"
 	"time"
@@ -238,38 +239,38 @@ func (s *fakeService) Health(context.Context) (api.Health, error) {
 func (s *fakeService) Close() { s.closed = true }
 
 func TestAutoStart(t *testing.T) {
-	var svc *fakeService
-	starts, finds := 0, 0
+	var svc atomic.Pointer[fakeService]
+	var starts, finds atomic.Int32
 	c := &Connector{
 		Find: func() (Service, error) {
-			finds++
-			if svc == nil {
-				return nil, client.ErrNotRunning
+			finds.Add(1)
+			if s := svc.Load(); s != nil {
+				return s, nil
 			}
-			return svc, nil
+			return nil, client.ErrNotRunning
 		},
 		Start: func() error {
-			starts++
-			go func() { time.Sleep(30 * time.Millisecond); svc = &fakeService{} }()
+			starts.Add(1)
+			go func() { time.Sleep(30 * time.Millisecond); svc.Store(&fakeService{}) }()
 			return nil
 		},
 		Poll: 10 * time.Millisecond, Wait: 2 * time.Second,
 	}
 	// Not running: started once, then found.
-	if r, err := c.Connect(context.Background()); err != nil || r != svc || starts != 1 {
-		t.Fatalf("connect: %v %v starts=%d", r, err, starts)
+	if r, err := c.Connect(context.Background()); err != nil || r != svc.Load() || starts.Load() != 1 {
+		t.Fatalf("connect: %v %v starts=%d", r, err, starts.Load())
 	}
 	// Cached while healthy.
-	before := finds
-	if _, err := c.Connect(context.Background()); err != nil || finds != before {
-		t.Fatalf("cache: %v finds %d->%d", err, before, finds)
+	before := finds.Load()
+	if _, err := c.Connect(context.Background()); err != nil || finds.Load() != before {
+		t.Fatalf("cache: %v finds %d->%d", err, before, finds.Load())
 	}
 	// The service restarted: the stale connection is dropped and found again.
-	old := svc
+	old := svc.Load()
 	old.dead = true
-	svc = &fakeService{}
-	if r, err := c.Connect(context.Background()); err != nil || r != svc || !old.closed || starts != 1 {
-		t.Fatalf("reconnect: %v %v closed=%v starts=%d", r, err, old.closed, starts)
+	svc.Store(&fakeService{})
+	if r, err := c.Connect(context.Background()); err != nil || r != svc.Load() || !old.closed || starts.Load() != 1 {
+		t.Fatalf("reconnect: %v %v closed=%v starts=%d", r, err, old.closed, starts.Load())
 	}
 
 	// Start fails, or the service never comes up: a clear error.
