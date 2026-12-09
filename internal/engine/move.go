@@ -48,8 +48,10 @@ var ErrSameFolder = errors.New("the file is already in that folder")
 
 // Move moves a finished file into dir (any folder the path policy allows)
 // and updates the job. It never overwrites: a taken name gets " (1)".
-// Git repositories are refused for now.
+// Git repositories are refused for now. Moves run one at a time.
 func (m *Manager) Move(id, dir, reason string) (JobView, error) {
+	m.moveMu.Lock()
+	defer m.moveMu.Unlock()
 	m.mu.Lock()
 	jr, ok := m.jobs[id]
 	if !ok {

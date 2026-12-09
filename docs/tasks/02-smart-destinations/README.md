@@ -90,7 +90,7 @@ and Enter accepts the best guess.
 | `TestMove` | Move never overwrites (`file (1).bin`, existing file intact), refuses outside / `../` / missing / same folder / someone else's job / unfinished jobs, updates `FinalPath`, replaces the wrong choice, `why` explains | The correction path is safe and teaches |
 | `TestParentOwnerOnly` | User and agent can't mark parents; outside folders and the default save folder refused; agents still get the parent in suggestions | Stored preferences change only by the owner |
 | `TestMoveRefusals` (`internal/engine`) | Git repositories and files outside the save folders are not moved; unknown ids | The engine refuses even without the command layer |
-| `TestConcurrentMoves`, `TestMoveErrorMessages` | Two moves of one job at once: one file, no leftover placeholder, the job points at it; cross-drive (EXDEV / `ERROR_NOT_SAME_DEVICE`) and vanished-file errors say so | Moves stay safe when racing, and failures are understandable |
+| `TestConcurrentMoves`, `TestMoveErrorMessages` | Two moves of one job at once run one after the other: one file, no leftover placeholder, the job points at it; cross-drive (EXDEV / `ERROR_NOT_SAME_DEVICE`) and vanished-file errors say so | Moves stay safe when racing, and failures are understandable |
 | `TestMoveKeepsMarkOfTheWeb` (Windows) | The `Zone.Identifier` stream is still on the file after `rdl move` | Windows keeps warning before a moved download is opened |
 | `TestSuggestFolder` (`internal/adapters/mcp`) | `suggest_folder` is listed read-only, returns the learned folder first with its reason, ≤ 5; an agent's `add` with `to` is not learned; `add` without `to` uses the default folder; bad links error | The MCP tool works and agents can't steer learning |
 | `TestProtocolBasics` (changed) | The tool list includes `suggest_folder` | Tool list matches the docs |
@@ -139,6 +139,10 @@ go test ./internal/places ./internal/command ./internal/adapters/mcp
   cross-drive (EXDEV / `ERROR_NOT_SAME_DEVICE`) apart from a file that
   vanished, for example in a concurrent move (`TestMoveErrorMessages`,
   `TestConcurrentMoves`).
+- Concurrent moves of one job could leave it pointing at a path where the
+  file no longer was. On Windows two renames of one file can both succeed, so
+  the new `TestConcurrentMoves` failed on the Windows runner. `Manager.Move`
+  now runs moves one at a time.
 - Added a Windows test that the Mark of the Web stays on a moved file
   (`TestMoveKeepsMarkOfTheWeb`).
 

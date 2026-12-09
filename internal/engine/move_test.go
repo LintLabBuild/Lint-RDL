@@ -71,8 +71,9 @@ func TestMoveErrorMessages(t *testing.T) {
 	}
 }
 
-// Two moves of the same job at once: exactly one wins, the file exists
-// once, and the job points at it.
+// Two moves of the same job at once run one after the other: the file
+// exists once and the job points at it (on Windows both renames could
+// succeed through separate handles and leave the job pointing wrong).
 func TestConcurrentMoves(t *testing.T) {
 	e := newEnv(t)
 	src := filepath.Join(e.root, "f.bin")
@@ -104,8 +105,10 @@ func TestConcurrentMoves(t *testing.T) {
 		}
 	}
 	v, _ := m.Get("movejob1")
-	if ok == 0 {
-		t.Fatalf("no move succeeded: %v", errs)
+	// Moves run one after the other, so both succeed: the second moves
+	// the file on from where the first put it.
+	if ok != 2 {
+		t.Fatalf("moves not serialized: %v", errs)
 	}
 	if b, err := os.ReadFile(v.FinalPath); err != nil || string(b) != "data" {
 		t.Fatalf("job points at %s: %v", v.FinalPath, err)

@@ -124,6 +124,11 @@ type Manager struct {
 	limiter *rateLimiter
 	awake   power.Awake
 
+	// moveMu serializes Move: on Windows two renames of one file can
+	// both succeed (each through its own open handle), so concurrent
+	// moves of a job could leave it pointing at the wrong path.
+	moveMu sync.Mutex
+
 	mu      sync.Mutex
 	jobs    map[string]*jobRun
 	changed chan struct{}
