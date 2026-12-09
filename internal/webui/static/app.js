@@ -64,7 +64,7 @@
     more: [['circle', { cx: 6, cy: 12, r: 1.2 }], ['circle', { cx: 12, cy: 12, r: 1.2 }], ['circle', { cx: 18, cy: 12, r: 1.2 }]],
     plus: ['M12 5.5v13M5.5 12h13'],
   };
-  const icon = (name) => svg(UI[name], 'i');
+  const icon = (name) => { const s = svg(UI[name], 'i'); s.setAttribute('data-icon', name); return s; };
 
   // A button that explains itself: icon + label, a tooltip (data-tip) on
   // hover and keyboard focus, and the same words in its accessible name.
