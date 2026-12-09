@@ -157,7 +157,7 @@ sockets too), never on a TCP port. Each start writes a new random token to
 are removed on a clean stop; a socket left by a crash is replaced on the next
 start, but only if nothing answers on it.
 
-**Local API** (for the CLI, the browser extension and chat bots to come; the web UI uses the same routes over its own listener),
+**Local API** (for the CLI, the browser extension's host and chat bots to come; the web UI uses the same routes over its own listener),
 JSON over HTTP on that socket, `Authorization: Bearer <token>` on every request:
 
 | Route | |
@@ -222,6 +222,24 @@ from your phone: [TUNNELS.md](TUNNELS.md).
 The browser uses the same API as the socket (`/v1/command`, `/v1/events`,
 `/v1/health`) as the identity `web:owner`, with the session cookie instead of
 the token.
+
+## Browser extension
+
+Click download links as usual; rdl takes them over and suggests the folder.
+Full guide: [BROWSER.md](BROWSER.md).
+
+| Command | What it does |
+|---|---|
+| `rdl browser install` | Registers rdl with Chrome, Edge, Brave, Chromium and Firefox (native messaging manifests; registry keys under `HKCU` on Windows). `--dir <folder>` writes one manifest into a custom profile's `NativeMessagingHosts` folder; `--extension-id <id>` allows another copy of the extension |
+| `rdl browser status` | Per browser: installed, missing, or pointing at another rdl |
+| `rdl browser uninstall` | Removes the manifests and keys |
+| `rdl native-host` | What the browser starts (you don't run it). The browser may also start rdl directly with its own arguments (`chrome-extension://…`, or Firefox's manifest path and `rdl@lintlab`); rdl recognises them |
+
+The extension talks to the running service as `browser:<browser>` with the
+**user** role: it sees only its own downloads and can't change settings. If
+the service isn't running, the host starts `rdl serve` in the background.
+Build and load the extension with `go run ./extension/build`
+([BROWSER.md](BROWSER.md#install)).
 
 ## AI agents
 

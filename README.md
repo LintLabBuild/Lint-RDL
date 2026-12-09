@@ -34,7 +34,8 @@ rest**, and that I can trust with a 30 GB file on a bad connection.
 | **Verified files** | Checks the SHA-256 automatically. When the server publishes the hash (Hugging Face does), `rdl get` picks it up by itself. |
 | **Knows where it goes** | Suggests up to 5 folders, learned from where you saved files from the same site or of the same kind, each with its reason. Enter takes the best guess; `rdl move` fixes a mistake and teaches it. Your save folders and the folders pinned in **File Explorer** or your **Linux file manager** are always offered. |
 | **Git links** | Paste a GitHub, GitLab or Codeberg repository link: it's cloned with your Git, if installed. |
-| **Hugging Face and GitHub links just work** | Paste the file link (`.../resolve/main/model.safetensors`) like any other download. The browser extension (coming) will hand rdl the link you clicked and suggest a folder. |
+| **Hugging Face and GitHub links just work** | Paste the file link (`.../resolve/main/model.safetensors`) like any other download, or just click it in the browser: the extension hands it to rdl. |
+| **Browser extension** | Chrome, Edge, Brave and Firefox: click a download as usual and rdl takes it over, shows what it is and suggests the folder. On GitHub, **Download with rdl** next to **Code** clones the repository. No port is opened (native messaging). [docs/BROWSER.md](docs/BROWSER.md) |
 | **Safe by default** | Never runs what it downloads. Never fetches from your private network. Never writes outside your chosen folders. |
 | **Runs in the background** | `rdl serve` keeps downloading with no window open and starts at login (`rdl serve --install`). Every `rdl` command, and your AI agent, then controls that one service: pause, cancel or add jobs from any terminal. |
 | **Web UI, also on your phone** | `rdl web open` and the service's UI opens in your browser: live progress, add a link (it shows what the link is, then suggests the folder), pause, move. From a phone through Tailscale with a password. Locked down: local only by default, strict CSP, CSRF and Host checks. [Screenshots](docs/tasks/04-web-ui/) |
@@ -81,7 +82,7 @@ for piracy:
 | Background service with a local API (`rdl serve`), start at login | ✅ done |
 | Web UI served by the service, phone access over Tailscale | 🔎 in review |
 | Sleep/shutdown when done | next |
-| Browser extension: send downloads from Chrome, Edge or Firefox to rdl | [#1](https://github.com/LintLabBuild/Lint-RDL/issues/1) |
+| Browser extension: send downloads from Chrome, Edge, Brave or Firefox to rdl | 🔎 in review ([#1](https://github.com/LintLabBuild/Lint-RDL/issues/1)) |
 | Faster downloads: parallel connections, Wi-Fi + Ethernet + hotspot together, mirrors | [#2](https://github.com/LintLabBuild/Lint-RDL/issues/2) |
 | Bring your own torrent client (qBittorrent, Transmission, Deluge, aria2...) | [#4](https://github.com/LintLabBuild/Lint-RDL/issues/4) |
 | AI agents via MCP (`rdl mcp`) | [#9](https://github.com/LintLabBuild/Lint-RDL/issues/9) |
@@ -106,6 +107,7 @@ go test -race ./...
 [Config](docs/CONFIG.md) ·
 [Security model](docs/THREATS.md) ·
 [Reporting vulnerabilities](docs/SECURITY.md) ·
+[Browser extension](docs/BROWSER.md) ·
 [AI agents (MCP)](docs/MCP.md) ·
 [Remote access](docs/TUNNELS.md) ·
 [Writing adapters](docs/ADAPTERS.md) ·
