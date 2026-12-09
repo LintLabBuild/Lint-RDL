@@ -1,0 +1,236 @@
+/* rdl theme: every design token of the web UI lives in this file.
+   Components (app.css) use only these variables, never raw colours,
+   so changing the look means editing this file only. See docs/THEMING.md.
+
+   Order: base tokens (light) → derived tokens → dark overrides →
+   reduced motion. */
+
+:root {
+  /* ---- Accent: change this one line to recolour the app. ----
+     Buttons, links, the progress bar, the active nav item, focus rings and
+     tinted backgrounds are all derived from it below. The accent picker in
+     Settings overrides it per browser. */
+  --accent: #2f6fd6;
+  --on-accent: #fff;            /* text and icons on an accent fill */
+
+  /* ---- Surfaces ---- */
+  --bg: #f2f3f6;                /* page */
+  --surface: #fff;              /* cards, grouped lists, sidebar */
+  --surface-2: #f6f7f9;         /* hover, subtle fills */
+  --surface-3: #eceef2;         /* pressed, track-like fills */
+  --side-bg: #f7f8fa;           /* desktop sidebar */
+  --overlay: rgb(10 12 16 / .38);
+
+  /* ---- Borders ---- */
+  --border: #e3e6eb;
+  --border-strong: #cdd2d9;
+  --divider: #eceef1;           /* lines between rows of a grouped list */
+
+  /* ---- Text ---- */
+  --text: #1a1e23;
+  --text-muted: #5b646f;
+  --text-faint: #677079;        /* still >= 4.5:1 on --bg and --side-bg */
+
+  /* ---- Status colours (bars, dots, icons) ---- */
+  --ok: #1f7a3d;
+  --warn: #b26b00;
+  --error: #b42318;
+  --error-bg: #fdf0ef;
+  --warn-bg: #fff7e6;
+  --warn-text: #7a4b00;
+  --warn-border: #f0d9a8;
+  --status-paused: #d08a12;
+  --status-done: #23914a;
+  --status-failed: #c4291c;
+  --status-verifying: #6a4fd0;
+  --status-queued: #b9c0c9;
+
+  /* Status pills: tinted fill + matching text (contrast >= 4.5:1). */
+  --pill-green-bg: #e2f3e7; --pill-green-fg: #17603a;
+  --pill-red-bg: #fde6e4; --pill-red-fg: #a3201a;
+  --pill-amber-bg: #fcefd2; --pill-amber-fg: #774700;
+  --pill-grey-bg: #eceef1; --pill-grey-fg: #48505a;
+  --pill-purple-bg: #eee8fc; --pill-purple-fg: #5434b8;
+
+  /* ---- Buttons ---- */
+  --btn-bg: var(--surface);
+  --btn-fg: var(--text);
+  --btn-border: var(--border-strong);
+  --btn-hover-bg: var(--surface-2);
+  --btn-active-bg: var(--surface-3);
+  --danger: #c4291c;            /* the red: Cancel's tint, a cancelled row, error toasts */
+  --on-danger: #fff;            /* text on a solid --danger fill (error toast) */
+  --danger-hover: #a92117;
+  --danger-text: #a3201a;       /* Cancel: red text and × on a light red tint (>= 4.5:1) */
+  --btn-height: 32px;
+  --btn-height-sm: 28px;
+  --btn-pad-x: 12px;
+  --btn-radius: 8px;
+  --btn-font-size: .86rem;
+  --btn-font-weight: 550;
+  --icon-size: 16px;
+  --icon-stroke: 2;
+
+  /* ---- Radii ---- */
+  --radius-xs: 5px;
+  --radius-sm: 8px;
+  --radius: 12px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  /* ---- Spacing scale (4 px steps) ---- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  /* ---- Shadows ---- */
+  --shadow-sm: 0 1px 2px rgb(16 24 40 / .06);
+  --shadow: 0 1px 2px rgb(16 24 40 / .05), 0 4px 14px rgb(16 24 40 / .05);
+  --shadow-lg: 0 10px 34px rgb(16 24 40 / .16);
+  --shadow-btn: 0 1px 1px rgb(16 24 40 / .05);
+  --shadow-pressed: inset 0 1px 2px rgb(16 24 40 / .12);
+  --highlight: 0 0 #0000;       /* dark mode: a faint top edge on cards */
+  --tip-bg: #1d2127;
+  --tip-fg: #f4f5f7;
+  --tip-muted: #b9c0c9;
+  --toast-bg: #1d2127;
+  --toast-fg: #f4f5f7;
+
+  /* ---- Progress bar ---- */
+  --bar-height: 8px;
+  --bar-track: #e7eaee;
+  --stripe: rgb(255 255 255 / .24);       /* the moving diagonal stripes */
+  --stripe-muted: rgb(16 24 40 / .06);    /* queued: still stripes on the track */
+  --stripe-size: 16px;
+  --stripe-speed: 800ms;                  /* one stripe step */
+  --breathe-speed: 1400ms;                /* verifying: one soft pulse */
+
+  /* ---- Motion ---- */
+  --dur-fast: 150ms;            /* hover, press, colour changes */
+  --dur: 220ms;                 /* rows leaving, panels opening */
+  --dur-slow: 300ms;            /* rows entering, sections folding, bar width */
+  --dur-done: 900ms;            /* how long a finished item shows "Done" before it moves */
+  --dur-tip-delay: 350ms;       /* hover time before a tooltip shows */
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --ease-in-out: cubic-bezier(.4, 0, .2, 1);
+
+  /* ---- Type ---- */
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, "Noto Sans", sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
+  --font-size: 15px;
+
+  /* ---- Layout ---- */
+  --side-width: 232px;
+  --main-max: 880px;
+
+  color-scheme: light dark;
+}
+
+/* The system accent colour, where the browser knows it. */
+@supports (color: AccentColor) {
+  :root { --accent: AccentColor; --on-accent: AccentColorText; }
+}
+/* System accents don't promise 4.5:1 against their own text colour
+   (Chromium's default blue with white is 4.2:1), so where the browser can,
+   move the fill 15% away from that text colour (darker under white text,
+   lighter under black). */
+@supports (color: rgb(from AccentColor r g b)) {
+  :root { --accent: color-mix(in srgb, AccentColor 85%, rgb(from AccentColorText calc(255 - r) calc(255 - g) calc(255 - b))); }
+}
+
+/* ---- Derived from the accent (do not edit; change --accent) ---- */
+:root {
+  --accent-hover: color-mix(in srgb, var(--accent) 86%, #000);
+  --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
+  --accent-line: color-mix(in srgb, var(--accent) 45%, var(--border));
+  --accent-text: color-mix(in srgb, var(--accent) 72%, #000);
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
+  --status-running: var(--accent);
+  --pill-blue-bg: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  --pill-blue-fg: color-mix(in srgb, var(--accent) 72%, #000);
+  --danger-soft: color-mix(in srgb, var(--danger) 10%, var(--surface));
+  --danger-line: color-mix(in srgb, var(--danger) 45%, var(--border));
+  /* Cancel: tinted like Resume / Retry, but red. */
+  --danger-tint-bg: color-mix(in srgb, var(--danger) 8%, var(--surface));
+  --danger-tint-hover: color-mix(in srgb, var(--danger) 14%, var(--surface));
+  --danger-tint-border: var(--danger-line);
+}
+
+@media (prefers-color-scheme: dark) {
+  /* Dark: depth from surfaces (page darker than cards) and a faint top
+     highlight, not from shadows. */
+  :root {
+    --bg: #0f1114;
+    --surface: #1a1d21;
+    --surface-2: #22262b;
+    --surface-3: #2a2f35;
+    --side-bg: #14171a;
+    --overlay: rgb(0 0 0 / .55);
+    --border: #2a2f35;
+    --border-strong: #3a4047;
+    --divider: #24282d;
+    --text: #e6e8eb;
+    --text-muted: #a0a9b3;
+    --text-faint: #838b95;
+    --ok: #6fcf8f;
+    --warn: #f0b552;
+    --error: #ff8a80;
+    --error-bg: #2d1a19;
+    --warn-bg: #2b2414;
+    --warn-text: #f0c97a;
+    --warn-border: #4a3c1c;
+    --status-paused: #d99a2b;
+    --status-done: #3fae66;
+    --status-failed: #e0544a;
+    --status-verifying: #8f78e8;
+    --status-queued: #4a525b;
+    --pill-green-bg: #1b3524; --pill-green-fg: #8fe0a9;
+    --pill-red-bg: #42201e; --pill-red-fg: #ffaba4;
+    --pill-amber-bg: #3a2e13; --pill-amber-fg: #f3cd80;
+    --pill-grey-bg: #2b3036; --pill-grey-fg: #bcc4cd;
+    --pill-purple-bg: #2f2650; --pill-purple-fg: #cbbcff;
+    --danger: #c4291c;
+    --on-danger: #fff;
+    --danger-hover: #d63a2d;
+    --danger-text: #ff9b92;
+    --shadow-sm: 0 0 #0000;
+    --shadow: 0 0 #0000;
+    --shadow-lg: 0 12px 40px rgb(0 0 0 / .5);
+    --shadow-btn: none;
+    --shadow-pressed: inset 0 1px 2px rgb(0 0 0 / .35);
+    --highlight: inset 0 1px 0 rgb(255 255 255 / .045);
+    --tip-bg: #f0f2f5;
+    --tip-fg: #15181c;
+    --tip-muted: #4d555f;
+    --toast-bg: #eef0f3;
+    --toast-fg: #15181c;
+    --bar-track: #2b3036;
+    --stripe: rgb(255 255 255 / .2);
+    --stripe-muted: rgb(255 255 255 / .05);
+  }
+  :root {
+    --accent-hover: color-mix(in srgb, var(--accent) 84%, #fff);
+    --accent-soft: color-mix(in srgb, var(--accent) 20%, transparent);
+    --accent-text: color-mix(in srgb, var(--accent) 40%, #fff);
+    --pill-blue-bg: color-mix(in srgb, var(--accent) 26%, var(--surface));
+    --pill-blue-fg: color-mix(in srgb, var(--accent) 40%, #fff);
+    --danger-tint-bg: color-mix(in srgb, var(--danger) 18%, var(--surface));
+    --danger-tint-hover: color-mix(in srgb, var(--danger) 26%, var(--surface));
+    --danger-tint-border: color-mix(in srgb, var(--danger) 60%, var(--border));
+  }
+}
+
+/* No motion when the system asks for it: every duration becomes 0 and
+   app.js skips its height animations. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-fast: 0ms;
+    --dur: 0ms;
+    --dur-slow: 0ms;
+    --dur-done: 0ms;
+  }
+}
