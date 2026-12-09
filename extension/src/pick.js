@@ -227,7 +227,7 @@
     const folderLink = p && p.kind === 'folder';
     const can = !!p && !!st.choice && !st.busy && !gitBlocked && !folderLink && !st.browse;
     parts.push(h('div', { class: 'actions' },
-      st.choice && p ? h('span', { class: 'dest grow ellipsis', title: st.choice.path }, 'to ', h('b', {}, st.choice.label)) : h('span', { class: 'grow' }),
+      h('span', { class: 'grow' }),
       canBrowser() ? h('button', { type: 'button', class: 'btn', id: 'browser-btn', disabled: st.busy || undefined, onclick: letBrowser }, 'Let the browser download it')
         : h('button', { type: 'button', class: 'btn', onclick: () => window.close() }, 'Cancel'),
       h('button', { type: 'button', class: 'btn primary', id: 'download-btn', disabled: !can || undefined, onclick: download }, 'Download with rdl')));

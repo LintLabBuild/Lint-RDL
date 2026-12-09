@@ -57,7 +57,7 @@
   function kindOf(t, name) {
     const k = (t && t.kind) || '';
     if (KIND_PATHS[k]) return k;
-    if (/\.(safetensors|gguf|ckpt|pt|pth|onnx|bin)$/i.test(name || '')) return 'model';
+    if (/\.(safetensors|gguf|ckpt|pt|pth|onnx)$/i.test(name || '')) return 'model';
     if (/\.(zip|7z|rar|tar|gz|xz|zst|tgz)$/i.test(name || '')) return 'archive';
     if (/\.(pdf|docx?|txt|md|epub)$/i.test(name || '')) return 'document';
     return 'other';

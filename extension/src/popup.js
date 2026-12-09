@@ -34,7 +34,7 @@
     if (j.state !== 'done' && j.state !== 'cancelled') acts.push(h('button', { type: 'button', class: 'btn small danger', onclick: () => act('cancel', j.id) }, 'Cancel'));
     const meta = [h('span', {}, size > 0 && j.state !== 'done' ? RDL.bytes(j.downloaded) + ' of ' + RDL.bytes(size) : RDL.bytes(size > 0 ? size : j.downloaded))];
     if (j.state === 'running' && j.speed > 0) meta.push(h('span', {}, RDL.bytes(j.speed) + '/s'));
-    meta.push(ell('in ' + (j.dir || ''), 'grow'));
+    meta.push(h('span', { class: 'ellipsis grow', title: j.dir || '' }, 'in ' + UI.base(j.dir || '')));
     return h('li', { class: 'job' },
       h('div', { class: 'job-top' }, kindIcon(kindOf(null, j.name)), ell(j.name || j.url, 'job-name'), h('span', { class: 'pill ' + j.state }, LABEL[j.state] || j.state)),
       active || j.state.startsWith('paused') ? h('div', { class: 'bar' }, h('span', { class: 'fill' })) : null,

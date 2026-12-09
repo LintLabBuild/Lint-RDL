@@ -208,8 +208,6 @@ input:focus-visible, button:focus-visible, textarea:focus-visible { outline: 2px
 .browse .empty-row { padding: 9px 10px; color: var(--muted); font-size: .86rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
 .actions .grow { flex: 1; min-width: 0; }
-.dest { font-size: .84rem; color: var(--muted); }
-.dest b { color: var(--text); font-weight: 600; }
 
 /* ---- jobs (toolbar popup) ---- */
 .jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -254,3 +252,4 @@ input:focus-visible, button:focus-visible, textarea:focus-visible { outline: 2px
 .done-box h1 { font-size: 1rem; }
 body.popup { width: 380px; min-height: 120px; }
 body.popup .wrap { max-height: 520px; overflow: auto; }
+.setting.indent { padding-left: 23px; }
