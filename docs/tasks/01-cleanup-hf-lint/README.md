@@ -86,8 +86,12 @@ Problems found and fixed:
   `linkedHeader` plus a test that fails on the old code.
 - Added common names to the redaction list (`api_key`, `apikey`,
   `client_secret`, `refresh_token`, `id_token`, `private_token`).
+- **CI still red after the lint fix:** `govulncheck` failed (on `main` too)
+  because Go 1.24.13 has standard-library vulnerabilities fixed only in
+  1.26.x. `ci.yml` now builds with `1.26.x` (go.mod keeps 1.24 as the
+  minimum). All four checks green after that, `staticcheck` included.
 - Removed a stray `fakeResolver` comment left by the deleted type; SPEC's
   "HF token" decision row marked removed.
 
-Open: redaction is by parameter name only (see "Not done"); `staticcheck`
-itself was not run here, CI runs it.
+Open: redaction is by parameter name only (see "Not done"). Release builds
+should also use a patched Go (1.26.x or later).
