@@ -771,6 +771,9 @@ func (m *Manager) Verify(ctx context.Context, id string) (sum string, match bool
 	if v.State != state.StateDone || v.FinalPath == "" {
 		return "", false, fmt.Errorf("job %s is %s, not done", id, v.State)
 	}
+	if v.Kind == "torrent" {
+		return "", false, fmt.Errorf("%s was downloaded by %s, which checked every piece against the torrent's hashes; rdl doesn't read it", v.FinalPath, v.TorrentClient)
+	}
 	if v.Kind == "git" {
 		return "", false, fmt.Errorf("%s is a Git repository at commit %s; Git checked every object while cloning (transfer.fsckObjects)", v.FinalPath, v.Commit)
 	}

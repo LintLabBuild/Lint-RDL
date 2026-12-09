@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -94,6 +95,9 @@ func (m *Manager) SetResumeMode(id, mode string) error {
 // sha256 (optional) sets the expected hash if the job had none, which lets
 // the new link send only the missing bytes.
 func (m *Manager) Relink(id, rawURL, sha256 string) error {
+	if v, err := m.Get(id); err == nil && v.Kind == "torrent" {
+		return errors.New("torrents can't be relinked; cancel it and add the new link")
+	}
 	u, err := m.o.URLPolicy.CheckRawURL(rawURL)
 	if err != nil {
 		return err
