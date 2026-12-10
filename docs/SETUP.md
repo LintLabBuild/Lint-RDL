@@ -14,10 +14,10 @@ to start downloading.
 |---|---|---|---|---|
 | 1 | **First run**: config + save folder | `rdl setup` (or `rdl setup D:\Downloads`) | No (the web UI needs it first) | [INSTALL.md](INSTALL.md) |
 | 2 | More save folders, blocked folders | `rdl roots add <folder>`, `rdl deny add <folder>`; your file-manager favorites are picked up on their own | **Yes**: Setup → Save folders | [USAGE.md](USAGE.md) |
-| 3 | **Background service**, start at login | `rdl serve --install` | Status and the command to copy | [INSTALL.md](INSTALL.md#autostart) |
+| 3 | **Background service**, start at login | `rdl serve --install` | **Yes**: Setup → Start at login (button) | [INSTALL.md](INSTALL.md#autostart) |
 | 4 | **Web UI** on this PC | `rdl config set web.enabled true`, restart the service, then `rdl web open` | — | [USAGE.md](USAGE.md) |
 | 5 | Web UI on your **phone (Tailscale)** | `rdl web password`, then `tailscale serve --bg --https=443 http://127.0.0.1:8765` and `rdl config set web.hosts "[<pc>.<tailnet>.ts.net]"` | **Yes**: Setup → Web & phone access (password, host name, the `tailscale serve` command to copy) | [TUNNELS.md](TUNNELS.md) |
-| 6 | **Browser extension** | `rdl browser install`, then load the extension zip from the release | Status and the command to copy | [BROWSER.md](BROWSER.md) |
+| 6 | **Browser extension** | `rdl browser install`, then load the extension zip from the release | **Yes**: Setup → Browser extension (Register with browsers) | [BROWSER.md](BROWSER.md) |
 | 7 | **Telegram bot** | make a bot with @BotFather, `rdl telegram setup` (paste token), restart the service, `rdl pair telegram` and send the `/pair` code to the bot | **Yes**: Setup → Telegram (token, pairing code, paired accounts) | [TELEGRAM.md](TELEGRAM.md) |
 | 8 | **AI agents (MCP)** | `rdl mcp --print-config`; Claude Code: `claude mcp add rdl -- <path to rdl> mcp` | **Yes**: Setup → AI agents (copy the snippet) | [MCP.md](MCP.md) |
 | 9 | **Torrents** via qBittorrent / Transmission / aria2 | turn on the client's Web UI / RPC, then `rdl torrent setup` | **Yes**: Setup → Torrents (with Test connection) | [TORRENTS.md](TORRENTS.md) |
@@ -57,5 +57,8 @@ looks local and gets every setting: `ssh -L`/`ssh -R`, `socat`,
 `tailscale serve --tcp`, `ngrok tcp`. Don't expose rdl's web port that way;
 anyone who reaches it and knows the web password can change settings.
 
-Start at login and browser registration change the operating system, so the
-page shows their state and the command to run in a terminal.
+Start at login and browser registration change the operating system; they
+are at-the-PC buttons too (the same as `rdl serve --install` and
+`rdl browser install`). Only the very first run (`rdl setup`, which creates
+the config the web UI needs) and the web switch itself start from a terminal
+or the installer.

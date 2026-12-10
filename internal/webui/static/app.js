@@ -1254,17 +1254,27 @@
     return setupSec('mcp', 'AI agents (MCP)', null, ...kids);
   }
 
-  function startSec(st) {
+  function startSec(st, at) {
     const a = st.autostart;
     const b = st.browser;
     const apill = !a.known ? null : !a.supported ? pillEl('Not supported here') : a.installed ? pillEl('On', 'done') : pillEl('Off');
     const bpill = !b.known ? null : b.registered ? pillEl('Registered', 'done') : pillEl('Not registered');
-    return setupSec('start', 'Start at login & browser extension', null,
+    const kids = [
       h('div', { class: 'setup-line' }, h('span', { class: 'label inline' }, 'Start rdl when you log in'), apill),
-      copyBox(a.command, 'the command'),
-      h('div', { class: 'setup-line' }, h('span', { class: 'label inline' }, 'Browser extension'), bpill),
-      copyBox(b.command, 'the command'),
-      h('p', { class: 'hint' }, 'Run these in a terminal at the PC: they change the system, so the page doesn\u2019t do them. Then load the extension from the release (docs/BROWSER.md).'));
+      h('div', { class: 'setup-line' }, h('span', { class: 'label inline' }, 'Browser extension'), bpill)];
+    if (!at) {
+      kids.push(remoteNote());
+      return setupSec('start', 'Start at login & browser extension', null, ...kids);
+    }
+    const aOn = a.known && a.installed;
+    kids.splice(1, 0, h('div', { class: 'row wrap-row' },
+      aOn ? btn({ act: 'autostart-off', label: 'Stop starting at login', icon: 'power', cls: 'danger', tip: 'Remove the login entry. rdl keeps running until you stop it.', onclick: () => setupAct('autostart-off') })
+        : btn({ act: 'autostart-on', label: 'Start at login', icon: 'power', cls: 'primary', disabled: a.known && !a.supported, tip: 'Make rdl start in the background when you log in to this PC.', onclick: () => setupAct('autostart-on') })));
+    kids.push(h('div', { class: 'row wrap-row' },
+      btn({ act: 'browser-on', label: b.registered ? 'Register again' : 'Register with browsers', icon: 'plug', cls: b.registered ? '' : 'primary', tip: 'Let the rdl browser extension talk to rdl (Chrome, Edge, Brave, Firefox).', onclick: () => setupAct('browser-on') }),
+      b.registered ? btn({ act: 'browser-off', label: 'Remove', icon: 'x', cls: 'danger', tip: 'Unregister rdl from the browsers.', onclick: () => setupAct('browser-off') }) : null),
+      h('p', { class: 'hint' }, 'After registering, restart the browser, then load the extension from the release (docs/BROWSER.md).'));
+    return setupSec('start', 'Start at login & browser extension', null, ...kids);
   }
 
   async function loadSetup() {
@@ -1289,7 +1299,7 @@
           h('p', { class: 'hint' }, 'Run rdl serve --stop, then rdl serve (or systemctl --user restart rdl). The web password and Telegram pairing work at once.'))));
     }
     fill($('#setup-top'), ...top);
-    fill($('#setup'), webSec(st, at), telegramSec(st, at), torrentSec(st, at), networkSec(st, at), foldersSec(st, at), mcpSec(st, at), startSec(st));
+    fill($('#setup'), webSec(st, at), telegramSec(st, at), torrentSec(st, at), networkSec(st, at), foldersSec(st, at), mcpSec(st, at), startSec(st, at));
   }
 
   // ---- start ----

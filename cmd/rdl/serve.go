@@ -33,6 +33,7 @@ var newAutostart = func() (*service.Autostart, error) {
 	as, err := service.DefaultAutostart(runtime.GOOS)
 	if err == nil {
 		as.Run = quietRun
+		as.LogPath = filepath.Join(config.StateDir(), "rdl-service.log")
 	}
 	return as, err
 }
@@ -314,12 +315,32 @@ func newSetupRunner(a *app, srv *api.Server) *setup.Runner {
 			}
 			return as.Installed()
 		},
+		AutostartSet: func(on bool) (string, error) {
+			as, err := newAutostart()
+			if err != nil {
+				return "", err
+			}
+			if on {
+				return as.Install()
+			}
+			return as.Uninstall()
+		},
 		Browser: func() []string {
 			in, err := browserInstaller("")
 			if err != nil {
 				return nil
 			}
 			return in.Status()
+		},
+		BrowserSet: func(on bool) ([]string, error) {
+			in, err := browserInstaller("")
+			if err != nil {
+				return nil, err
+			}
+			if on {
+				return in.Install()
+			}
+			return in.Uninstall()
 		},
 	}
 }
