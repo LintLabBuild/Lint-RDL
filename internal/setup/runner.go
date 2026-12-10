@@ -42,6 +42,12 @@ type Runner struct {
 	NetList func() ([]netif.Iface, error)
 	// Autostart reports start-at-login (nil: unknown).
 	Autostart func() (supported, installed bool)
+	// AutostartSet turns start-at-login on or off and says what it did
+	// (nil: not available).
+	AutostartSet func(on bool) (string, error)
+	// BrowserSet registers or removes the browser extension's native
+	// host (nil: not available).
+	BrowserSet func(on bool) ([]string, error)
 	// Browser returns `rdl browser status` lines (nil: unknown).
 	Browser func() []string
 
@@ -74,6 +80,10 @@ func init() {
 		"roots-remove":       listAction("roots", "remove"),
 		"deny-add":           listAction("deny", "add"),
 		"deny-remove":        listAction("deny", "remove"),
+		"autostart-on":       autostartAct(true),
+		"autostart-off":      autostartAct(false),
+		"browser-on":         browserAct(true),
+		"browser-off":        browserAct(false),
 		"segments":           (*Runner).segments,
 		"interfaces":         (*Runner).interfaces,
 	}
@@ -391,4 +401,36 @@ func (r *Runner) interfaces(_ context.Context, c command.Command) command.Result
 		v = strings.Join(names, ", ")
 	}
 	return ok("interfaces = " + v + "." + restartNote)
+}
+
+// ---- start at login, browser extension ----
+
+func autostartAct(on bool) action {
+	return func(r *Runner, _ context.Context, _ command.Command) command.Result {
+		if r.AutostartSet == nil {
+			return fail(errors.New("start at login can't be changed here"))
+		}
+		msg, err := r.AutostartSet(on)
+		if err != nil {
+			return fail(err)
+		}
+		return ok(msg)
+	}
+}
+
+func browserAct(on bool) action {
+	return func(r *Runner, _ context.Context, _ command.Command) command.Result {
+		if r.BrowserSet == nil {
+			return fail(errors.New("the browser extension can't be set up here"))
+		}
+		lines, err := r.BrowserSet(on)
+		if err != nil {
+			return fail(err)
+		}
+		head := "Browser extension removed."
+		if on {
+			head = "rdl is registered with your browsers. Restart the browser if it was open, then load the extension."
+		}
+		return ok(strings.TrimSpace(head + "\n" + strings.Join(lines, "\n")))
+	}
 }

@@ -95,8 +95,51 @@ func TestSchtasksArgs(t *testing.T) {
 	if !reflect.DeepEqual(f.calls, want) {
 		t.Fatalf("calls %q", f.calls)
 	}
-	if _, err := (&Autostart{GOOS: "darwin"}).Install(); err == nil {
-		t.Fatal("macOS install should say it's not supported")
+	if _, err := (&Autostart{GOOS: "plan9"}).Install(); err == nil {
+		t.Fatal("an unknown OS should say it's not supported")
+	}
+}
+
+func TestLaunchdAgent(t *testing.T) {
+	home := t.TempDir()
+	f := &fakeRun{}
+	a := &Autostart{GOOS: "darwin", Exe: "/Applications/R&D/rdl", Home: home, UID: 501, LogPath: "/tmp/rdl.log",
+		Env: map[string]string{"RDL_STATE_DIR": "/data/<x>"}, Run: f.run, LookPath: found}
+	if sup, inst := a.Installed(); !sup || inst {
+		t.Fatalf("before install: %v %v", sup, inst)
+	}
+	if _, err := a.Install(); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(filepath.Join(home, "Library", "LaunchAgents", "com.lintlab.rdl.plist"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"<string>com.lintlab.rdl</string>", "<string>/Applications/R&amp;D/rdl</string><string>serve</string>",
+		"<key>RunAtLoad</key><true/>", "<key>RDL_STATE_DIR</key><string>/data/&lt;x&gt;</string>", "/tmp/rdl.log"} {
+		if !strings.Contains(string(b), want) {
+			t.Fatalf("plist lacks %q:\n%s", want, b)
+		}
+	}
+	wantCalls := [][]string{{"launchctl", "bootout", "gui/501/com.lintlab.rdl"}, {"launchctl", "bootstrap", "gui/501", a.PlistPath()}}
+	if !reflect.DeepEqual(f.calls, wantCalls) {
+		t.Fatalf("calls %q", f.calls)
+	}
+	if sup, inst := a.Installed(); !sup || !inst {
+		t.Fatalf("after install: %v %v", sup, inst)
+	}
+	f.calls = nil
+	if _, err := a.Uninstall(); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(f.calls, [][]string{{"launchctl", "bootout", "gui/501/com.lintlab.rdl"}}) {
+		t.Fatalf("calls %q", f.calls)
+	}
+	if _, err := os.Stat(a.PlistPath()); !os.IsNotExist(err) {
+		t.Fatal("plist still there")
+	}
+	if _, err := a.Uninstall(); err != nil {
+		t.Fatalf("second uninstall: %v", err)
 	}
 }
 

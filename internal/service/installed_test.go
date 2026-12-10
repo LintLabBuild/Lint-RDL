@@ -33,7 +33,7 @@ func TestInstalled(t *testing.T) {
 	if _, inst := w.Installed(); inst {
 		t.Fatal("missing task reported installed")
 	}
-	if sup, _ := (&Autostart{GOOS: "darwin"}).Installed(); sup {
-		t.Fatal("macOS reported supported")
+	if sup, _ := (&Autostart{GOOS: "plan9"}).Installed(); sup {
+		t.Fatal("unknown OS reported supported")
 	}
 }

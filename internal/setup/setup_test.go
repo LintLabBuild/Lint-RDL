@@ -3,6 +3,7 @@ package setup
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -73,8 +74,10 @@ func newFx(t *testing.T) *fx {
 			return []netif.Iface{{Name: "eth-test0", Index: 2, Up: true, DefaultRoute: netif.Yes,
 				Addrs: []netip.Addr{netip.MustParseAddr("192.168.77.5")}}}, nil
 		},
-		Autostart: func() (bool, bool) { return true, false },
-		Browser:   func() []string { return []string{"chrome          installed /home/me/.config/chrome/rdl.json"} },
+		Autostart:    func() (bool, bool) { return true, false },
+		AutostartSet: func(bool) (string, error) { return "ok", nil },
+		BrowserSet:   func(bool) ([]string, error) { return nil, nil },
+		Browser:      func() []string { return []string{"chrome          installed /home/me/.config/chrome/rdl.json"} },
 	}
 	j, err := state.OpenJournal(filepath.Join(f.stateDir, "jobs"))
 	if err != nil {
@@ -459,3 +462,37 @@ func TestActionsAtPC(t *testing.T) {
 }
 
 func js(v any) string { b, _ := json.Marshal(v); return string(b) }
+
+func TestStartAndBrowserActions(t *testing.T) {
+	f := newFx(t)
+	var autoOn, brOn []bool
+	f.runner.AutostartSet = func(on bool) (string, error) { autoOn = append(autoOn, on); return "autostart done", nil }
+	f.runner.BrowserSet = func(on bool) ([]string, error) { brOn = append(brOn, on); return []string{"Google Chrome  /x"}, nil }
+	ctx := context.Background()
+	for _, a := range []string{"autostart-on", "autostart-off", "browser-on", "browser-off"} {
+		if res := f.runner.RunSetup(ctx, command.Command{Name: "setup", Args: []string{a}}, true); !res.OK {
+			t.Fatalf("%s: %s", a, res.Message)
+		}
+		// Away from the PC they are refused.
+		if res := f.runner.RunSetup(ctx, command.Command{Name: "setup", Args: []string{a}}, false); res.OK || res.Message != command.ErrNotAtPC.Error() {
+			t.Fatalf("%s remote: %+v", a, res)
+		}
+	}
+	if len(autoOn) != 2 || !autoOn[0] || autoOn[1] || len(brOn) != 2 || !brOn[0] || brOn[1] {
+		t.Fatalf("calls %v %v", autoOn, brOn)
+	}
+	res := f.runner.RunSetup(ctx, command.Command{Name: "setup", Args: []string{"browser-on"}}, true)
+	if !strings.Contains(res.Message, "Google Chrome") {
+		t.Fatalf("message %q", res.Message)
+	}
+	f.runner.AutostartSet, f.runner.BrowserSet = nil, nil
+	for _, a := range []string{"autostart-on", "browser-off"} {
+		if res := f.runner.RunSetup(ctx, command.Command{Name: "setup", Args: []string{a}}, true); res.OK {
+			t.Fatalf("%s with no hook should fail", a)
+		}
+	}
+	f.runner.AutostartSet = func(bool) (string, error) { return "", errors.New("boom") }
+	if res := f.runner.RunSetup(ctx, command.Command{Name: "setup", Args: []string{"autostart-on"}}, true); res.OK || res.Message != "boom" {
+		t.Fatalf("%+v", res)
+	}
+}

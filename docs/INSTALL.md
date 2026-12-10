@@ -87,7 +87,12 @@ log in. `rdl serve --uninstall` undoes it. Both use the absolute path of the
   (`schtasks /Create /SC ONLOGON /TN rdl /TR "\"<exe>\" serve" /F`;
   removed with `schtasks /Delete /TN rdl /F`). For now it runs in a console
   window you can minimise; a windowless start comes with the desktop app.
-- **macOS:** not automated yet; start `rdl serve` from a launchd agent.
+- **macOS:** writes the launchd user agent `~/Library/LaunchAgents/com.lintlab.rdl.plist`
+  (`RunAtLoad`, restarts if it crashes; output goes to `rdl-service.log` in the
+  state folder) and loads it with `launchctl bootstrap gui/<your uid>`.
+  `--uninstall` unloads and deletes it.
+
+You can also turn this on or off from the web UI: Setup, Start at login (at the PC).
 
 `rdl serve status` shows whether it runs; `rdl serve --stop` stops it.
 Unfinished downloads resume whenever it starts again.
