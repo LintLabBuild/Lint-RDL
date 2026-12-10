@@ -6,7 +6,6 @@ import (
 	"io"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 
@@ -26,9 +25,7 @@ var startService = func() error {
 }
 
 // regRunner runs reg.exe (Windows); replaced in tests.
-var regRunner = func(name string, args ...string) ([]byte, error) {
-	return exec.Command(name, args...).CombinedOutput()
-}
+var regRunner = quietRun
 
 // rdlPath is the absolute path of this rdl executable.
 func rdlPath() (string, error) {

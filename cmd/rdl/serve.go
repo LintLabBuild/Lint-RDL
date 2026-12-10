@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"time"
@@ -28,7 +29,13 @@ import (
 var stdin io.Reader = os.Stdin
 
 // newAutostart is replaced in tests so they never run systemctl/schtasks.
-var newAutostart = func() (*service.Autostart, error) { return service.DefaultAutostart(runtime.GOOS) }
+var newAutostart = func() (*service.Autostart, error) {
+	as, err := service.DefaultAutostart(runtime.GOOS)
+	if err == nil {
+		as.Run = quietRun
+	}
+	return as, err
+}
 
 func cmdServe(args []string, w, ew io.Writer) error {
 	fs := newFlags("serve")
@@ -315,6 +322,18 @@ func newSetupRunner(a *app, srv *api.Server) *setup.Runner {
 			return in.Status()
 		},
 	}
+}
+
+// quietCommand is exec.Command without a console window on Windows (the
+// service may have no console, and each status check would flash one).
+func quietCommand(name string, args ...string) *exec.Cmd {
+	c := exec.Command(name, args...)
+	c.SysProcAttr = quietAttr()
+	return c
+}
+
+func quietRun(name string, args ...string) ([]byte, error) {
+	return quietCommand(name, args...).CombinedOutput()
 }
 
 // noteRestart tells the user that a running service still uses the old
