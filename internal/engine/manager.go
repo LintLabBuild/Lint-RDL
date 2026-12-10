@@ -527,10 +527,35 @@ func (m *Manager) Add(r AddRequest) (*state.Job, error) {
 // allowed: the same URL, or for torrents the same info-hash).
 func (m *Manager) queue(job *state.Job, r AddRequest) (*state.Job, error) {
 	id := job.ID
+	// A finished download whose file was deleted does not block the same
+	// URL: the user wants it again.
+	var gone map[string]bool
+	if !r.AllowDuplicate && job.Kind != "torrent" {
+		var done []JobView
+		m.mu.Lock()
+		for _, jr := range m.jobs {
+			if jr.job.URL == job.URL && jr.job.State == state.StateDone {
+				done = append(done, m.viewLocked(jr))
+			}
+		}
+		m.mu.Unlock()
+		markMissing(done) // touches the disk: m.mu is not held
+		for _, v := range done {
+			if v.FileMissing {
+				if gone == nil {
+					gone = map[string]bool{}
+				}
+				gone[v.ID] = true
+			}
+		}
+	}
 	m.mu.Lock()
 	if !r.AllowDuplicate || job.Kind == "torrent" {
 		for _, jr := range m.jobs {
 			same := jr.job.URL == job.URL || (job.InfoHash != "" && jr.job.InfoHash == job.InfoHash)
+			if same && gone[jr.job.ID] && jr.job.Kind != "torrent" {
+				continue
+			}
 			if same && jr.job.State != state.StateCancelled && jr.job.State != state.StateFailed {
 				m.mu.Unlock()
 				return nil, fmt.Errorf("%w (job %s, %s)", ErrDuplicate, jr.job.ID, jr.job.State)

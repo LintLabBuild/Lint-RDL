@@ -611,3 +611,31 @@ func TestProbeHuggingFaceLinkedETag(t *testing.T) {
 		t.Fatalf("sha256 %q (want %q), redirects %d", r.SHA256, sum, r.Redirects)
 	}
 }
+
+// A finished download whose file was deleted does not block adding the same
+// URL again; one whose file is still there does.
+func TestDuplicateAllowedAfterFileDeleted(t *testing.T) {
+	content := testserver.Content(4096, 9)
+	srv := testserver.New(content, testserver.Options{})
+	defer srv.Close()
+	e := newEnv(t)
+	m := e.manager(t)
+	defer m.Close()
+	m.Start()
+	job, err := m.Add(AddRequest{URL: srv.FileURL()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := waitDone(t, m, job.ID, 10*time.Second)
+	if _, err := m.Add(AddRequest{URL: srv.FileURL()}); !errors.Is(err, ErrDuplicate) {
+		t.Fatalf("file present: want duplicate, got %v", err)
+	}
+	if err := os.Remove(v.FinalPath); err != nil {
+		t.Fatal(err)
+	}
+	again, err := m.Add(AddRequest{URL: srv.FileURL()})
+	if err != nil {
+		t.Fatalf("file deleted: %v", err)
+	}
+	checkFile(t, waitDone(t, m, again.ID, 10*time.Second), content)
+}
