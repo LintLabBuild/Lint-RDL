@@ -141,4 +141,61 @@ NODE_PATH=/opt/node22/lib/node_modules SHOTS=1 node internal/webui/e2e/setup.e2e
 ```
 
 ## Review
-(Filled by the reviewer.)
+Independent review of `feature/10-setup-page` against `origin/main`.
+
+**Checked:**
+- `AtPC`: Host case, trailing dot (`localhost.` is refused), port, IPv6
+  brackets, `127.0.0.2`, `::ffff:127.0.0.1`, an empty Host, a LAN or
+  non-loopback `web.bind`, `web.hosts` names. Tunnel headers: Tailscale
+  serve (`httputil.ReverseProxy` with `Rewrite`) always sets
+  `X-Forwarded-Host` and, with TLS, `X-Forwarded-Proto`; cloudflared passes
+  Cloudflare's `Cf-Connecting-Ip`/`Cf-Ray`/`X-Forwarded-For`; ngrok sets
+  `X-Forwarded-For`. A `Connection: X-Forwarded-For` hop-by-hop trick can't
+  strip them: Go's ReverseProxy removes hop-by-hop headers before
+  `Rewrite`, and a `Director` proxy appends `X-Forwarded-For` after.
+- The at-PC mark is per request: it is computed in `ServeHTTP` for every
+  `/v1/` call, isn't stored in the session, and its context key is
+  unexported. `X-Rdl-Identity` can't fake `cli:` as owner (a chosen
+  identity is always lowered to user/agent). SSE, Telegram, MCP, the
+  native host and the socket API: only the CLI owner (socket token) and a
+  marked web request count as at the PC.
+- Owner-only check, the allowlist, audit lines (`setup <action>`, no
+  flags), the API log (name and args only), redaction of typed secrets,
+  pairing code only in `Data`, remote status stripping.
+- UI: every server string goes through `h()`/`textContent`; password
+  fields are `type=password`, empty on render and cleared on send; CSP
+  unchanged; theme tokens only. Playwright `setup.e2e.js` passes locally.
+- CLI refactor (`telegram`, `torrent`, `roots/deny/allow-private`, `mcp
+  --print-config`): same messages and behaviour; the only difference is
+  that `rdl torrent setup --client aria2 --user x` no longer stores a user
+  name aria2 never uses.
+- Mutation checks: making `WithAtPC` always true, or adding `segments` to
+  the allowlist, fails the tests. Adding `web-password` to the allowlist,
+  or removing the dispatcher's check, did **not** (fixed below).
+- `go vet ./...`, `go test -race ./...`, `GOOS=windows go vet`.
+
+**Findings and fixes:**
+1. *Medium, fixed.* `ViaTunnel` used `Header.Get`, which only sees the
+   first value. A client sending an empty `X-Forwarded-For:` behind a proxy
+   that appends its own header line (HAProxy `option forwardfor`), with
+   `Host: localhost`, looked at the PC; the same hole let a tunnel in with
+   no web password set. Any presence of a tunnel header now counts.
+   Test: `TestAtPCEmptyTunnelHeader`.
+2. *Medium (tests), fixed.* `TestAtPCActionsRefusedRemotely` takes its
+   list from `SetupRemoteActions`, so adding `web-password` to that map
+   allowed a remote password change with every test green; and since the
+   runner re-checks, deleting the dispatcher's check went unnoticed too.
+   Tests: `TestSetupRemoteAllowlist` (pins the map to `status`),
+   `TestDispatcherSetupGuard` (a fake runner must never be called for a
+   remote caller).
+3. *Low (Windows), fixed.* The status runs `schtasks /Query` and `reg
+   query` from the service. Started by the browser extension, the service
+   has no console, so each Setup page load flashed console windows. They
+   now run with `CREATE_NO_WINDOW`. Test: `TestQuietCommandNoWindow`
+   (Windows CI).
+
+**For the owner:** the "plain TCP forward" limit also covers TCP-mode
+tunnels the owner sets up on purpose (`tailscale serve --tcp`, `ngrok
+tcp`, `ssh -R`): anyone who reaches one, signs in and sends
+`Host: localhost` is "at the PC". Only HTTP-mode tunnels are safe for the
+Setup rule; the docs could say so explicitly.
