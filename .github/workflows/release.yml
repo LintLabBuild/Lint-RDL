@@ -42,6 +42,12 @@ jobs:
             mkdir -p "pkg/$name"
             CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
               -ldflags "-s -w -X main.version=${ver}" -o "pkg/$name/$exe" ./cmd/rdl
+            if [ "$os" = windows ]; then
+              # The tray app: no console window (-H=windowsgui).
+              CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
+                -ldflags "-s -w -H=windowsgui -X main.version=${ver}" -o "pkg/$name/rdl-tray.exe" ./cmd/rdl-tray
+              cp docs/WINDOWS-START-HERE.txt "pkg/$name/START-HERE.txt"
+            fi
             cp README.md LICENSE "pkg/$name/"
             if [ "$os" = windows ]; then
               (cd pkg && zip -qr "../out/$name.zip" "$name")
