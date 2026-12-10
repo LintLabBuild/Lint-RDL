@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/lintlabbuild/lint-rdl/internal/state"
 )
@@ -29,5 +30,24 @@ func TestMarkMissing(t *testing.T) {
 		if v.FileMissing != want[i] {
 			t.Errorf("view %d: FileMissing=%v, want %v", i, v.FileMissing, want[i])
 		}
+	}
+}
+
+// Get (what `status` returns) flags a deleted file too, not just List.
+func TestGetMarksMissing(t *testing.T) {
+	e := newEnv(t)
+	f := filepath.Join(e.root, "f.bin")
+	os.WriteFile(f, []byte("x"), 0o644)
+	if err := e.journal.Save(&state.Job{ID: "gone0001", URL: "https://example.com/f.bin", Dir: e.root, Name: "f.bin", FinalPath: f, State: state.StateDone, CreatedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	m := e.manager(t)
+	defer m.Close()
+	if v, _ := m.Get("gone0001"); v.FileMissing {
+		t.Fatal("present file flagged missing")
+	}
+	os.Remove(f)
+	if v, _ := m.Get("gone0001"); !v.FileMissing {
+		t.Fatal("deleted file not flagged")
 	}
 }

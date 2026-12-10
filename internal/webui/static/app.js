@@ -591,7 +591,12 @@
 
   async function act(name, j, args) {
     const r = await cmd(name, [j.id].concat(args || []));
-    if (!r.ok) { toast(r.message, true); return r; }
+    if (!r.ok) {
+      toast(r.message, true);
+      // The file may have vanished since the list loaded: re-read the job so the row says "File missing".
+      if (name === 'move' || name === 'why') { const s = await cmd('status', [j.id]); if (s.ok) upsert(s.data); }
+      return r;
+    }
     if (name === 'remove') { jobs.delete(j.id); whyText.delete(j.id); openRows.delete(j.id); renderQueue(); }
     else if (name === 'why') { whyText.set(j.id, r.data || {}); renderQueue(); }
     else if (name === 'move') { upsert(r.data); toast('Moved to ' + relPath(r.data.dir) + '. rdl will suggest that folder next time.'); }
@@ -622,9 +627,11 @@
     const hold = holds.get(j.id);
     const st = j.state;
     const size = j.expected_size;
-    const done = st === 'done';
+    const gone = st === 'done' && !!j.file_missing; // finished, but the file was deleted or moved away
+    const done = st === 'done' && !gone;
     const where = j.final_path || j.dir || '';
-    const pill = h('span', { class: 'pill ' + st }, done ? icon('check') : null, STATE[st] || st);
+    const pill = gone ? h('span', { class: 'pill missing', 'data-tip': 'The file is no longer where rdl saved it.' }, 'File missing')
+      : h('span', { class: 'pill ' + st }, done ? icon('check') : null, STATE[st] || st);
 
     const msgs = [];
     if (j.error && (st === 'failed' || st === 'retrying' || st.startsWith('paused-'))) msgs.push(h('p', { class: 'job-msg error' }, j.error));
@@ -638,8 +645,8 @@
       if (st === 'paused') actions.push(actBtn('resume', j.id), actBtn('cancel', j.id));
       if (st === 'failed') actions.push(actBtn('retry', j.id));
       if (done) actions.push(actBtn('move', j.id));
-      if (where) actions.push(actBtn(w ? 'hidewhy' : 'why', j.id));
-      if (done || st === 'failed' || st === 'cancelled') actions.push(actBtn(done ? 'cleardone' : 'clear', j.id));
+      if (where && !gone) actions.push(actBtn(w ? 'hidewhy' : 'why', j.id));
+      if (done || gone || st === 'failed' || st === 'cancelled') actions.push(actBtn(done ? 'cleardone' : 'clear', j.id));
     }
     const actionsEl = actions.length ? h('div', { class: 'job-actions' }, ...actions) : null;
 

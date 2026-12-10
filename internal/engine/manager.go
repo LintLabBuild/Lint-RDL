@@ -666,12 +666,16 @@ func (m *Manager) List() []JobView {
 // Get returns one job.
 func (m *Manager) Get(id string) (JobView, error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	jr, ok := m.jobs[id]
 	if !ok {
+		m.mu.Unlock()
 		return JobView{}, ErrNotFound
 	}
-	return m.viewLocked(jr), nil
+	v := m.viewLocked(jr)
+	m.mu.Unlock()
+	one := []JobView{v}
+	markMissing(one) // touches the disk, so after the lock is released
+	return one[0], nil
 }
 
 // Pause stops a job; it keeps its partial data.
