@@ -227,3 +227,26 @@ func TestReplaceFailsCleanly(t *testing.T) {
 		t.Error("temp file left behind")
 	}
 }
+
+// The one-file Windows setup is fetched and verified like the program, and
+// stays a plain file (it becomes rdl-tray.exe).
+func TestFetchAssetSetupFile(t *testing.T) {
+	setup := []byte("MZ-new-tray-with-embedded-rdl")
+	name := SetupAssetName("v0.1.3", "amd64")
+	if name != "rdl-setup-0.1.3-windows-amd64.exe" {
+		t.Fatal(name)
+	}
+	files := map[string][]byte{name: setup}
+	c, _ := fakeGitHub(t, files, files)
+	rel, _ := c.Latest(context.Background())
+	p, err := c.FetchAsset(context.Background(), rel, name, "windows", t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(p); !bytes.Equal(b, setup) {
+		t.Errorf("got %q", b)
+	}
+	if _, err := c.FetchAsset(context.Background(), rel, SetupAssetName("v0.1.3", "arm64"), "windows", t.TempDir(), nil); err == nil {
+		t.Error("missing setup file accepted")
+	}
+}

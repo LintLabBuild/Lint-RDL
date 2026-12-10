@@ -32,3 +32,12 @@ func SetAutostart(bool) error { return errWindowsOnly }
 
 // Autostart is always false off Windows.
 func Autostart() bool { return false }
+
+// TrayPath is "" off Windows.
+func TrayPath() string { return "" }
+
+// StopTray is a no-op off Windows.
+func StopTray() bool { return false }
+
+// StartTray is Windows only.
+func StartTray() error { return errWindowsOnly }

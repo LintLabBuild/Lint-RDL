@@ -170,6 +170,12 @@ func AlreadyRunning() bool {
 	return err == syscall.Errno(183) // ERROR_ALREADY_EXISTS; the handle stays open until exit
 }
 
+// Running reports whether a tray app window exists.
+func Running() bool {
+	h, _, _ := pFindWindow.Call(uintptr(unsafe.Pointer(utf16(className))), 0)
+	return h != 0
+}
+
 // CloseRunning asks a running tray app to remove its icon and exit.
 func CloseRunning() bool {
 	h, _, _ := pFindWindow.Call(uintptr(unsafe.Pointer(utf16(className))), 0)
