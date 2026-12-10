@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/lintlabbuild/lint-rdl/internal/tray"
@@ -352,3 +353,29 @@ func Uninstall(w io.Writer) error {
 }
 
 func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
+
+// TrayPath is the installed tray app.
+func TrayPath() string { return exePath("rdl-tray.exe") }
+
+// StopTray closes the running tray app and waits (a few seconds) until it
+// is gone. It reports whether one was running.
+func StopTray() bool {
+	if !tray.CloseRunning() {
+		return false
+	}
+	for i := 0; i < 50 && tray.Running(); i++ {
+		time.Sleep(100 * time.Millisecond)
+	}
+	return true
+}
+
+// StartTray starts the installed tray app (it starts the service).
+func StartTray() error {
+	c := hidden(TrayPath())
+	c.SysProcAttr.CreationFlags |= detachedProcess
+	if err := c.Start(); err != nil {
+		return err
+	}
+	go c.Wait()
+	return nil
+}

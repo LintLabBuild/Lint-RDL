@@ -316,3 +316,19 @@ func TestHiddenFolderInsideRoot(t *testing.T) {
 		t.Fatalf("hidden folder accepted: %v", err)
 	}
 }
+
+func TestSetFoldersLive(t *testing.T) {
+	a, b := t.TempDir(), t.TempDir()
+	p := &PathPolicy{Roots: []string{a}}
+	if _, err := p.ResolveDir(b); err == nil {
+		t.Fatal("folder outside the roots accepted")
+	}
+	p.SetFolders([]string{a, b}, nil)
+	if _, err := p.ResolveDir(b); err != nil {
+		t.Fatalf("added folder refused: %v", err)
+	}
+	p.SetFolders([]string{a}, []string{filepath.Join(a, "x")})
+	if got := p.RootList(); len(got) != 1 || got[0] != a {
+		t.Errorf("roots %v", got)
+	}
+}

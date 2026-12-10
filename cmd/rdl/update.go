@@ -65,11 +65,28 @@ func cmdUpdate(args []string, w io.Writer) error {
 		return err
 	}
 	fmt.Fprintln(w, "Downloaded and verified (SHA-256 matches).")
+	// Installed on Windows: the tray app (rdl-tray.exe) is updated too.
+	tr, err := fetchTray(ctx, rel, filepath.Dir(exe), w)
+	if err != nil {
+		os.Remove(newPath)
+		return err
+	}
 	// A running service keeps using the old program; stop it so the
-	// downloads it holds are saved and resume on the next start.
+	// downloads it holds are saved and resume on the next start. The tray
+	// app goes first: it would start the service again.
+	tr.stop()
 	cmdServe([]string{"--stop"}, io.Discard, io.Discard)
 	if err := update.Replace(exe, newPath, runtime.GOOS); err != nil {
+		tr.discard()
+		tr.start(w) // the old tray and service come back
 		return fmt.Errorf("could not replace %s: %v (nothing was changed)", exe, err)
+	}
+	if err := tr.replace(); err != nil {
+		fmt.Fprintf(w, "rdl.exe is updated, but the tray app was not: %v\n", err)
+	}
+	if tr.start(w) {
+		fmt.Fprintf(w, "Updated to %s. rdl restarted: its tray icon is back and the service starts with it.\n", rel.Tag)
+		return nil
 	}
 	fmt.Fprintf(w, "Updated to %s. Start rdl again (`rdl serve`, or the tray icon) to use it.\n", rel.Tag)
 	return nil

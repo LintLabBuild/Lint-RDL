@@ -129,9 +129,10 @@ func (r *Runner) statusFor(ctx context.Context, atPC bool) command.Result {
 	}
 	r.mu.Lock()
 	tokenChanged := r.tokenChanged
+	running := r.Running
 	r.mu.Unlock()
 	st := Status{AtPC: atPC}
-	st.RestartNeeded = tokenChanged || (r.Running != nil && r.Running.Render() != cfg.Render())
+	st.RestartNeeded = tokenChanged || (running != nil && running.Render() != cfg.Render())
 
 	st.Web = WebStatus{Enabled: cfg.Web.Enabled, PasswordSet: webui.NewPasswords(r.ConfigDir).IsSet(), HostsCount: len(cfg.Web.Hosts),
 		Bind: cfg.Web.Bind, Hosts: cfg.Web.Hosts, TailscaleCmd: "tailscale serve --bg --https=443 http://" + cfg.Web.Bind}

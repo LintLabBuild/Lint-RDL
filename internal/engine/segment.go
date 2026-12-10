@@ -77,7 +77,8 @@ func (m *Manager) segmentsFor(j *state.Job) int {
 
 // hostSlot takes one of the host's connection slots
 // (max_connections_per_host, shared by all jobs).
-func (m *Manager) hostSlot(ctx context.Context, host string) (func(), error) {
+// jr (may be nil) is told while the caller waits for a slot.
+func (m *Manager) hostSlot(ctx context.Context, jr *jobRun, host string) (func(), error) {
 	m.hostMu.Lock()
 	ch := m.hosts[host]
 	if ch == nil {
@@ -85,10 +86,22 @@ func (m *Manager) hostSlot(ctx context.Context, host string) (func(), error) {
 		m.hosts[host] = ch
 	}
 	m.hostMu.Unlock()
-	select {
-	case ch <- struct{}{}:
+	take := func() (func(), error) {
 		var once sync.Once
 		return func() { once.Do(func() { <-ch }) }, nil
+	}
+	select {
+	case ch <- struct{}{}:
+		return take()
+	default:
+	}
+	if jr != nil {
+		jr.hostWait.Add(1)
+		defer jr.hostWait.Add(-1)
+	}
+	select {
+	case ch <- struct{}{}:
+		return take()
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
@@ -216,7 +229,7 @@ func (m *Manager) trySegmented(ctx context.Context, jr *jobRun, j *state.Job) (h
 // segProbe asks for byte 0 to learn whether segments are safe. nil info
 // (and no error) means: use one connection.
 func (m *Manager) segProbe(ctx context.Context, jr *jobRun, j *state.Job, cl *http.Client) (*segInfo, error) {
-	release, err := m.hostSlot(ctx, hostOf(j.URL))
+	release, err := m.hostSlot(ctx, jr, hostOf(j.URL))
 	if err != nil {
 		return nil, err
 	}
@@ -800,7 +813,10 @@ func (r *segRun) fetch(ctx context.Context, s *segPart, np netPath) (progressed 
 	if from >= to {
 		return false, nil
 	}
-	release, err := r.m.hostSlot(ctx, r.host)
+	// One request asks for at most MaxRequest bytes: the host slot goes
+	// back after it, and the worker queues again behind other jobs.
+	reqEnd := min(to, from+r.m.o.MaxRequest)
+	release, err := r.m.hostSlot(ctx, r.jr, r.host)
 	if err != nil {
 		return false, err
 	}
@@ -811,7 +827,7 @@ func (r *segRun) fetch(ctx context.Context, s *segPart, np netPath) (progressed 
 	if err != nil {
 		return false, &segFatal{kind: segStop, err: permErr("%v", err)}
 	}
-	req.Header.Set("Range", "bytes="+strconv.FormatInt(from, 10)+"-"+strconv.FormatInt(to-1, 10))
+	req.Header.Set("Range", "bytes="+strconv.FormatInt(from, 10)+"-"+strconv.FormatInt(reqEnd-1, 10))
 	req.Header.Set("If-Range", r.validator)
 	resp, err := np.client.Do(req)
 	if err != nil {
@@ -851,7 +867,7 @@ func (r *segRun) fetch(ctx context.Context, s *segPart, np netPath) (progressed 
 		}
 		if n > 0 {
 			r.mu.Lock()
-			k := min(int64(n), s.end-s.pos)
+			k := min(int64(n), min(s.end, reqEnd)-s.pos)
 			off := s.pos
 			if k > 0 {
 				s.claim = off + k
@@ -873,7 +889,7 @@ func (r *segRun) fetch(ctx context.Context, s *segPart, np netPath) (progressed 
 			if ck {
 				r.since = 0
 			}
-			finished := s.pos >= s.end
+			finished := s.pos >= min(s.end, reqEnd)
 			r.mu.Unlock()
 			r.jr.written.Add(k)
 			progressed = true
@@ -891,7 +907,7 @@ func (r *segRun) fetch(ctx context.Context, s *segPart, np netPath) (progressed 
 		}
 		if rerr == io.EOF {
 			r.mu.Lock()
-			short := s.pos < s.end
+			short := s.pos < min(s.end, reqEnd)
 			r.mu.Unlock()
 			if short {
 				return progressed, retryErr("connection closed early")

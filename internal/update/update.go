@@ -210,7 +210,17 @@ func ParseSums(r io.Reader) (map[string]string, error) {
 // SHA-256 against SHA256SUMS.txt and returns the path of the new program
 // (unpacked if it came as a tar.gz). Nothing is trusted until the hash matches.
 func (c *Client) Fetch(ctx context.Context, rel *Release, goos, goarch, dir string, progress func(done, total int64)) (string, error) {
-	name := AssetName(rel.Tag, goos, goarch)
+	return c.FetchAsset(ctx, rel, AssetName(rel.Tag, goos, goarch), goos, dir, progress)
+}
+
+// SetupAssetName is the one-file Windows setup of a release; it is also
+// the tray app (rdl-tray.exe) once installed.
+func SetupAssetName(tag, goarch string) string {
+	return fmt.Sprintf("rdl-setup-%s-windows-%s.exe", strings.TrimPrefix(tag, "v"), goarch)
+}
+
+// FetchAsset is Fetch for a named release file.
+func (c *Client) FetchAsset(ctx context.Context, rel *Release, name, goos, dir string, progress func(done, total int64)) (string, error) {
 	asset, ok := rel.FindAsset(name)
 	if !ok {
 		return "", fmt.Errorf("release %s has no file %s for this computer", rel.Tag, name)
@@ -266,7 +276,7 @@ func (c *Client) Fetch(ctx context.Context, rel *Release, goos, goarch, dir stri
 		os.Remove(tmp)
 		return "", err
 	}
-	if goos == "windows" {
+	if goos == "windows" || !strings.HasSuffix(name, ".tar.gz") {
 		return tmp, nil
 	}
 	out, err := untar(tmp, dir)

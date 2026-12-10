@@ -738,3 +738,33 @@ func TestSlowEventsClientIsDisconnected(t *testing.T) {
 		t.Fatal("stream stayed open after events were dropped")
 	}
 }
+
+// Sessions saved to a file survive a restart; the file holds only hashes.
+func TestSessionsSurviveRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "web-sessions.json")
+	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return now }
+	s1 := &api.Sessions{Path: path, Now: clock}
+	a, _ := s1.NewWith(true)
+	gone, _ := s1.New()
+	s1.Delete(gone.ID)
+	raw, err := os.ReadFile(path)
+	if err != nil || strings.Contains(string(raw), a.ID) {
+		t.Fatalf("file missing or holds the session ID: %v", err)
+	}
+	s2 := &api.Sessions{Path: path, Now: clock}
+	s2.Load()
+	got, ok := s2.Get(a.ID)
+	if !ok || got.CSRF != a.CSRF || !got.Owner || got.ID != a.ID {
+		t.Fatalf("session lost after restart: %+v %v", got, ok)
+	}
+	if _, ok := s2.Get(gone.ID); ok {
+		t.Error("logged-out session came back")
+	}
+	now = now.Add(13 * time.Hour)
+	s3 := &api.Sessions{Path: path, Now: clock}
+	s3.Load()
+	if _, ok := s3.Get(a.ID); ok {
+		t.Error("idle session survived the restart")
+	}
+}
