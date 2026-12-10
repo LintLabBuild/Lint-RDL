@@ -1,5 +1,38 @@
 # Install
 
+## Download
+
+Get the newest build from the repository's **Releases** page
+(GitHub → Releases, on the right of the repository page):
+
+| Your computer | File |
+|---|---|
+| Windows (most PCs) | `rdl-<version>-windows-amd64.zip` |
+| Windows on ARM | `rdl-<version>-windows-arm64.zip` |
+| Linux | `rdl-<version>-linux-amd64.tar.gz` (or `arm64`) |
+| Mac (Apple chip / Intel) | `rdl-<version>-darwin-arm64.tar.gz` / `darwin-amd64` |
+| Browser extension | `rdl-<version>-extension-chrome.zip` / `-firefox.zip` |
+
+Unzip it, put `rdl` (`rdl.exe`) in a folder that stays, and run
+`rdl setup`. The binaries are not code-signed yet, so Windows SmartScreen
+may warn ("More info" → "Run anyway") and macOS needs right-click → Open the
+first time. `SHA256SUMS.txt` lists each file's checksum.
+
+Found a bug? Open an issue with the "Report a bug" form and include
+`rdl version`.
+
+### Making a release (maintainers)
+
+Push a version tag; the `release` workflow tests, builds every file above
+and publishes the release:
+
+```sh
+git tag v0.1.0 && git push origin v0.1.0
+```
+
+Or on GitHub: Releases → "Draft a new release" → type a new tag such as
+`v0.1.0` → Publish. Versions `v0.x` are marked as pre-releases.
+
 ## Build
 
 ```sh
@@ -8,7 +41,7 @@ go build -trimpath -o rdl ./cmd/rdl                     # Linux / macOS
 GOOS=windows GOARCH=amd64 go build -trimpath -o rdl.exe ./cmd/rdl
 ```
 
-Signed release binaries come in phase 6.
+Signed release binaries come in phase 6; until then the release files are unsigned.
 
 ## Set up
 
