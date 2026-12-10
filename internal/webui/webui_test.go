@@ -500,7 +500,7 @@ func TestSecurityHeadersEverywhere(t *testing.T) {
 		{"/app.css", "", false, 200, "text/css"},
 		{"/theme.css", "", false, 200, "text/css"},
 		{"/login.js", "", false, 200, "text/javascript"},
-		{"/icon.svg", "", false, 200, "image/svg+xml"},
+		{"/icon.png", "", false, 200, "image/png"},
 		{"/nope", "", false, 404, ""},
 		{"/../webui.go", "", false, 404, ""},
 		{"/v1/health", "", false, 401, ""},
