@@ -79,7 +79,7 @@ func (m *Manager) Move(id, dir, reason string) (JobView, error) {
 	}
 	fi, err := os.Lstat(src)
 	if err != nil {
-		return JobView{}, errors.New("the file is no longer there (moved or deleted). clear it from the list")
+		return JobView{}, errors.New("the file is no longer there (moved or deleted); clear it from the list")
 	}
 	if !fi.Mode().IsRegular() {
 		return JobView{}, fmt.Errorf("%s is not a plain file", src)
