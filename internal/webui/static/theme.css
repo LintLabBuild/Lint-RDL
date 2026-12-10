@@ -147,11 +147,11 @@
   --accent-hover: color-mix(in srgb, var(--accent) 86%, #000);
   --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
   --accent-line: color-mix(in srgb, var(--accent) 45%, var(--border));
-  --accent-text: color-mix(in srgb, var(--accent) 72%, #000);
+  --accent-text: color-mix(in srgb, var(--accent) 62%, #000);
   --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
   --status-running: var(--accent);
   --pill-blue-bg: color-mix(in srgb, var(--accent) 14%, var(--surface));
-  --pill-blue-fg: color-mix(in srgb, var(--accent) 72%, #000);
+  --pill-blue-fg: color-mix(in srgb, var(--accent) 62%, #000);
   --danger-soft: color-mix(in srgb, var(--danger) 10%, var(--surface));
   --danger-line: color-mix(in srgb, var(--danger) 45%, var(--border));
   /* Cancel: tinted like Resume / Retry, but red. */

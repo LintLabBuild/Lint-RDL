@@ -13,6 +13,7 @@ reviews it. This page is the index.
 | 04b | [UI polish: buttons, status pills, depth, icons, compact finished rows](04b-ui-polish/) | #7 | ✅ | [#15](https://github.com/LintLabBuild/Lint-RDL/pull/15) |
 | 04c | [UI motion, icon buttons, sidebar layout, theme tokens](04c-ui-motion/) | #7 | ✅ | [#18](https://github.com/LintLabBuild/Lint-RDL/pull/18) |
 | F1 | [Fix: Retry/Relink right after a failure (race)](F1-retry-race/) | — | ✅ | [#16](https://github.com/LintLabBuild/Lint-RDL/pull/16) |
+| F2 | [Fix: accent-coloured text was hard to read](F2-accent-contrast/) | — | 🔄 | — |
 | 05 | [Browser extension + native messaging](05-browser-extension/) | #1 | ✅ | [#17](https://github.com/LintLabBuild/Lint-RDL/pull/17) |
 | 06 | [Telegram bot](06-telegram/) | spec section 9.3 | ✅ | [#19](https://github.com/LintLabBuild/Lint-RDL/pull/19) |
 | 07 | [Parallel segments + multiple networks](07-segments-multinet/) | #2 | 🔶 | [#20](https://github.com/LintLabBuild/Lint-RDL/pull/20) |
