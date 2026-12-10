@@ -5,7 +5,7 @@
 // It writes extension/dist/chrome (Chrome, Edge, Brave: Manifest V3 with a
 // service worker and the public key that fixes the extension ID) and
 // extension/dist/firefox (Manifest V3 with background scripts and the gecko
-// ID), draws the icons, and zips both. No third-party code, no network.
+// ID), adds the logo icons, and zips both. No third-party code, no network.
 package main
 
 import (
@@ -14,14 +14,12 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	"image"
-	"image/color"
-	"image/png"
 	"io/fs"
-	"math"
 	"os"
 	"path/filepath"
 	"sort"
+
+	"github.com/lintlabbuild/lint-rdl/internal/brand"
 )
 
 func main() {
@@ -118,63 +116,6 @@ func build(src, out string) error {
 	return nil
 }
 
-// icon draws rdl's logo (a white down arrow over a line on an accent-blue
-// rounded square) at n×n pixels, 4×4 supersampled.
-func icon(n int) []byte {
-	img := image.NewNRGBA(image.Rect(0, 0, n, n))
-	const ss = 4
-	accent := [3]float64{0x2f, 0x6f, 0xd6}
-	s := float64(n) / 32 // the SVG is 32×32
-	segs := [][4]float64{{16, 7, 16, 20}, {16, 20, 10.5, 14.5}, {16, 20, 21.5, 14.5}, {9, 24.5, 23, 24.5}}
-	for y := 0; y < n; y++ {
-		for x := 0; x < n; x++ {
-			var a, wsum float64
-			for sy := 0; sy < ss; sy++ {
-				for sx := 0; sx < ss; sx++ {
-					px := (float64(x) + (float64(sx)+.5)/ss) / s
-					py := (float64(y) + (float64(sy)+.5)/ss) / s
-					if !inRoundRect(px, py, 32, 8) {
-						continue
-					}
-					a++
-					for _, g := range segs {
-						if distSeg(px, py, g) <= 1.3 {
-							wsum++
-							break
-						}
-					}
-				}
-			}
-			total := float64(ss * ss)
-			if a == 0 {
-				continue
-			}
-			wf := wsum / a
-			c := color.NRGBA{A: uint8(math.Round(255 * a / total))}
-			c.R = uint8(math.Round(accent[0]*(1-wf) + 255*wf))
-			c.G = uint8(math.Round(accent[1]*(1-wf) + 255*wf))
-			c.B = uint8(math.Round(accent[2]*(1-wf) + 255*wf))
-			img.SetNRGBA(x, y, c)
-		}
-	}
-	var buf bytes.Buffer
-	png.Encode(&buf, img)
-	return buf.Bytes()
-}
-
-func inRoundRect(x, y, size, r float64) bool {
-	if x < 0 || y < 0 || x > size || y > size {
-		return false
-	}
-	cx := math.Max(r, math.Min(size-r, x))
-	cy := math.Max(r, math.Min(size-r, y))
-	return (x-cx)*(x-cx)+(y-cy)*(y-cy) <= r*r
-}
-
-func distSeg(px, py float64, g [4]float64) float64 {
-	dx, dy := g[2]-g[0], g[3]-g[1]
-	t := ((px-g[0])*dx + (py-g[1])*dy) / (dx*dx + dy*dy)
-	t = math.Max(0, math.Min(1, t))
-	ex, ey := g[0]+t*dx-px, g[1]+t*dy-py
-	return math.Sqrt(ex*ex + ey*ey)
-}
+// icon returns the company logo at n×n pixels (from internal/brand; the
+// manifest asks for 16, 32, 48 and 128).
+func icon(n int) []byte { return brand.PNG(n) }

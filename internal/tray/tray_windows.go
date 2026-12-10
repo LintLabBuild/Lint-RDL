@@ -1,11 +1,16 @@
 package tray
 
 import (
+	"bytes"
+	"image/color"
+	"image/png"
 	"runtime"
 	"sync"
 	"syscall"
 	"time"
 	"unsafe"
+
+	"github.com/lintlabbuild/lint-rdl/internal/brand"
 )
 
 // Item is one line of the tray menu.
@@ -342,54 +347,22 @@ func wndProc(hwnd, message, wParam, lParam uintptr) uintptr {
 	return r
 }
 
-// makeIcon draws a 32x32 icon: a blue disc with a white down arrow
-// (download) over a bar, with smooth edges. Rows run top to bottom.
+// makeIcon builds the tray icon from the company logo (32x32 PNG, rounded
+// dark tile with transparent corners). Rows run top to bottom.
 func makeIcon() uintptr {
 	const n = 32
+	img, err := png.Decode(bytes.NewReader(brand.PNG(n)))
+	if err != nil {
+		return 0
+	}
 	xor := make([]byte, n*n*4)
-	and := make([]byte, n*4)              // 1-bit mask, rows padded to 4 bytes; all 0 = use the colour bitmap
-	cover := func(x, y float64) float64 { // 0..1 coverage of the shape at a point
-		dx, dy := x-15.5, y-15.5
-		if dx*dx+dy*dy > 15.2*15.2 {
-			return 0
-		}
-		return 1
-	}
-	white := func(x, y float64) bool {
-		inShaft := x >= 13.5 && x <= 18.5 && y >= 6 && y <= 15
-		// head: triangle from (8,14) (24,14) to (16,23)
-		inHead := y >= 14 && y <= 23 && x >= 8+(y-14)*(8.0/9.0) && x <= 24-(y-14)*(8.0/9.0)
-		inBar := x >= 8 && x <= 24 && y >= 24.5 && y <= 26.5
-		return inShaft || inHead || inBar
-	}
+	and := make([]byte, n*4) // 1-bit mask, rows padded to 4 bytes; all 0 = use the colour bitmap
 	for y := 0; y < n; y++ {
 		for x := 0; x < n; x++ {
-			// 4x4 supersampling for smooth edges
-			var a, w float64
-			for sy := 0; sy < 4; sy++ {
-				for sx := 0; sx < 4; sx++ {
-					px, py := float64(x)+(float64(sx)+0.5)/4, float64(y)+(float64(sy)+0.5)/4
-					if cover(px, py) > 0 {
-						a++
-						if white(px, py) {
-							w++
-						}
-					}
-				}
-			}
+			c := color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA)
 			i := (y*n + x) * 4
-			alpha := a / 16
-			if alpha == 0 {
-				continue
-			}
-			f := w / a // share of white among covered samples
-			// blue (#2563eb) mixed with white
-			r, g, b := 0x25+(255-0x25)*f, 0x63+(255-0x63)*f, 0xeb+(255-0xeb)*f
 			// straight (not premultiplied) BGRA, as icons store it
-			xor[i+0] = byte(b)
-			xor[i+1] = byte(g)
-			xor[i+2] = byte(r)
-			xor[i+3] = byte(alpha * 255)
+			xor[i+0], xor[i+1], xor[i+2], xor[i+3] = c.B, c.G, c.R, c.A
 		}
 	}
 	h, _, _ := pCreateIcon.Call(0, n, n, 1, 32, uintptr(unsafe.Pointer(&and[0])), uintptr(unsafe.Pointer(&xor[0])))
