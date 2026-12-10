@@ -126,6 +126,26 @@ async function main() {
   await page.waitForFunction((p) => document.querySelector('#setup-folders').textContent.includes(p), extra);
   check(rdl('roots', 'list').includes(extra), 'save folder added');
 
+  // Browse… picks any folder on the PC (not only the suggestions): walk
+  // from the drive list / top of the disk down to a folder and choose it.
+  const pickParent = path.join(tmp, 'browse-me');
+  const pickDir = path.join(pickParent, 'Picked-by-browse');
+  fs.mkdirSync(pickDir, { recursive: true });
+  await page.click('#setup-folders [data-act="roots-browse"]');
+  await page.waitForSelector('#picker-dialog[open] ul.browse li button');
+  const dialog = '#picker-dialog ';
+  const rootDir = path.parse(pickDir).root; // "/" or "C:\\": both are in the first list
+  const parts = pickDir.slice(rootDir.length).split(path.sep).filter(Boolean);
+  const steps = [rootDir];
+  for (const part of parts) steps.push(path.join(steps[steps.length - 1], part));
+  for (const want of steps) {
+    await page.click(dialog + 'ul.browse button[title=' + JSON.stringify(want) + ']');
+    await page.waitForSelector(dialog + '[data-act="pick"]');
+  }
+  await page.click(dialog + '[data-act="pick"]');
+  await page.waitForFunction((p) => document.querySelector('#setup-folders').textContent.includes(p), pickDir);
+  check(rdl('roots', 'list').includes(pickDir), 'Browse… added a folder outside the suggestions');
+
   await page.fill('#tg-token', 'not-a-token');
   await page.click('#setup-telegram [data-act="telegram-token"]');
   await page.waitForSelector('#toast.error:not([hidden])');

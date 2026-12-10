@@ -13,7 +13,7 @@ to start downloading.
 | # | What | Command(s) | In the web UI (at the PC)? | Details |
 |---|---|---|---|---|
 | 1 | **First run**: config + save folder | `rdl setup` (or `rdl setup D:\Downloads`) | No (the web UI needs it first) | [INSTALL.md](INSTALL.md) |
-| 2 | More save folders, blocked folders | `rdl roots add <folder>`, `rdl deny add <folder>`; your file-manager favorites are picked up on their own | **Yes**: Setup → Save folders | [USAGE.md](USAGE.md) |
+| 2 | More save folders, blocked folders | `rdl roots add <folder>`, `rdl deny add <folder>`; your file-manager favorites are picked up on their own; in the web UI at the PC, **Browse…** walks every drive and folder and can make a new one | **Yes**: Setup → Save folders | [USAGE.md](USAGE.md) |
 | 3 | **Background service**, start at login | `rdl serve --install` | **Yes**: Setup → Start at login (button) | [INSTALL.md](INSTALL.md#autostart) |
 | 4 | **Web UI** on this PC | `rdl config set web.enabled true`, restart the service, then `rdl web open` | — | [USAGE.md](USAGE.md) |
 | 5 | Web UI on your **phone (Tailscale)** | `rdl web password`, then `tailscale serve --bg --https=443 http://127.0.0.1:8765` and `rdl config set web.hosts "[<pc>.<tailnet>.ts.net]"` | **Yes**: Setup → Web & phone access (password, host name, the `tailscale serve` command to copy) | [TUNNELS.md](TUNNELS.md) |

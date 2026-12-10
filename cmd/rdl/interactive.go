@@ -244,6 +244,7 @@ func pickFolder(a *app, w io.Writer, plan []planned) (dir, reason string, err er
 			d, err := a.paths.ResolveDir(ans)
 			if err != nil {
 				fmt.Fprintln(w, "Can't use that folder:", err)
+				fmt.Fprintln(w, "To save somewhere new (another drive, say), add it once: `rdl roots add <folder>`, or open the web UI at this PC: Setup → Save folders → Browse….")
 				continue
 			}
 			return d, "", nil
