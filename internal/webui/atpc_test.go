@@ -78,3 +78,22 @@ func TestSessionAtPC(t *testing.T) {
 		t.Errorf("tunnel host: %s", b)
 	}
 }
+
+// A tunnel header counts even when empty or when a proxy appended its own
+// value after an empty one the client sent (HAProxy's forwardfor adds a
+// second header line): Header.Get would only see the empty first value.
+func TestAtPCEmptyTunnelHeader(t *testing.T) {
+	h := &Handler{Bind: "127.0.0.1:8765"}
+	for _, hd := range tunnelHeaders {
+		r := httptest.NewRequest("GET", "/session", nil)
+		r.RemoteAddr, r.Host = "127.0.0.1:50000", "localhost:8765"
+		r.Header[http.CanonicalHeaderKey(hd)] = []string{""}
+		if AtPC(r, h) {
+			t.Errorf("empty %s: at the PC", hd)
+		}
+		r.Header[http.CanonicalHeaderKey(hd)] = []string{"", "203.0.113.9"}
+		if AtPC(r, h) {
+			t.Errorf("%s with an empty first value: at the PC", hd)
+		}
+	}
+}

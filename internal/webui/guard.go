@@ -52,9 +52,12 @@ var tunnelHeaders = []string{
 }
 
 // ViaTunnel reports whether the request came through a proxy or tunnel.
+// A header counts when present at all, even empty: a client can send an
+// empty one first, and a proxy that appends its own line after it (HAProxy's
+// forwardfor) would hide behind Header.Get's first, empty value.
 func ViaTunnel(r *http.Request) bool {
 	for _, h := range tunnelHeaders {
-		if r.Header.Get(h) != "" {
+		if _, ok := r.Header[http.CanonicalHeaderKey(h)]; ok {
 			return true
 		}
 	}
