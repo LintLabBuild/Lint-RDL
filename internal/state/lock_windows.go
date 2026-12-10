@@ -50,4 +50,4 @@ func (l *Lock) Release() {
 	}
 }
 
-func syncDir(string) {} // NTFS rename is metadata-journaled; no dir fsync API
+func syncDir(string) error { return nil } // NTFS rename is metadata-journaled; no dir fsync API

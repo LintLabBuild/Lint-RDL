@@ -308,6 +308,5 @@ func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
 		return err
 	}
 	ok = true
-	syncDir(dir)
-	return nil
+	return syncDir(dir)
 }

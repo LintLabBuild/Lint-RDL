@@ -101,7 +101,8 @@ const (
 	EvDone     = "done"
 	EvFailed   = "failed"
 	EvNotice   = "notice"
-	EvPower    = "power" // a power action changed (Job is empty)
+	EvRemoved  = "removed" // a job was forgotten (Job holds its last view)
+	EvPower    = "power"   // a power action changed (Job is empty)
 )
 
 // Event reports a change to one job.
@@ -298,7 +299,8 @@ func New(o Options) (*Manager, error) {
 		m.client = o.URLPolicy.NewClient(policy.ClientOptions{MPTCP: o.MPTCP})
 	}
 	m.ctx, m.stop = context.WithCancel(context.Background())
-	jobs, _ := o.Journal.All()
+	jobs, jerrs := o.Journal.All()
+	m.reportJournalErrors(jerrs)
 	for _, j := range jobs {
 		jr := &jobRun{job: j}
 		jr.written.Store(savedBytes(j))
@@ -341,7 +343,8 @@ func (m *Manager) Close() {
 // Rescan loads jobs that another rdl process added to the journal since
 // this manager started (e.g. `rdl add` while `rdl run` is active).
 func (m *Manager) Rescan() int {
-	jobs, _ := m.o.Journal.All()
+	jobs, jerrs := m.o.Journal.All()
+	m.reportJournalErrors(jerrs)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	n := 0
@@ -633,10 +636,13 @@ func (m *Manager) setState(jr *jobRun, s state.JobState, msg string) {
 		jr.job.Error = ""
 	}
 	jr.job.UpdatedAt = time.Now().UTC()
-	m.o.Journal.Save(jr.job)
+	saveErr := m.o.Journal.Save(jr.job)
 	m.notifyLocked()
 	v := m.viewLocked(jr)
 	m.mu.Unlock()
+	if saveErr != nil {
+		m.emit(Event{Type: EvNotice, Job: v, Message: "could not save this change to disk (it may be lost after a restart): " + saveErr.Error()})
+	}
 	t := EvState
 	switch s {
 	case state.StateDone:
@@ -716,8 +722,12 @@ func (m *Manager) Resume(id string) error {
 	if jr.job.State != state.StatePaused && jr.job.State != state.StateQueued {
 		return fmt.Errorf("job %s is %s; use retry for failed jobs", id, jr.job.State)
 	}
+	prev := jr.job.State
 	jr.job.State = state.StateQueued
-	m.o.Journal.Save(jr.job)
+	if err := m.o.Journal.Save(jr.job); err != nil {
+		jr.job.State = prev
+		return fmt.Errorf("could not save job %s: %w", id, err)
+	}
 	if m.started {
 		m.launchLocked(jr)
 	}
@@ -739,6 +749,7 @@ func (m *Manager) Retry(id string) error {
 	if jr.running {
 		return nil
 	}
+	before := *jr.job
 	jr.job.State = state.StateQueued
 	jr.job.Attempts = 0
 	jr.job.Error = ""
@@ -746,7 +757,10 @@ func (m *Manager) Retry(id string) error {
 	if jr.job.Kind == "torrent" {
 		jr.job.TorrentAdded = false // hand it over again if the client lost it
 	}
-	m.o.Journal.Save(jr.job)
+	if err := m.o.Journal.Save(jr.job); err != nil {
+		*jr.job = before
+		return fmt.Errorf("could not save job %s: %w", id, err)
+	}
 	if m.started {
 		m.launchLocked(jr)
 	}
@@ -815,12 +829,21 @@ func (m *Manager) Remove(id string) error {
 	if !jr.job.State.Terminal() {
 		return fmt.Errorf("job %s is still %s; cancel it first", id, jr.job.State)
 	}
-	if jr.job.PartPath != "" && jr.job.State != state.StateDone {
-		os.RemoveAll(jr.job.PartPath)
+	// Forget the journal entry first: if that fails the job stays listed
+	// (and can be removed again) instead of reappearing after a restart.
+	if err := m.o.Journal.Delete(id); err != nil {
+		return fmt.Errorf("could not remove job %s from the journal: %w", id, err)
 	}
+	if jr.job.PartPath != "" && jr.job.State != state.StateDone {
+		if err := os.RemoveAll(jr.job.PartPath); err != nil {
+			m.emit(Event{Type: EvNotice, Job: m.viewLocked(jr), Message: "removed, but could not delete the partial file: " + err.Error()})
+		}
+	}
+	v := m.viewLocked(jr)
 	delete(m.jobs, id)
 	m.notifyLocked()
-	return m.o.Journal.Delete(id)
+	m.emit(Event{Type: EvRemoved, Job: v})
+	return nil
 }
 
 // Wait blocks until every listed job (all jobs if ids is empty) is done,
@@ -1006,4 +1029,15 @@ func (m *Manager) checkStop(jr *jobRun) bool {
 		return true
 	}
 	return false
+}
+
+// reportJournalErrors records journal entries that could not be read, so a
+// skipped download leaves a trace instead of silently vanishing.
+func (m *Manager) reportJournalErrors(errs []error) {
+	if m.o.Audit == nil {
+		return
+	}
+	for _, err := range errs {
+		m.o.Audit.Log(state.AuditEntry{Command: "journal", Result: "skipped unreadable journal entry: " + err.Error()})
+	}
 }
