@@ -1,0 +1,362 @@
+// Package update finds the newest rdl release on GitHub, downloads the file
+// for this computer, checks its SHA-256 against the release's SHA256SUMS.txt
+// and swaps it in for the running program.
+package update
+
+import (
+	"archive/tar"
+	"compress/gzip"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// DefaultAPI is the GitHub API root; tests point Client.API elsewhere.
+const DefaultAPI = "https://api.github.com"
+
+const repo = "LintLabBuild/Lint-RDL"
+
+// maxBinary caps what is downloaded or unpacked (rdl is a few MB).
+const maxBinary = 256 << 20
+
+// Release is a GitHub release with the files that matter here.
+type Release struct {
+	Tag        string  `json:"tag_name"`
+	Draft      bool    `json:"draft"`
+	Prerelease bool    `json:"prerelease"`
+	Assets     []Asset `json:"assets"`
+}
+
+// Asset is one file attached to a release.
+type Asset struct {
+	Name string `json:"name"`
+	URL  string `json:"browser_download_url"`
+	Size int64  `json:"size"`
+}
+
+// Client talks to GitHub.
+type Client struct {
+	API  string
+	HTTP *http.Client
+}
+
+func (c *Client) api() string {
+	if c.API != "" {
+		return strings.TrimRight(c.API, "/")
+	}
+	return DefaultAPI
+}
+
+func (c *Client) http() *http.Client {
+	if c.HTTP != nil {
+		return c.HTTP
+	}
+	return &http.Client{Timeout: 10 * time.Minute}
+}
+
+func (c *Client) get(ctx context.Context, url string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "rdl-update")
+	resp, err := c.http().Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		return nil, fmt.Errorf("%s: %s", url, resp.Status)
+	}
+	return resp, nil
+}
+
+// Latest returns the newest published release. rdl 0.x releases are marked
+// pre-release on GitHub, so /releases/latest (which skips those) is not used.
+func (c *Client) Latest(ctx context.Context) (*Release, error) {
+	resp, err := c.get(ctx, c.api()+"/repos/"+repo+"/releases?per_page=30")
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	var rels []Release
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&rels); err != nil {
+		return nil, fmt.Errorf("reading the release list: %w", err)
+	}
+	var best *Release
+	for i := range rels {
+		r := &rels[i]
+		if r.Draft {
+			continue
+		}
+		if _, ok := parseVersion(r.Tag); !ok {
+			continue
+		}
+		if best == nil || Newer(r.Tag, best.Tag) {
+			best = r
+		}
+	}
+	if best == nil {
+		return nil, errors.New("no releases found")
+	}
+	return best, nil
+}
+
+type version struct {
+	nums [3]int
+	pre  string
+}
+
+func parseVersion(s string) (version, bool) {
+	s = strings.TrimPrefix(strings.TrimSpace(s), "v")
+	var v version
+	if i := strings.IndexByte(s, '+'); i >= 0 {
+		s = s[:i]
+	}
+	if i := strings.IndexByte(s, '-'); i >= 0 {
+		v.pre = s[i+1:]
+		s = s[:i]
+	}
+	parts := strings.Split(s, ".")
+	if len(parts) == 0 || len(parts) > 3 {
+		return v, false
+	}
+	for i, p := range parts {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 0 {
+			return v, false
+		}
+		v.nums[i] = n
+	}
+	return v, true
+}
+
+// Newer reports whether version a is newer than b. A version with a
+// "-suffix" (0.1.0-dev) is older than the same number without one.
+func Newer(a, b string) bool {
+	va, ok1 := parseVersion(a)
+	vb, ok2 := parseVersion(b)
+	if !ok1 {
+		return false
+	}
+	if !ok2 {
+		return true
+	}
+	for i := range va.nums {
+		if va.nums[i] != vb.nums[i] {
+			return va.nums[i] > vb.nums[i]
+		}
+	}
+	switch {
+	case va.pre == vb.pre:
+		return false
+	case va.pre == "":
+		return true
+	case vb.pre == "":
+		return false
+	}
+	return va.pre > vb.pre
+}
+
+// AssetName is the release file for a platform: the program itself on
+// Windows, a tar.gz holding it elsewhere.
+func AssetName(tag, goos, goarch string) string {
+	ver := strings.TrimPrefix(tag, "v")
+	if goos == "windows" {
+		return fmt.Sprintf("rdl-%s-%s-%s.exe", ver, goos, goarch)
+	}
+	return fmt.Sprintf("rdl-%s-%s-%s.tar.gz", ver, goos, goarch)
+}
+
+// FindAsset returns the named asset of a release.
+func (r *Release) FindAsset(name string) (Asset, bool) {
+	for _, a := range r.Assets {
+		if a.Name == name {
+			return a, true
+		}
+	}
+	return Asset{}, false
+}
+
+// ParseSums reads a SHA256SUMS.txt ("<hex>  <name>" per line) into name -> hash.
+func ParseSums(r io.Reader) (map[string]string, error) {
+	data, err := io.ReadAll(io.LimitReader(r, 1<<20))
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]string{}
+	for _, line := range strings.Split(string(data), "\n") {
+		f := strings.Fields(line)
+		if len(f) != 2 || len(f[0]) != 64 {
+			continue
+		}
+		out[strings.TrimPrefix(f[1], "*")] = strings.ToLower(f[0])
+	}
+	return out, nil
+}
+
+// Fetch downloads the release file for goos/goarch into dir, checks its
+// SHA-256 against SHA256SUMS.txt and returns the path of the new program
+// (unpacked if it came as a tar.gz). Nothing is trusted until the hash matches.
+func (c *Client) Fetch(ctx context.Context, rel *Release, goos, goarch, dir string, progress func(done, total int64)) (string, error) {
+	name := AssetName(rel.Tag, goos, goarch)
+	asset, ok := rel.FindAsset(name)
+	if !ok {
+		return "", fmt.Errorf("release %s has no file %s for this computer", rel.Tag, name)
+	}
+	sumsAsset, ok := rel.FindAsset("SHA256SUMS.txt")
+	if !ok {
+		return "", fmt.Errorf("release %s has no SHA256SUMS.txt, so the download cannot be verified", rel.Tag)
+	}
+	sr, err := c.get(ctx, sumsAsset.URL)
+	if err != nil {
+		return "", err
+	}
+	sums, err := ParseSums(sr.Body)
+	sr.Body.Close()
+	if err != nil {
+		return "", err
+	}
+	want, ok := sums[name]
+	if !ok {
+		return "", fmt.Errorf("SHA256SUMS.txt of %s does not list %s", rel.Tag, name)
+	}
+
+	resp, err := c.get(ctx, asset.URL)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	f, err := os.CreateTemp(dir, ".rdl-update-*")
+	if err != nil {
+		return "", err
+	}
+	tmp := f.Name()
+	cleanup := func() { f.Close(); os.Remove(tmp) }
+	h := sha256.New()
+	total := resp.ContentLength
+	if total <= 0 {
+		total = asset.Size
+	}
+	n, err := io.Copy(io.MultiWriter(f, h, &counter{total: total, fn: progress}), io.LimitReader(resp.Body, maxBinary+1))
+	if err != nil {
+		cleanup()
+		return "", err
+	}
+	if n > maxBinary {
+		cleanup()
+		return "", errors.New("the download is larger than expected")
+	}
+	if got := hex.EncodeToString(h.Sum(nil)); got != want {
+		cleanup()
+		return "", fmt.Errorf("checksum mismatch for %s: expected %s, got %s (nothing was changed)", name, want, got)
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(tmp)
+		return "", err
+	}
+	if goos == "windows" {
+		return tmp, nil
+	}
+	out, err := untar(tmp, dir)
+	os.Remove(tmp)
+	return out, err
+}
+
+type counter struct {
+	done, total int64
+	fn          func(done, total int64)
+}
+
+func (c *counter) Write(p []byte) (int, error) {
+	c.done += int64(len(p))
+	if c.fn != nil {
+		c.fn(c.done, c.total)
+	}
+	return len(p), nil
+}
+
+// untar pulls the single "rdl" file out of a tar.gz into dir.
+func untar(archive, dir string) (string, error) {
+	f, err := os.Open(archive)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		return "", err
+	}
+	tr := tar.NewReader(gz)
+	for {
+		hd, err := tr.Next()
+		if err == io.EOF {
+			return "", errors.New("the download does not contain the rdl program")
+		}
+		if err != nil {
+			return "", err
+		}
+		if hd.Typeflag != tar.TypeReg || filepath.Base(hd.Name) != "rdl" {
+			continue
+		}
+		out, err := os.CreateTemp(dir, ".rdl-update-*")
+		if err != nil {
+			return "", err
+		}
+		n, err := io.Copy(out, io.LimitReader(tr, maxBinary+1))
+		if err == nil && n > maxBinary {
+			err = errors.New("the program is larger than expected")
+		}
+		if err == nil {
+			err = out.Chmod(0o755)
+		}
+		if cerr := out.Close(); err == nil {
+			err = cerr
+		}
+		if err != nil {
+			os.Remove(out.Name())
+			return "", err
+		}
+		return out.Name(), nil
+	}
+}
+
+// Replace puts newPath in place of the program at exe. On Windows a running
+// exe can be renamed but not overwritten, so it is moved to rdl.old.exe
+// first (and moved back if the second step fails); elsewhere a rename over
+// the old file is atomic. newPath is consumed.
+func Replace(exe, newPath, goos string) error {
+	if err := os.Chmod(newPath, 0o755); err != nil {
+		return err
+	}
+	if goos != "windows" {
+		if err := os.Rename(newPath, exe); err != nil {
+			os.Remove(newPath)
+			return err
+		}
+		return nil
+	}
+	old := strings.TrimSuffix(exe, filepath.Ext(exe)) + ".old" + filepath.Ext(exe)
+	os.Remove(old) // left from an earlier update; fails harmlessly if still in use
+	if err := os.Rename(exe, old); err != nil {
+		os.Remove(newPath)
+		return fmt.Errorf("could not move the running program aside: %w", err)
+	}
+	if err := os.Rename(newPath, exe); err != nil {
+		os.Rename(old, exe)
+		os.Remove(newPath)
+		return err
+	}
+	return nil
+}
