@@ -12,7 +12,7 @@
 //	GET  /login            sign-in page (?code=... from a login link: a "Sign in" button)
 //	POST /login            {"code"} or {"password"} -> session cookie
 //	POST /logout           ends the session
-//	GET  /session          {"csrf","identity"} for the app's script
+//	GET  /session          {"csrf","identity","at_pc"} for the app's script
 //	/v1/command, /v1/events, /v1/health   the API (internal/api), session auth
 //	/app.js, /app.css ...  embedded static files
 package webui
@@ -33,6 +33,7 @@ import (
 	"time"
 
 	"github.com/lintlabbuild/lint-rdl/internal/api"
+	"github.com/lintlabbuild/lint-rdl/internal/command"
 	"github.com/lintlabbuild/lint-rdl/internal/state"
 )
 
@@ -218,7 +219,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "csrf": ss.CSRF, "identity": api.WebOwner.ID,
-			"expires": ss.Created.Add(api.SessionAbsolute)})
+			"expires": ss.Created.Add(api.SessionAbsolute), "at_pc": AtPC(r, h)})
 	case strings.HasPrefix(p, "/v1/"):
 		if !api.SafeMethod(r.Method) {
 			ss, ok := h.Sessions.FromRequest(r)
@@ -227,7 +228,9 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		h.API.ServeHTTP(w, r)
+		// The command layer refuses at-the-PC settings unless this very
+		// request comes from this PC's own browser.
+		h.API.ServeHTTP(w, r.WithContext(command.WithAtPC(r.Context(), AtPC(r, h))))
 	case p == "/" || p == "/index.html":
 		if _, ok := h.Sessions.FromRequest(r); !ok {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)

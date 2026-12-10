@@ -1,7 +1,6 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -11,6 +10,7 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/client"
 	"github.com/lintlabbuild/lint-rdl/internal/command"
 	"github.com/lintlabbuild/lint-rdl/internal/config"
+	"github.com/lintlabbuild/lint-rdl/internal/setup"
 )
 
 // cmdMCP runs the MCP server on stdin/stdout. When the background service
@@ -29,9 +29,8 @@ func cmdMCP(args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			exe = "rdl"
 		}
-		cfg := map[string]any{"mcpServers": map[string]any{"rdl": map[string]any{"command": exe, "args": []string{"mcp"}}}}
-		b, _ := json.MarshalIndent(cfg, "", "  ")
-		fmt.Fprintf(stdout, "%s\n\nClaude Code: claude mcp add rdl -- %q mcp\n", b, exe)
+		snippet, claudeAdd := setup.MCPConfig(exe)
+		fmt.Fprintf(stdout, "%s\n\nClaude Code: %s\n", snippet, claudeAdd)
 		return nil
 	}
 	ctx, cancel := signalContext()

@@ -19,6 +19,7 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/config"
 	"github.com/lintlabbuild/lint-rdl/internal/engine"
 	"github.com/lintlabbuild/lint-rdl/internal/service"
+	"github.com/lintlabbuild/lint-rdl/internal/setup"
 	"github.com/lintlabbuild/lint-rdl/internal/state"
 	"github.com/lintlabbuild/lint-rdl/internal/webui"
 )
@@ -152,6 +153,7 @@ func serveForeground(ctx context.Context, ew io.Writer) error {
 		return err
 	}
 	bot := startTelegram(a, srv, logf)
+	a.disp.Setup = newSetupRunner(a, srv)
 	publish := func(ev engine.Event) {
 		srv.Publish(ev)
 		if web != nil {
@@ -279,6 +281,40 @@ func startWeb(a *app, local *api.Server, logf func(string, ...any)) (*webUI, err
 	}
 	local.WebLink = h.LoginLink
 	return &webUI{l: l, h: h, api: wapi}, nil
+}
+
+// newSetupRunner serves the "setup" command (the web UI's Setup page).
+// The dispatcher lets only the owner at the PC change anything.
+func newSetupRunner(a *app, srv *api.Server) *setup.Runner {
+	exe, _ := rdlPath()
+	return &setup.Runner{
+		Load:       loadConfig,
+		ConfigDir:  config.ConfigDir(),
+		StateDir:   config.StateDir(),
+		Running:    a.cfg,
+		TelegramMe: telegramUsername,
+		Pair: func() func(command.Role) (string, time.Time, error) {
+			if srv.Pair == nil {
+				return nil
+			}
+			return func(role command.Role) (string, time.Time, error) { return srv.Pair("telegram", role) }
+		},
+		Exe: exe,
+		Autostart: func() (bool, bool) {
+			as, err := newAutostart()
+			if err != nil {
+				return false, false
+			}
+			return as.Installed()
+		},
+		Browser: func() []string {
+			in, err := browserInstaller("")
+			if err != nil {
+				return nil
+			}
+			return in.Status()
+		},
+	}
 }
 
 // noteRestart tells the user that a running service still uses the old
