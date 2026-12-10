@@ -1,5 +1,4 @@
 name: release
-# Normally started by auto-release.yml on each merge to main (see docs/RELEASING.md).
 # Builds rdl for Windows, Linux and macOS and publishes a GitHub release
 # when a version tag is pushed, e.g.:
 #   git tag v0.1.0 && git push origin v0.1.0
