@@ -50,12 +50,12 @@ stored exactly as the CLI stores them, and never shown back. See
 [THREATS.md](THREATS.md#web-ui-internalwebui-task-04) and
 [tasks/10-setup-page](tasks/10-setup-page/).
 
-**Use HTTP-mode tunnels only.** rdl tells "at the PC" from "remote" by the
-headers an HTTP tunnel adds (Tailscale serve, cloudflared, ngrok http all
-add them). A TCP-mode forward adds none, so anything arriving through it
-looks local and gets every setting: `ssh -L`/`ssh -R`, `socat`,
-`tailscale serve --tcp`, `ngrok tcp`. Don't expose rdl's web port that way;
-anyone who reaches it and knows the web password can change settings.
+**Settings need the PC's own link.** Only a browser opened with `rdl web open`
+(or the link `rdl web link` prints, made without `--host`) can change
+settings. That link carries a one-time secret that only you, at the PC, can
+ask for. A password sign-in, or a link made with `--host`, can look at the
+page but not change it, however it reaches rdl (HTTP tunnel, `ssh -L`,
+`tailscale serve --tcp`, `ngrok tcp`). Don't share the PC's link.
 
 Start at login and browser registration change the operating system; they
 are at-the-PC buttons too (the same as `rdl serve --install` and

@@ -45,6 +45,8 @@ type fx struct {
 	token                           string
 	cookie                          *http.Cookie
 	csrf                            string
+	remoteCookie                    *http.Cookie
+	remoteCSRF                      string
 }
 
 func newFx(t *testing.T) *fx {
@@ -119,6 +121,17 @@ func newFx(t *testing.T) *fx {
 	}
 	ss, _ := sessions.Get(f.cookie.Value)
 	f.csrf = ss.CSRF
+	if !ss.Owner {
+		t.Fatal("a link made at the PC did not open an owner session")
+	}
+	// A second session, opened without the PC's secret (password or tunnel
+	// link): what every "remote" request below carries.
+	rs, err := sessions.NewWith(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.remoteCookie = &http.Cookie{Name: api.SessionCookie, Value: rs.ID}
+	f.remoteCSRF = rs.CSRF
 	return f
 }
 
@@ -153,8 +166,13 @@ func (f *fx) web(t *testing.T, at where, name string, args []string, flags map[s
 	}
 	r.Header.Set("Origin", scheme+at.host)
 	r.Header.Set("Content-Type", "application/json")
-	r.Header.Set(api.HeaderCSRF, f.csrf)
-	r.AddCookie(f.cookie)
+	if at.name == atThePC.name {
+		r.Header.Set(api.HeaderCSRF, f.csrf)
+		r.AddCookie(f.cookie)
+	} else {
+		r.Header.Set(api.HeaderCSRF, f.remoteCSRF)
+		r.AddCookie(f.remoteCookie)
+	}
 	for k, v := range at.hdr {
 		r.Header.Set(k, v)
 	}

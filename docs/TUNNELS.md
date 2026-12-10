@@ -30,11 +30,11 @@ rdl serve --stop; rdl serve                        # or: systemctl --user restar
 | Cloudflare Tunnel + Access | Only people Cloudflare Access lets in (your email) | You can't install Tailscale on the device |
 | ngrok with OAuth / basic auth | Only accounts you allow | Quick, temporary access |
 
-> **Use HTTP mode, never TCP mode.** rdl recognises a tunnel by the headers
-> an HTTP tunnel adds, and then keeps settings read-only (they can only be
-> changed at the PC). A TCP forward (`tailscale serve --tcp`, `ngrok tcp`,
-> `ssh -R`, `socat`) adds none, so a remote browser would look like it is at
-> the PC and could change every setting.
+> **Settings stay at the PC, on any tunnel.** Only a session opened with the
+> link `rdl web open` makes at the PC can change settings. That link holds a
+> one-time secret; a password sign-in or a `--host` link never can, so TCP
+> forwards (`ssh -L`, `socat`, `tailscale serve --tcp`) can't reach settings
+> either.
 
 ## Tailscale (recommended)
 
