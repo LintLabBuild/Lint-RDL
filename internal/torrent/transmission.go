@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"unicode"
+	"unicode/utf8"
 )
 
 // transmission speaks the Transmission RPC protocol: JSON requests to
@@ -93,8 +95,20 @@ func (t *transmission) rpc(ctx context.Context, method string, args any, out any
 	return fmt.Errorf("transmission kept refusing the session id")
 }
 
+// truncate makes a message from a torrent client safe to show: control
+// characters (terminal escapes, newlines) become spaces, and the cut is at
+// most n bytes and never inside a character.
 func truncate(s string, n int) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, s)
 	if len(s) > n {
+		for n > 0 && !utf8.RuneStart(s[n]) {
+			n--
+		}
 		return s[:n] + "..."
 	}
 	return s
