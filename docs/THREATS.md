@@ -196,9 +196,11 @@ everyone out. Behind a tunnel every browser arrives from the tunnel's address
 and shares one failed-login budget (an attacker slows down the owner's
 password attempts, not `rdl web link` at the PC). A tunnel must pass the
 original `Host` header (Tailscale serve, cloudflared and ngrok do by default)
-or the Origin check refuses changes. A plain TCP forward (`ssh -L`,
-`socat`) that adds no proxy header and keeps a local host name looks "at the
-PC" to `AtPC`; whoever can set that up can already run programs as you.
+or the Origin check refuses changes. A TCP-mode forward (`ssh -L`/`-R`,
+`socat`, `tailscale serve --tcp`, `ngrok tcp`) adds no proxy header, so with a
+local host name it looks "at the PC" to `AtPC`: anyone who can reach such a
+forward and sign in gets every setting. Only HTTP-mode tunnels keep the
+Setup rule; TUNNELS.md and SETUP.md say not to use TCP mode.
 
 ## Browser extension and native host (`internal/nativehost`, `extension/`, task 05)
 
