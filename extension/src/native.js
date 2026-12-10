@@ -23,12 +23,21 @@
       this.next = 1;
       this.pending = new Map();
       this.browser = browserName();
+      // Set by the background: onEvent(name) gets messages the host pushes
+      // without a request (e.g. "changed"); onDisconnect() runs when the
+      // port ends without close() being called.
+      this.onEvent = null;
+      this.onDisconnect = null;
     }
 
     connect() {
       if (this.port) return this.port;
       const port = api.runtime.connectNative(root.RDL.HOST_NAME);
       port.onMessage.addListener((m) => {
+        if (m && m.event) {
+          if (this.onEvent) this.onEvent(String(m.event));
+          return;
+        }
         const p = m && this.pending.get(m.id);
         if (!p) return;
         this.pending.delete(m.id);
@@ -37,13 +46,15 @@
       });
       port.onDisconnect.addListener((p) => {
         const err = (p && p.error && p.error.message) || (api.runtime.lastError && api.runtime.lastError.message) || '';
-        if (this.port === port) this.port = null;
+        const lost = this.port === port;
+        if (lost) this.port = null;
         const msg = root.RDL.hostError(err);
         for (const [id, w] of this.pending) {
           clearTimeout(w.timer);
           w.resolve({ ok: false, message: msg, disconnected: true });
           this.pending.delete(id);
         }
+        if (lost && this.onDisconnect) this.onDisconnect();
       });
       this.port = port;
       return port;

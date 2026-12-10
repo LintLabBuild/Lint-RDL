@@ -113,20 +113,67 @@ async function handle(m) {
   return { ok: false };
 }
 
-// The badge shows how many rdl downloads are active. While any are, the
-// list is polled every 3 s (the open native port keeps the worker alive);
-// then the port is closed and rdl's host process exits.
+// The badge shows how many rdl downloads are active. rdl pushes a
+// "changed" message through the open native port when a job of this
+// browser changes state, so the badge updates on change and uses none of
+// the per-minute command budget; each change costs one list. When nothing
+// is active the port is closed and rdl's host process exits. (An older rdl
+// without "watch" is polled every 3 s as before.)
+let watching = false;
+let refreshTimer = null;
 let polling = false;
+
+native.onEvent = (name) => { if (name === 'changed') scheduleRefresh(); };
+native.onDisconnect = () => { watching = false; };
+
+function scheduleRefresh() {
+  if (refreshTimer) return;
+  refreshTimer = setTimeout(() => { refreshTimer = null; refreshBadge(); }, 500);
+}
+
+// showBadge lists the jobs, sets the badge and returns the active count
+// (-1 if rdl didn't answer).
+async function showBadge() {
+  const r = await native.call('list', [], null, 15000);
+  const n = r.ok ? RDL.activeCount(r.data) : 0;
+  await api.action.setBadgeText({ text: n ? String(n) : '' });
+  if (n) await api.action.setBadgeBackgroundColor({ color: '#2f6fd6' });
+  return r.ok ? n : -1;
+}
+
+function stopWatching() {
+  watching = false;
+  if (refreshTimer) { clearTimeout(refreshTimer); refreshTimer = null; }
+  native.close();
+}
+
 async function refreshBadge() {
   if (polling) return;
+  if (!watching) {
+    const w = await native.call('watch', [], null, 15000);
+    if (!w.ok) {
+      if (w.disconnected || !/not available/.test(w.message)) { native.close(); await showBadgeOnce(); return; }
+      await pollBadge(); // an older rdl: no event stream
+      return;
+    }
+    watching = true;
+  }
+  const n = await showBadge();
+  if (n <= 0) stopWatching();
+}
+
+// showBadgeOnce: rdl isn't reachable, so show nothing and stay idle.
+async function showBadgeOnce() {
+  watching = false;
+  await api.action.setBadgeText({ text: '' });
+}
+
+// pollBadge is the fallback for an rdl that can't push changes.
+async function pollBadge() {
   polling = true;
   try {
     for (;;) {
-      const r = await native.call('list', [], null, 15000);
-      const n = r.ok ? RDL.activeCount(r.data) : 0;
-      await api.action.setBadgeText({ text: n ? String(n) : '' });
-      if (n) await api.action.setBadgeBackgroundColor({ color: '#2f6fd6' });
-      if (!n) break;
+      if ((await showBadge()) <= 0) break;
       await new Promise((res) => setTimeout(res, 3000));
     }
   } finally {

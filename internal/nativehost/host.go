@@ -9,8 +9,11 @@ import (
 	"io"
 	"strings"
 	"sync"
+	"sync/atomic"
+	"time"
 
 	"github.com/lintlabbuild/lint-rdl/internal/command"
+	"github.com/lintlabbuild/lint-rdl/internal/engine"
 )
 
 // Request is one message from the extension.
@@ -28,6 +31,9 @@ type Response struct {
 	OK      bool   `json:"ok"`
 	Message string `json:"message"`
 	Data    any    `json:"data,omitempty"`
+	// Event marks a message pushed without a request (ID 0): "changed"
+	// means a job of this browser changed state, so list again.
+	Event string `json:"event,omitempty"`
 }
 
 // rule is what the extension may send for one command.
@@ -47,11 +53,14 @@ var allowed = map[string]rule{
 	"ls":       {1, 0, nil},
 	"add":      {1, 1, []string{"to", "name", "sha256", "reason", "kind", "size"}},
 	"list":     {0, 0, nil},
-	"status":   {1, 1, nil},
-	"pause":    {1, 1, nil},
-	"resume":   {1, 1, nil},
-	"cancel":   {1, 1, nil},
-	"retry":    {1, 1, nil},
+	// watch asks the host to push {"event":"changed"} when this browser's
+	// jobs change, so the toolbar badge needs no polling.
+	"watch":  {0, 0, nil},
+	"status": {1, 1, nil},
+	"pause":  {1, 1, nil},
+	"resume": {1, 1, nil},
+	"cancel": {1, 1, nil},
+	"retry":  {1, 1, nil},
 	// remove only forgets one of the browser's own finished, failed or
 	// cancelled jobs (the saved file is never touched): it is how the
 	// popup clears its history.
@@ -157,6 +166,11 @@ func (h *Host) Serve(ctx context.Context, r io.Reader, w io.Writer) error {
 	sem := make(chan struct{}, n)
 	var wg sync.WaitGroup
 	defer wg.Wait()
+	// The watch outlives requests: stop it first when the browser closes
+	// the pipe (deferred after wg.Wait, so it runs before it).
+	wctx, wcancel := context.WithCancel(ctx)
+	defer wcancel()
+	var watching atomic.Bool
 	for {
 		msg, err := ReadMessage(r)
 		if errors.Is(err, io.EOF) {
@@ -180,6 +194,18 @@ func (h *Host) Serve(ctx context.Context, r io.Reader, w io.Writer) error {
 		if err := Validate(req); err != nil {
 			h.logf("refused %q: %v", req.Cmd, err)
 			send(Response{ID: req.ID, Message: err.Error()})
+			continue
+		}
+		if req.Cmd == "watch" {
+			if watching.CompareAndSwap(false, true) {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					h.watch(wctx, req, send)
+				}()
+			} else {
+				send(Response{ID: req.ID, OK: true, Message: "already watching"})
+			}
 			continue
 		}
 		select {
@@ -214,4 +240,72 @@ func (h *Host) handle(ctx context.Context, req Request) Response {
 		h.logf("%s %s: error: %s", id.ID, req.Cmd, res.Message)
 	}
 	return Response{ID: req.ID, OK: res.OK, Message: res.Message, Data: res.Data}
+}
+
+// eventSource is a service that can stream job events (*client.Client).
+type eventSource interface {
+	EventsAs(ctx context.Context, as command.Identity, fn func(engine.Event)) error
+}
+
+// WatchRetry is the wait before the event stream is reconnected.
+var WatchRetry = 2 * time.Second
+
+// watch answers the "watch" request, then pushes {"event":"changed"} for
+// every state change of this browser's jobs until ctx ends. Progress
+// events (many per second) are not forwarded: the extension only needs to
+// know when the active count may have changed. After a reconnect it
+// pushes one "changed" too, since events may have been missed.
+func (h *Host) watch(ctx context.Context, req Request, send func(Response)) {
+	b := req.Browser
+	if b == "" {
+		b = h.Browser
+	}
+	id := Identity(b)
+	first := true
+	for ctx.Err() == nil {
+		run, err := h.Connect(ctx)
+		var src eventSource
+		if err == nil {
+			var ok bool
+			if src, ok = run.(eventSource); !ok {
+				err = errors.New("the rdl service has no event stream")
+			}
+		}
+		if err != nil {
+			if first {
+				send(Response{ID: req.ID, Message: err.Error()})
+				return
+			}
+			if !sleepCtx(ctx, WatchRetry) {
+				return
+			}
+			continue
+		}
+		if first {
+			send(Response{ID: req.ID, OK: true, Message: "watching"})
+			first = false
+		} else {
+			send(Response{Event: "changed"})
+		}
+		h.logf("%s watch: streaming", id.ID)
+		src.EventsAs(ctx, id, func(ev engine.Event) {
+			if ev.Type != engine.EvProgress {
+				send(Response{Event: "changed"})
+			}
+		})
+		if !sleepCtx(ctx, WatchRetry) {
+			return
+		}
+	}
+}
+
+func sleepCtx(ctx context.Context, d time.Duration) bool {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-t.C:
+		return true
+	}
 }
