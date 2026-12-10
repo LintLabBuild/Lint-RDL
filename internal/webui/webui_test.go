@@ -214,10 +214,19 @@ func TestPasswordHashVerify(t *testing.T) {
 	if h2 == h || strings.Split(h2, "$")[2] == parts[2] {
 		t.Fatal("salt is not random")
 	}
-	// Tampered or broken hashes never verify (and never panic).
+	// Tampered or broken hashes never verify (and never panic). The hash
+	// part is changed in its FIRST character: every bit of it counts. (The
+	// last base64 character carries unused bits, so changing only the end
+	// sometimes decoded to the same hash and made this test flaky.)
+	h2parts := strings.Split(h2, "$")
+	first := "A"
+	if h2parts[3][0] == 'A' {
+		first = "B"
+	}
+	flipped := strings.Join([]string{h2parts[0], h2parts[1], h2parts[2], first + h2parts[3][1:]}, "$")
 	for _, bad := range []string{"", "plain", "pbkdf2-sha256$0$AAAA$AAAA", "pbkdf2-sha256$1000$!!$AAAA",
 		"md5$1000$" + parts[2] + "$" + parts[3], strings.Replace(h2, "$1000$", "$1001$", 1),
-		h2[:len(h2)-2] + "AA", h2[:len(h2)-10]} {
+		flipped, h2[:len(h2)-10]} {
 		if VerifyPassword("correct horse battery", bad) {
 			t.Fatalf("broken hash verified: %q", bad)
 		}
