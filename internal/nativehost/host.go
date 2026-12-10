@@ -37,7 +37,7 @@ type rule struct {
 }
 
 // allowed is the whole command set the extension can use. Everything else
-// (power, parent, move, remove, relink, verify, disk...) is refused here,
+// (power, parent, move, relink, verify, disk...) is refused here,
 // before the service sees it; the service also applies the user role.
 var allowed = map[string]rule{
 	"probe":    {1, 1, nil},
@@ -52,8 +52,12 @@ var allowed = map[string]rule{
 	"resume":   {1, 1, nil},
 	"cancel":   {1, 1, nil},
 	"retry":    {1, 1, nil},
-	"why":      {1, 1, nil},
-	"mkdir":    {1, 1, []string{"in"}},
+	// remove only forgets one of the browser's own finished, failed or
+	// cancelled jobs (the saved file is never touched): it is how the
+	// popup clears its history.
+	"remove": {1, 1, nil},
+	"why":    {1, 1, nil},
+	"mkdir":  {1, 1, []string{"in"}},
 }
 
 // Allowed reports whether the extension may send cmd.

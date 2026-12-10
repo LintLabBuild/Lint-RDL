@@ -112,7 +112,7 @@ func TestNativeHostThroughService(t *testing.T) {
 	for i, c := range []map[string]any{
 		{"cmd": "parent", "args": []string{"add", root}},
 		{"cmd": "power", "args": []string{"shutdown"}},
-		{"cmd": "remove", "args": []string{"x"}},
+		{"cmd": "move", "args": []string{"x", root}},
 		{"cmd": "whoami"},
 		{"cmd": "add", "args": []string{url}, "flags": map[string]string{"dup": "copy"}},
 	} {

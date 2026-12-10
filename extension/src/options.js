@@ -9,6 +9,8 @@
     $('#capture').checked = !!s.capture;
     $('#minMB').value = String(s.minMB);
     $('#altSkip').checked = !!s.altSkip;
+    $('#showFinished').checked = !!s.showFinished;
+    $('#hideDeleted').checked = !!s.hideDeleted;
     $('#excluded').value = (s.excluded || []).join('\n');
   }
 
@@ -34,7 +36,8 @@
     const prev = await api.storage.local.get(['altSkip']);
     let altSkip = !!prev.altSkip;
     if (altWanted !== altSkip) altSkip = await setAlt(altWanted);
-    await api.storage.local.set({ capture: $('#capture').checked, minMB: Number.isFinite(min) ? min : RDL.DEFAULTS.minMB, excluded, altSkip });
+    await api.storage.local.set({ capture: $('#capture').checked, minMB: Number.isFinite(min) ? min : RDL.DEFAULTS.minMB, excluded, altSkip,
+      showFinished: $('#showFinished').checked, hideDeleted: $('#hideDeleted').checked });
     await load();
     $('#saved').textContent = altWanted && !altSkip ? 'Saved. Alt needs the permission the browser asked for.' : 'Saved.';
     setTimeout(() => { $('#saved').textContent = ''; }, 2500);

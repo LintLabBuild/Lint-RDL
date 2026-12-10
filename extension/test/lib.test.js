@@ -101,3 +101,18 @@ test('helpers', () => {
   assert.match(RDL.hostError('Specified native messaging host not found.'), /rdl browser install/);
   assert.match(RDL.hostError('Access to the specified native messaging host is forbidden.'), /extension-id/);
 });
+
+test('popup list: deleted files are not shown as done, finished can be hidden', () => {
+  const jobs = [
+    { id: 'a', state: 'done', created_at: '2026-01-01' },
+    { id: 'b', state: 'done', file_missing: true, created_at: '2026-01-02' },
+    { id: 'c', state: 'running', created_at: '2026-01-03' },
+    { id: 'd', state: 'failed', created_at: '2026-01-04' },
+  ];
+  const ids = (s) => RDL.listedJobs(jobs, s).map((j) => j.id);
+  assert.deepEqual(ids({}), ['c', 'd', 'a'], 'defaults: running first, the deleted file hidden');
+  assert.deepEqual(ids({ hideDeleted: false }), ['c', 'd', 'b', 'a']);
+  assert.deepEqual(ids({ showFinished: false }), ['c', 'd'], 'finished downloads hidden');
+  assert.deepEqual(RDL.clearable(jobs).map((j) => j.id), ['a', 'b', 'd'], 'a running job is never cleared');
+  assert.equal(RDL.DEFAULTS.hideDeleted, true);
+});

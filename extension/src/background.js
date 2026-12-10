@@ -60,10 +60,19 @@ api.downloads.onCreated.addListener(async (item) => {
   });
 });
 
+// One entry per kind of thing right-clicked, each with its own title (the
+// browser groups an extension's entries under one submenu, so identical
+// titles looked like duplicates). A linked image shows two: link and image.
+const MENUS = [
+  { id: 'rdl-link', title: 'Download link with rdl', contexts: ['link'] },
+  { id: 'rdl-image', title: 'Download image with rdl', contexts: ['image'] },
+  { id: 'rdl-video', title: 'Download video with rdl', contexts: ['video'] },
+  { id: 'rdl-audio', title: 'Download audio with rdl', contexts: ['audio'] },
+  { id: 'rdl-page', title: 'Download this page with rdl', contexts: ['page'] },
+];
 function createMenus() {
   api.contextMenus.removeAll(() => {
-    api.contextMenus.create({ id: 'rdl-link', title: 'Download with rdl', contexts: ['link'] });
-    api.contextMenus.create({ id: 'rdl-media', title: 'Download with rdl', contexts: ['image', 'video', 'audio'] });
+    for (const m of MENUS) api.contextMenus.create(m);
   });
 }
 // The badge isn't refreshed at browser start: that would start rdl's
@@ -71,7 +80,7 @@ function createMenus() {
 api.runtime.onInstalled.addListener(createMenus);
 
 api.contextMenus.onClicked.addListener((info) => {
-  const url = info.menuItemId === 'rdl-link' ? info.linkUrl : info.srcUrl;
+  const url = info.menuItemId === 'rdl-link' ? info.linkUrl : info.menuItemId === 'rdl-page' ? (info.frameUrl || info.pageUrl) : info.srcUrl;
   // Only direct http(s) links: blob:, data: and stream sources can't be
   // fetched by rdl (and streaming sites are refused by rdl anyway).
   if (!RDL.isHttpUrl(url)) return;
