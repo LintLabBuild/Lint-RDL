@@ -230,6 +230,7 @@ input:focus-visible, button:focus-visible, textarea:focus-visible { outline: 2px
 .pill.done { color: var(--pill-green-fg); background: var(--pill-green-bg); }
 .pill.failed { color: var(--pill-red-fg); background: var(--pill-red-bg); }
 .pill.paused, .pill.paused-disk, .pill.paused-nodir { color: var(--pill-amber-fg); background: var(--pill-amber-bg); }
+.pill.deleted { color: var(--pill-amber-fg); background: var(--pill-amber-bg); }
 .pill.verifying { color: var(--pill-purple-fg); background: var(--pill-purple-bg); }
 .bar { height: 6px; border-radius: 999px; background: var(--track); overflow: hidden; }
 .bar > span { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 999px; }
@@ -253,3 +254,5 @@ input:focus-visible, button:focus-visible, textarea:focus-visible { outline: 2px
 body.popup { width: 380px; min-height: 120px; }
 body.popup .wrap { max-height: 520px; overflow: auto; }
 .setting.indent { padding-left: 23px; }
+
+.where { font-size: .8rem; }

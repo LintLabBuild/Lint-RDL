@@ -8,6 +8,8 @@
     minMB: 1, // only files at least this big (unknown size: captured)
     excluded: [], // sites whose downloads stay in the browser
     altSkip: false, // hold Alt while clicking: the browser downloads it
+    showFinished: true, // the popup lists finished downloads
+    hideDeleted: true, // ...but not those whose file was deleted or moved
   });
 
   const HOST_NAME = 'com.lintlab.rdl';
@@ -129,6 +131,23 @@
     return null;
   }
 
+  // listedJobs picks and orders the jobs the popup shows. Jobs whose saved
+  // file is gone are dropped (hideDeleted) so "done" never points at a
+  // missing file; finished jobs can be hidden altogether (showFinished).
+  const ORDER = { running: 0, verifying: 1, retrying: 2, queued: 3, paused: 4, 'paused-disk': 4, 'paused-nodir': 4, failed: 5, done: 6, cancelled: 7 };
+  function listedJobs(jobs, settings, limit) {
+    const s = Object.assign({}, DEFAULTS, settings || {});
+    const rank = (j) => (j.state in ORDER ? ORDER[j.state] : 8);
+    return (jobs || [])
+      .filter((j) => !(j.state === 'done' && ((!s.showFinished) || (s.hideDeleted && j.file_missing))))
+      .sort((a, b) => (rank(a) - rank(b)) || String(b.created_at || '').localeCompare(String(a.created_at || '')))
+      .slice(0, limit || 50);
+  }
+
+  // clearable: jobs "Clear finished" may forget (never a running one).
+  const CLEARABLE = new Set(['done', 'failed', 'cancelled']);
+  function clearable(jobs) { return (jobs || []).filter((j) => CLEARABLE.has(j.state)); }
+
   const ACTIVE = new Set(['queued', 'running', 'retrying', 'verifying']);
   function activeCount(jobs) { return (jobs || []).filter((j) => ACTIVE.has(j.state)).length; }
 
@@ -172,7 +191,7 @@
   }
 
   const RDL = { DEFAULTS, HOST_NAME, isHttpUrl, normalizeSite, hostMatches, shouldCapture, githubRepo, validateMessage,
-    activeCount, bytes, baseName, pickQuery, hostError };
+    activeCount, listedJobs, clearable, bytes, baseName, pickQuery, hostError };
   root.RDL = RDL;
   if (typeof module !== 'undefined' && module.exports) module.exports = RDL;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -129,6 +130,37 @@ type JobView struct {
 	// stalled, metadata, seeding...).
 	Peers        int    `json:"peers,omitempty"`
 	TorrentState string `json:"torrent_state,omitempty"`
+	// FileMissing: the job is done but the saved file or folder is no
+	// longer there (deleted or moved by the user). Set by List and Get.
+	FileMissing bool `json:"file_missing,omitempty"`
+}
+
+// savedPath is where a finished job's result is, or "".
+func (v JobView) savedPath() string {
+	if v.State != state.StateDone {
+		return ""
+	}
+	if v.FinalPath != "" {
+		return v.FinalPath
+	}
+	if v.Dir != "" && v.Name != "" {
+		return filepath.Join(v.Dir, v.Name)
+	}
+	return ""
+}
+
+// markMissing sets FileMissing on finished jobs whose result is gone. It
+// touches the disk, so callers must not hold m.mu.
+func markMissing(views []JobView) {
+	for i := range views {
+		p := views[i].savedPath()
+		if p == "" || views[i].Kind == "torrent" {
+			continue // torrent data lives in the user's torrent client
+		}
+		if _, err := os.Lstat(p); errors.Is(err, fs.ErrNotExist) {
+			views[i].FileMissing = true
+		}
+	}
 }
 
 // Progress returns 0..1, or -1 if the size is unknown.
@@ -622,11 +654,12 @@ func (m *Manager) ReleaseAwake() { m.awake.ReleaseAll() }
 // List returns all jobs, oldest first.
 func (m *Manager) List() []JobView {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	var out []JobView
 	for _, jr := range m.sortedLocked() {
 		out = append(out, m.viewLocked(jr))
 	}
+	m.mu.Unlock()
+	markMissing(out)
 	return out
 }
 

@@ -69,11 +69,20 @@ GitHub button: ![](screenshots/github-button-light.png)
     `kind`, `sha256`, `size`) or **Let the browser download it** (restarts
     the browser download once; not captured again).
   - `popup.html` (toolbar): this browser's rdl downloads with Pause / Resume
-    / Retry / Cancel, refreshed every 2 s.
+    / Retry / Cancel, refreshed every 2 s by patching rows in place (a text
+    selection survives). A finished row shows the full saved path and a Copy
+    path button; if the file was deleted or moved (`file_missing`, checked by
+    rdl on each `list`) the row is hidden, or marked "File deleted" when
+    *Hide finished downloads whose file was deleted* is off. **Remove from
+    list** / **Clear finished** call `remove` (history only; files stay).
+  - Context menu: one entry per context with its own title (link, image,
+    video, audio, page), so the browser's submenu never shows two identical
+    "Download with rdl" lines.
   - `options.html`: capture on/off, minimum size (1 MB; unknown size is
     captured), excluded sites (subdomains included), hold Alt to skip rdl
     (asks for the optional all-sites + `scripting` permissions and registers
-    `alt.js` only then).
+    `alt.js` only then), whether the popup lists finished downloads and
+    hides those whose file is gone.
   - `github.js` + `github.css`: on `/owner/repo` and `/owner/repo/tree/<ref>`
     a **Download with rdl** button after the Code button, styled with
     GitHub's own button variables (light and dark). Code button found by
@@ -124,7 +133,7 @@ GitHub button: ![](screenshots/github-button-light.png)
 | Test | What it proves | Why it matters |
 |---|---|---|
 | `TestFraming` (`internal/nativehost`) | Little-endian length; two messages read one byte at a time; clean EOF vs cut header/body (`ErrUnexpectedEOF`); exactly 1 MB accepted, 1 MB + 1 and 4 GB refused unread; oversize writes refused | The browser's pipe delivers partial reads, and a bad length must not make the host allocate gigabytes |
-| `TestAllowlistAndIdentity` | All 14 allowed commands reach the runner as `browser:chrome` (or `browser:firefox`) with role user and their flags; parent, power, when-done, move, remove, relink, whoami, limit, disk, verify, `dup`, `resume-mode`, wrong argument counts, an unknown browser, a 9 KB argument, an upper-case name, an `identity` field and junk are refused without reaching it | The browser can only do what a user may, and never choose the owner |
+| `TestAllowlistAndIdentity` | All 15 allowed commands reach the runner as `browser:chrome` (or `browser:firefox`) with role user and their flags; parent, power, when-done, move, relink, whoami, limit, disk, verify, `dup`, `resume-mode`, wrong argument counts, an unknown browser, a 9 KB argument, an upper-case name, an `identity` field and junk are refused without reaching it | The browser can only do what a user may, and never choose the owner |
 | `TestOversizeMessageAndAnswer` | An answer over 1 MB becomes an error answer with the request's ID; a message over 1 MB gets an error and ends the connection | Chrome drops oversized answers, and the host must not hang on a huge message |
 | `TestAutoStart` | Not running → started once and found; a healthy connection is reused; a restarted service is found again (old one closed); a failed start or a service that never comes up → the "run `rdl serve --install`" error; a service that refuses us is reported, not restarted | The extension works without a manual `rdl serve`, and says what to do when it can't |
 | `TestStartDetached` | A real detached child (the test binary) starts and runs on Linux and Windows; a missing executable errors | The Windows creation flags and the Unix session are accepted by the OS |
@@ -133,7 +142,7 @@ GitHub button: ![](screenshots/github-button-light.png)
 | `TestManifests` | Exact Chrome manifest (`allowed_origins` with the ID and an extra one) and Firefox manifest (`allowed_extensions`) | Wrong fields mean the browser refuses to start rdl |
 | `TestLinuxPaths`, `TestMacPaths` | Only Chrome on a bare home; all five folders once the browsers exist; Firefox gets its manifest; status installed / points to another rdl / not installed; uninstall removes; a relative rdl path is refused | Manifests go where each browser reads them, and only for installed browsers |
 | `TestWindowsRegistryArgs` | The exact `reg add … /ve /t REG_SZ /d <file> /f` calls for Chrome, Chromium, Edge, Brave and Mozilla (Firefox gets its own manifest), `reg query … /ve` for status, `reg delete … /f` for uninstall (fake runner) | The registry is right without touching the real one in tests |
-| `TestNativeHostThroughService` (`cmd/rdl`) | Started as Chrome would (`chrome-extension://…/ --parent-window=0`), the host starts the service (injected starter), lists, probes and adds through it; the job is owned by `browser:chrome` via `browser` with the reason; parent, power, remove, whoami, `dup` refused; Firefox sees none of Chrome's jobs; `native-host.log` has the result and no `SECRET123` from the link | The whole path from browser frames to a finished download, on Linux and Windows CI |
+| `TestNativeHostThroughService` (`cmd/rdl`) | Started as Chrome would (`chrome-extension://…/ --parent-window=0`), the host starts the service (injected starter), lists, probes and adds through it; the job is owned by `browser:chrome` via `browser` with the reason; parent, power, move, whoami, `dup` refused; Firefox sees none of Chrome's jobs; `native-host.log` has the result and no `SECRET123` from the link | The whole path from browser frames to a finished download, on Linux and Windows CI |
 | `TestNativeHostNotRunning` | Started as Firefox would; a start failure answers with the request ID and the `rdl serve --install` advice | The user gets a clear message, not a silent failure |
 | `TestBrowserInstallDir` | `rdl browser install --dir` writes a manifest with this rdl's absolute path and the extra ID; status; bad ID refused; uninstall; bad subcommand | The command a user and the e2e test run |
 | `TestBuild` (`extension/build`) | Both builds: Chrome has the key and a service worker, Firefox the gecko ID and background scripts without the key; exactly the 4 permissions and github.com; CSP has `script-src 'self'` and nothing unsafe; icons and zips; no `innerHTML`, `eval`, `new Function`, `document.write` or remote URLs in any source | Minimal permissions and no HTML/code sinks stay that way |

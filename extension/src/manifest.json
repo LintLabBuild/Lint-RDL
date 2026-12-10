@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "rdl: resumable downloads",
   "short_name": "rdl",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Hands your downloads to rdl: they resume after drops, are checked, and go to the folder you'd pick.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqrHAGqmpi7f2RVNvVWSUtLEStnjlCU/26vXDHzfLwENjz8tsNSGHaYGgSc7XmDpWx73JcLlsxAnn0laNZdxbhe7dwJQpYifqfnNLEdEsB7oP/I3iY8ooyVoUiUiyswvFepjP0wjUfy4F0SoG0IICDKpQldQQ2Vh9PHZInuC+mQp+C8qSsbZJCLn0BX9gak0NHiMaWtWmOdjDXFcv3NZavxHh6yRpQI5silx+W6KkVu1zHmVvYNtiDIGxlobgHRLUPlqdAR9QCIjGqpkx03Fd8bSO78WG5DMNgENLRTzLO7zKUg23vd0PBFok2eVrAzdo77BP3bKjc7DnRTR3ZKf+twIDAQAB",
   "minimum_chrome_version": "116",
