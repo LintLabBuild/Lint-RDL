@@ -67,12 +67,36 @@ func offerInstall() {
 		return
 	}
 	rdl := filepath.Join(filepath.Dir(self), "rdl.exe")
-	if _, err := os.Stat(rdl); err != nil {
-		tray.MessageBox(title, "rdl.exe was not found next to rdl-tray.exe.\n\nExtract the whole zip file first (right-click, Extract All), then run rdl-tray.exe again.", false)
-		return
+	if len(embeddedRDL) == 0 {
+		if _, err := os.Stat(rdl); err != nil {
+			tray.MessageBox(title, "rdl.exe was not found next to rdl-tray.exe. Download the rdl setup file again.", false)
+			return
+		}
 	}
 	if !tray.MessageBox(title, "Install rdl on this PC?\n\nIt is copied to "+install.Dir()+", added to your PATH and the Start menu, and starts at login with an icon in the system tray. No administrator rights needed.", true) {
 		return
+	}
+	if len(embeddedRDL) > 0 {
+		// One-file setup: unpack the command-line program and this app into a
+		// temporary folder and let `rdl install` copy them into place.
+		tmp, err := os.MkdirTemp("", "rdl-setup-")
+		if err != nil {
+			tray.MessageBox(title, "Install failed: "+err.Error(), false)
+			return
+		}
+		defer os.RemoveAll(tmp)
+		me, err := os.ReadFile(self)
+		if err == nil {
+			err = os.WriteFile(filepath.Join(tmp, "rdl-tray.exe"), me, 0o755)
+		}
+		if err == nil {
+			rdl = filepath.Join(tmp, "rdl.exe")
+			err = os.WriteFile(rdl, embeddedRDL, 0o755)
+		}
+		if err != nil {
+			tray.MessageBox(title, "Install failed: "+err.Error(), false)
+			return
+		}
 	}
 	out, err := hiddenCmd(rdl, "install").CombinedOutput()
 	text := strings.TrimSpace(string(out))

@@ -150,6 +150,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch cmd {
 	case "version", "--version":
 		fmt.Fprintln(stdout, "rdl", version)
+		fmt.Fprintln(stdout, "MIT License, https://github.com/LintLabBuild/Lint-RDL/blob/main/LICENSE")
 	case "setup":
 		err = cmdSetup(rest, stdout)
 	case "config":

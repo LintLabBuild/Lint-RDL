@@ -38,21 +38,22 @@ jobs:
           for target in windows/amd64 windows/arm64 linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
             os="${target%/*}"; arch="${target#*/}"
             name="rdl-${ver}-${os}-${arch}"
-            exe=rdl; [ "$os" = windows ] && exe=rdl.exe
-            mkdir -p "pkg/$name"
-            CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
-              -ldflags "-s -w -X main.version=${ver}" -o "pkg/$name/$exe" ./cmd/rdl
             if [ "$os" = windows ]; then
-              # The tray app: no console window (-H=windowsgui).
+              # Plain files, no zip: the program itself, and a one-file setup
+              # (double-click: installs rdl, PATH, Start menu, tray icon).
               CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
-                -ldflags "-s -w -H=windowsgui -X main.version=${ver}" -o "pkg/$name/rdl-tray.exe" ./cmd/rdl-tray
-              cp docs/WINDOWS-START-HERE.txt "pkg/$name/START-HERE.txt"
-            fi
-            cp README.md LICENSE "pkg/$name/"
-            if [ "$os" = windows ]; then
-              (cd pkg && zip -qr "../out/$name.zip" "$name")
+                -ldflags "-s -w -X main.version=${ver}" -o "out/$name.exe" ./cmd/rdl
+              mkdir -p cmd/rdl-tray/embedded
+              cp "out/$name.exe" cmd/rdl-tray/embedded/rdl.exe
+              CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -tags embedrdl \
+                -ldflags "-s -w -H=windowsgui -X main.version=${ver}" -o "out/rdl-setup-${ver}-${os}-${arch}.exe" ./cmd/rdl-tray
+              rm -r cmd/rdl-tray/embedded
             else
-              tar -C pkg -czf "out/$name.tar.gz" "$name"
+              # Just the program (the tar keeps its "executable" mark).
+              mkdir -p "pkg/$name"
+              CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath \
+                -ldflags "-s -w -X main.version=${ver}" -o "pkg/$name/rdl" ./cmd/rdl
+              tar -C "pkg/$name" -czf "out/$name.tar.gz" rdl
             fi
           done
           # extension/dist is build output (not in git): make it here.

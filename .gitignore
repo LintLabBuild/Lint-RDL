@@ -6,3 +6,4 @@
 /coverage.out
 /extension/dist/
 /.claude/worktrees/
+cmd/rdl-tray/embedded/
