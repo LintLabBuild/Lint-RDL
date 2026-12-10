@@ -512,18 +512,27 @@ func TestSegmentsSpreadOverAdapters(t *testing.T) {
 // (its source address isn't on this computer); its ranges move to the
 // working one and the download completes.
 //
-// The server is throttled so the download outlasts the failing adapter's
-// three tries: unthrottled, the working adapter could finish the whole file
-// first, and the drop notice (what this test checks) was never sent.
+// No timing: the server holds every data reply (Gate) until the drop notice
+// has been sent, so the download cannot finish before the failing adapter
+// has used up its tries.
 func TestSegmentsDropFailingAdapter(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("uses loopback source addresses")
 	}
 	content := testserver.Content(1<<20, 31)
-	o := testserver.Options{Throttle: func(int64) int64 { return 2 << 20 }}
+	gate := make(chan struct{})
+	var once sync.Once
+	o := testserver.Options{Gate: gate}
 	v, srv, ns := segRunJob(t, o, content, 4, true, func(e *env) {
 		e.opts.Adapters = fakeAdapters("127.0.0.2", "192.0.2.1")
 		e.opts.Warn = func(string) {}
+		record := e.opts.OnEvent
+		e.opts.OnEvent = func(ev Event) {
+			record(ev)
+			if ev.Type == EvNotice && strings.Contains(ev.Message, "network adapter lo (192.0.2.1) failed") {
+				once.Do(func() { close(gate) })
+			}
+		}
 	})
 	checkFile(t, v, content)
 	if p := srv.Peers(); p["192.0.2.1"] != 0 || p["127.0.0.2"] == 0 {

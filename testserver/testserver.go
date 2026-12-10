@@ -47,6 +47,10 @@ type Options struct {
 	// Throttle, if set, gives the speed (bytes/s, 0 = full speed) of a
 	// reply that starts at byte start.
 	Throttle func(start int64) int64
+	// Gate, if set, holds the body of every real (more than one byte)
+	// reply until the channel is closed. Tests use it to make "the
+	// download is still running when X happens" certain, without timing.
+	Gate <-chan struct{}
 
 	throttle int64           // per request, from Throttle
 	done     <-chan struct{} // the request's context
@@ -330,6 +334,15 @@ func (s *Server) serveFileTok(w http.ResponseWriter, r *http.Request, tok string
 		w.WriteHeader(http.StatusOK)
 	}
 	if r.Method == http.MethodGet {
+		if o.Gate != nil && end > start {
+			select {
+			case <-o.Gate:
+			case <-s.stop:
+				return
+			case <-r.Context().Done():
+				return
+			}
+		}
 		if o.Throttle != nil {
 			o.throttle = o.Throttle(start)
 			o.done = r.Context().Done()
