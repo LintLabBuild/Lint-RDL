@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"io"
+	"runtime"
 )
 
 const installUsage = "usage: rdl install [--no-launch] | rdl uninstall"
@@ -15,6 +16,9 @@ func cmdInstall(args []string, w io.Writer) error {
 	noLaunch := fs.Bool("no-launch", false, "")
 	if pos, err := parseInterspersed(fs, args); err != nil || len(pos) > 0 {
 		return errors.New(installUsage)
+	}
+	if runtime.GOOS != "windows" {
+		return installRun(*noLaunch, w) // says what to do instead
 	}
 	if err := ensureConfig(); err != nil {
 		return err
