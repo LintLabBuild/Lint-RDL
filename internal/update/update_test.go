@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -143,7 +144,7 @@ func TestFetchWindowsAndTar(t *testing.T) {
 	if b, _ := os.ReadFile(p); string(b) != "#!new-linux" {
 		t.Errorf("linux: %q", b)
 	}
-	if st, _ := os.Stat(p); st.Mode()&0o100 == 0 {
+	if st, _ := os.Stat(p); runtime.GOOS != "windows" && st.Mode()&0o100 == 0 {
 		t.Error("not executable")
 	}
 	if left, _ := filepath.Glob(filepath.Join(dir, ".rdl-update-*")); len(left) != 2 {
