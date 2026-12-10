@@ -67,7 +67,18 @@ func TestPowerCLIViaService(t *testing.T) {
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
-	if out, _ := rdl(t, "audit", "-n", "20"); !strings.Contains(out, "fired") || !strings.Contains(out, "cancel-power") {
-		t.Fatalf("audit:\n%s", out)
+	// The "would sleep now" log line is written before the audit entry, so
+	// wait for "fired" instead of reading the audit log once.
+	var out string
+	deadline = time.Now().Add(10 * time.Second)
+	for {
+		out, _ = rdl(t, "audit", "-n", "20")
+		if strings.Contains(out, "fired") && strings.Contains(out, "cancel-power") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("audit:\n%s", out)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }
