@@ -166,3 +166,14 @@ func TestRotatingFile(t *testing.T) {
 		t.Fatal("kept more than 3 old logs")
 	}
 }
+
+func TestSchtasksUninstallWhenAbsent(t *testing.T) {
+	a := &Autostart{GOOS: "windows", Exe: `C:\rdl.exe`, LookPath: found,
+		Run: func(string, ...string) ([]byte, error) {
+			return []byte("ERROR: The system cannot find the file specified."), errors.New("exit status 1")
+		}}
+	msg, err := a.Uninstall()
+	if err != nil || !strings.Contains(msg, "nothing to remove") {
+		t.Fatalf("%q %v", msg, err)
+	}
+}

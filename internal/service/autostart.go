@@ -229,6 +229,10 @@ func (a *Autostart) Uninstall() (string, error) {
 		return "Removed " + p + " (the service no longer starts at login).", nil
 	case "windows":
 		if out, err := a.Run("schtasks", "/Delete", "/TN", TaskName, "/F"); err != nil {
+			// No task at all: nothing to undo, not an error.
+			if _, qerr := a.Run("schtasks", "/Query", "/TN", TaskName); qerr != nil {
+				return "Start at login was not set up with `rdl serve --install`; nothing to remove.", nil
+			}
 			return "", fmt.Errorf("schtasks /Delete: %v: %s", err, strings.TrimSpace(string(out)))
 		}
 		return "Removed the Task Scheduler entry \"rdl\".", nil
