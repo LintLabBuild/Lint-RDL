@@ -22,7 +22,7 @@ reviews it. This page is the index.
 | 10 | [Setup page in the web UI (at the PC only)](10-setup-page/) | — | 🔄 | — |
 
 ## Cleanup list (next phase)
-- Flaky test `TestSegmentsDropFailingAdapter` (task 07): failed once on CI Linux, passes locally 20×. Make it deterministic.
+- ~~Flaky test `TestSegmentsDropFailingAdapter` (task 07)~~ fixed: the working adapter could finish the file before the failing one gave up, so the drop notice never came (62 of 200 runs failed). The test server is now throttled (0 of 200).
 - Extension badge polling uses most of a non-owner's 60 commands/minute: switch it to the event stream.
 - Torrent client password: protect with DPAPI on Windows like the Telegram token.
 - `:` in torrent file paths is refused, which rejects some legitimate torrents.
