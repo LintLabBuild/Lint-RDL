@@ -6,7 +6,6 @@ import (
 	"io"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 
@@ -26,9 +25,7 @@ var startService = func() error {
 }
 
 // regRunner runs reg.exe (Windows); replaced in tests.
-var regRunner = func(name string, args ...string) ([]byte, error) {
-	return exec.Command(name, args...).CombinedOutput()
-}
+var regRunner = quietRun
 
 // rdlPath is the absolute path of this rdl executable.
 func rdlPath() (string, error) {
@@ -66,6 +63,17 @@ func cmdNativeHost(browser string, stdout io.Writer) error {
 	return h.Serve(ctx, stdin, stdout)
 }
 
+// browserInstaller registers this rdl with the browsers (dir: a custom
+// NativeMessagingHosts folder, or "").
+func browserInstaller(dir string) (nativehost.Installer, error) {
+	exe, err := rdlPath()
+	if err != nil {
+		return nativehost.Installer{}, err
+	}
+	home, _ := os.UserHomeDir()
+	return nativehost.Installer{GOOS: runtime.GOOS, Home: home, ConfigDir: config.ConfigDir(), Exe: exe, Dir: dir, Run: regRunner}, nil
+}
+
 func cmdBrowser(args []string, w io.Writer) error {
 	fs := newFlags("browser")
 	dir := fs.String("dir", "", "")
@@ -75,12 +83,10 @@ func cmdBrowser(args []string, w io.Writer) error {
 	if err != nil || len(pos) != 1 {
 		return usageErr
 	}
-	exe, err := rdlPath()
+	in, err := browserInstaller(*dir)
 	if err != nil {
 		return err
 	}
-	home, _ := os.UserHomeDir()
-	in := nativehost.Installer{GOOS: runtime.GOOS, Home: home, ConfigDir: config.ConfigDir(), Exe: exe, Dir: *dir, Run: regRunner}
 	if *extID != "" {
 		in.ExtraIDs = []string{*extID}
 	}

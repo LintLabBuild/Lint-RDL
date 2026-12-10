@@ -19,6 +19,7 @@ reviews it. This page is the index.
 | 07 | [Parallel segments + multiple networks](07-segments-multinet/) | #2 | 🔶 | [#20](https://github.com/LintLabBuild/Lint-RDL/pull/20) |
 | 08 | [Torrents: bring your own client](08-torrent-clients/) | #4 | 🔶 | [#21](https://github.com/LintLabBuild/Lint-RDL/pull/21) |
 | 09 | [Power actions: sleep / shutdown when done](09-power/) | spec section 10 | 🔶 | [#22](https://github.com/LintLabBuild/Lint-RDL/pull/22) |
+| 10 | [Setup page in the web UI (at the PC only)](10-setup-page/) | — | 🔄 | — |
 
 ## Cleanup list (next phase)
 - Flaky test `TestSegmentsDropFailingAdapter` (task 07): failed once on CI Linux, passes locally 20×. Make it deterministic.
@@ -27,7 +28,7 @@ reviews it. This page is the index.
 - `:` in torrent file paths is refused, which rejects some legitimate torrents.
 - Delete merged branches on GitHub, and turn on "Automatically delete head branches".
 
-Status: ⏳ not started · 🔨 building · 🔎 in review · ✅ merged · 🔶 merged with known gaps
+Status: ⏳ not started · 🔨 building · 🔎 in review · 🔄 PR open, not merged · ✅ merged · 🔶 merged with known gaps
 
 **Not buildable in the cloud** (no Go libraries, no Windows, no screen):
 the desktop tray/window app, real multi-network speed tests, the real Windows

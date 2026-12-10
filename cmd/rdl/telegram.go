@@ -15,6 +15,7 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/client"
 	"github.com/lintlabbuild/lint-rdl/internal/command"
 	"github.com/lintlabbuild/lint-rdl/internal/config"
+	"github.com/lintlabbuild/lint-rdl/internal/setup"
 )
 
 // telegramAPIBase is the Bot API host (tests point it at a fake server).
@@ -41,35 +42,23 @@ func cmdTelegram(args []string, w io.Writer) error {
 		if err != nil {
 			return err
 		}
-		tok = strings.TrimSpace(tok)
-		if !telegram.ValidToken(tok) {
-			return errors.New("that doesn't look like a bot token (it looks like 123456789:AA...); nothing saved")
-		}
 		cfg, err := loadConfig()
 		if err != nil {
 			return err
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cancel()
-		me, err := newTelegramAPI(cfg, tok).GetMe(ctx)
-		var ae *telegram.APIError
-		switch {
-		case errors.As(err, &ae) && (ae.Code == 401 || ae.Code == 404):
-			return errors.New("telegram rejected this token; nothing saved")
-		case err != nil:
-			fmt.Fprintf(w, "Could not reach Telegram to check the token (%v); saving it anyway.\n", err)
-		default:
-			fmt.Fprintf(w, "Token OK: this is @%s.\n", me.Username)
-		}
-		if err := telegram.SaveToken(cd, tok); err != nil {
+		res, err := setup.SetTelegramToken(context.Background(), cfg, cd, tok, func(ctx context.Context, tok string) (string, error) {
+			return telegramUsername(ctx, cfg, tok)
+		})
+		if err != nil {
 			return err
 		}
+		if res.CheckErr != nil {
+			fmt.Fprintf(w, "Could not reach Telegram to check the token (%v); saving it anyway.\n", res.CheckErr)
+		} else {
+			fmt.Fprintf(w, "Token OK: this is @%s.\n", res.Bot)
+		}
 		fmt.Fprintf(w, "Saved in %s (only your account can read it; never in config.yaml).\n", telegram.TokenPath(cd))
-		if !cfg.Telegram.Enabled {
-			cfg.Telegram.Enabled = true
-			if err := cfg.Save(); err != nil {
-				return err
-			}
+		if res.Enabled {
 			fmt.Fprintln(w, "telegram.enabled = true")
 		}
 		fmt.Fprintln(w, "Next: (re)start `rdl serve`, then run `rdl pair telegram` and send the code to your bot.")
@@ -99,11 +88,7 @@ func cmdTelegram(args []string, w io.Writer) error {
 		if err != nil {
 			return err
 		}
-		cfg.Telegram.Enabled = false
-		if err := cfg.Save(); err != nil {
-			return err
-		}
-		if err := telegram.DeleteToken(cd); err != nil {
+		if err := setup.DisableTelegram(cfg, cd); err != nil {
 			return err
 		}
 		fmt.Fprintln(w, "Telegram bot disabled and its token deleted. Paired users are kept (`rdl unpair telegram all` removes them).")
@@ -111,6 +96,12 @@ func cmdTelegram(args []string, w io.Writer) error {
 		return nil
 	}
 	return errors.New(telegramUsage)
+}
+
+// telegramUsername asks Telegram which bot a token belongs to.
+func telegramUsername(ctx context.Context, cfg *config.Config, tok string) (string, error) {
+	me, err := newTelegramAPI(cfg, tok).GetMe(ctx)
+	return me.Username, err
 }
 
 func newTelegramAPI(cfg *config.Config, token string) *telegram.API {

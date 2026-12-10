@@ -29,6 +29,10 @@
         <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.2h8a1.5 1.5 0 0 1 1.5 1.5v8.3A1.5 1.5 0 0 1 19 19.5H5A1.5 1.5 0 0 1 3.5 18z"/></svg>
         <span class="nav-label">Folders</span>
       </button>
+      <button type="button" class="nav-item" data-view="setup" data-tip="Web password, Telegram, torrents, faster downloads, save folders, AI agents. Changes only at the PC." aria-label="Setup: web password, Telegram, torrents, faster downloads, save folders, AI agents">
+        <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 4.6a4.5 4.5 0 0 0-5.3 6L4.6 15.4a2.1 2.1 0 0 0 3 3l4.8-4.8a4.5 4.5 0 0 0 6-5.3l-2.9 2.9-2.4-.6-.6-2.4z"/></svg>
+        <span class="nav-label">Setup</span>
+      </button>
     </nav>
     <div class="side-foot">
       <p class="live" id="live"><span class="dot" aria-hidden="true"></span><span id="live-text">Connecting…</span></p>
@@ -123,6 +127,11 @@
         <h2 class="group-head"><span class="group-title">Free space</span></h2>
         <ul id="disks" class="rows list"></ul>
       </section>
+    </section>
+
+    <section id="view-setup" class="view setup" hidden>
+      <div id="setup-top" class="setup-top"></div>
+      <div id="setup" class="setup-list"></div>
     </section>
   </main>
 </div>

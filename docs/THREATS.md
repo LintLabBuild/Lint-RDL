@@ -20,7 +20,7 @@ NAS, cloud metadata), and the PC itself (nothing downloaded is ever run).
 | DNS rebinding | `net.Dialer.Control` checks the actual socket address of every connection | `TestDialControlBlocksRebinding` |
 | Redirect to a private address or another scheme | `CheckRedirect` and the transport re-check every hop, up to 10 hops | `TestRedirectToPrivateBlocked`, `TestRedirectLimit` |
 | System proxy routes around the dial check | `Transport.Proxy = nil`. With rdl's own `proxy:` set, the target name is resolved and checked first. | `TestSystemProxyIgnored`, `TestProxyPrecheck` |
-| A remote user loosens the rules | `allow-private`, `domain_allowlist` and `proxy` are changed only by the CLI at the PC; the command dispatcher has no config commands | `TestRolesAndOwnership` (config command unreachable) |
+| A remote user loosens the rules | `allow-private`, `domain_allowlist` and `proxy` are changed only by the CLI at the PC. The dispatcher's only config command, `setup` (save folders, network, secrets), is owner-only and at-the-PC-only | `TestRolesAndOwnership` (config command unreachable), `TestAtPCActionsRefusedRemotely` |
 | Parser confusion | Fuzzing: every URL the policy accepts is http(s), has no userinfo, and is not a private literal | `FuzzCheckRawURL` |
 | Pinning a connection to a network adapter skips the SSRF check | The pin runs in the same `Dialer.Control` hook, only after the address check passed; it can't replace it | `TestPinKeepsSSRFCheck` |
 | A VPN or tunnel adapter is used without the owner knowing | `interfaces: auto` never picks VPN/tunnel adapters, loopback, or adapters without a default route; a VPN is used only when listed by name | `TestSelect` |
@@ -186,7 +186,9 @@ arrives with task 06.
 | The password leaks from disk or logs | Only the hash, in `web-password` (`0600`) in the config folder, never in `config.yaml`; passwords and login codes are never logged | `TestPasswordHashVerify`, `TestWebThroughService`, `TestLoginCodeSingleUseAndExpiry` |
 | A login link is reused, guessed or eaten by a link preview | 256-bit random, single use, 5 minutes, made only by the owner over the socket (`rdl web link`); opening the link only shows a "Sign in" button, the code is spent by that button's POST (Origin-checked), so chat previews can't sign in with it; the code leaves the address bar at once | `TestLoginCodeSingleUseAndExpiry`, `TestWebLinkRoute`, e2e |
 | XSS, injected or third-party code, clickjacking | CSP `default-src 'none'; script-src 'self'; style-src 'self'; ... frame-ancestors 'none'; base-uri 'none'` plus `nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` on every response (pages, files, API, errors); no inline scripts or styles; all assets embedded with `go:embed`; server text (file names, links) only ever goes into `textContent`; the scripts contain no HTML or code sinks (`innerHTML`, `eval`...) | `TestSecurityHeadersEverywhere`, `TestNoHTMLSinksInScripts`, e2e (no CSP violations; hostile `<img onerror>` folder name and a 200-character file name render as text without overflow) |
-| The browser session does more than the owner at the PC should allow remotely | The web user is `web:owner` through the same dispatcher (audit log, path policy); `/v1/stop` and `/v1/web/link` don't exist on the web listener; config stays CLI-only; no file preview or download | `TestUnauthenticatedAPI` |
+| The browser session does more than the owner at the PC should allow remotely | The web user is `web:owner` through the same dispatcher (audit log, path policy); `/v1/stop` and `/v1/web/link` don't exist on the web listener; settings change only through `setup` at the PC (next row); no file preview or download | `TestUnauthenticatedAPI` |
+| A remote web request (tunnel, proxy, another device) tries an at-the-PC setting (web password, Telegram token, torrent client, save folders, network), even forged with a valid session, CSRF token and Origin | `webui.AtPC` decides **per request**: loopback `RemoteAddr`, no tunnel/proxy header, and a local `Host` (not a `web.hosts` name). The handler passes that in the request context. The dispatcher refuses every `setup` action except `status` unless `command.AtPC` holds (CLI owner, or web plus the per-request mark). Remote actions are an allowlist, so a new action is at-the-PC by default. The refusal is audited, and the runner checks again. Remote `status` is stripped to yes/no values and counts. Telegram, MCP and the extension are never at the PC; agents and users can't run `setup` at all | `TestAtPC`, `TestSessionAtPC`, `TestAtPCActionsRefusedRemotely`, `TestOtherInterfacesNotAtPC`, `TestSetupRolesOverAPI`, e2e `setup.e2e.js` |
+| Setup secrets (bot token, torrent password, web password, pairing code) leak through the UI, the API log or the audit log | Secrets arrive only in flags. The API log has name and arguments, the audit log `setup <action>` and the result. The runner replaces any typed secret in an error message with `[hidden]`. The pairing code is only in `Data`, and `status` only says set / not set. Storage is the CLI's: token 0600 (+ DPAPI on Windows), torrent password 0600, web password as a PBKDF2 hash | `TestStatusHasNoSecrets`, `TestActionsAtPC`, `TestAtPCActionsRefusedRemotely` |
 | Unauthenticated API use | `/v1/command`, `/v1/events`, `/v1/health`, `/session` → 401 without a live session; the socket's bearer token is not accepted on the web listener | `TestUnauthenticatedAPI`, `TestSSEWithSession` |
 
 **Honest limits:** sessions live in memory, so a service restart signs
@@ -194,7 +196,11 @@ everyone out. Behind a tunnel every browser arrives from the tunnel's address
 and shares one failed-login budget (an attacker slows down the owner's
 password attempts, not `rdl web link` at the PC). A tunnel must pass the
 original `Host` header (Tailscale serve, cloudflared and ngrok do by default)
-or the Origin check refuses changes.
+or the Origin check refuses changes. A TCP-mode forward (`ssh -L`/`-R`,
+`socat`, `tailscale serve --tcp`, `ngrok tcp`) adds no proxy header, so with a
+local host name it looks "at the PC" to `AtPC`: anyone who can reach such a
+forward and sign in gets every setting. Only HTTP-mode tunnels keep the
+Setup rule; TUNNELS.md and SETUP.md say not to use TCP mode.
 
 ## Browser extension and native host (`internal/nativehost`, `extension/`, task 05)
 

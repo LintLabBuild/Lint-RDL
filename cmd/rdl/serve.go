@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/config"
 	"github.com/lintlabbuild/lint-rdl/internal/engine"
 	"github.com/lintlabbuild/lint-rdl/internal/service"
+	"github.com/lintlabbuild/lint-rdl/internal/setup"
 	"github.com/lintlabbuild/lint-rdl/internal/state"
 	"github.com/lintlabbuild/lint-rdl/internal/webui"
 )
@@ -27,7 +29,13 @@ import (
 var stdin io.Reader = os.Stdin
 
 // newAutostart is replaced in tests so they never run systemctl/schtasks.
-var newAutostart = func() (*service.Autostart, error) { return service.DefaultAutostart(runtime.GOOS) }
+var newAutostart = func() (*service.Autostart, error) {
+	as, err := service.DefaultAutostart(runtime.GOOS)
+	if err == nil {
+		as.Run = quietRun
+	}
+	return as, err
+}
 
 func cmdServe(args []string, w, ew io.Writer) error {
 	fs := newFlags("serve")
@@ -152,6 +160,7 @@ func serveForeground(ctx context.Context, ew io.Writer) error {
 		return err
 	}
 	bot := startTelegram(a, srv, logf)
+	a.disp.Setup = newSetupRunner(a, srv)
 	publish := func(ev engine.Event) {
 		srv.Publish(ev)
 		if web != nil {
@@ -279,6 +288,52 @@ func startWeb(a *app, local *api.Server, logf func(string, ...any)) (*webUI, err
 	}
 	local.WebLink = h.LoginLink
 	return &webUI{l: l, h: h, api: wapi}, nil
+}
+
+// newSetupRunner serves the "setup" command (the web UI's Setup page).
+// The dispatcher lets only the owner at the PC change anything.
+func newSetupRunner(a *app, srv *api.Server) *setup.Runner {
+	exe, _ := rdlPath()
+	return &setup.Runner{
+		Load:       loadConfig,
+		ConfigDir:  config.ConfigDir(),
+		StateDir:   config.StateDir(),
+		Running:    a.cfg,
+		TelegramMe: telegramUsername,
+		Pair: func() func(command.Role) (string, time.Time, error) {
+			if srv.Pair == nil {
+				return nil
+			}
+			return func(role command.Role) (string, time.Time, error) { return srv.Pair("telegram", role) }
+		},
+		Exe: exe,
+		Autostart: func() (bool, bool) {
+			as, err := newAutostart()
+			if err != nil {
+				return false, false
+			}
+			return as.Installed()
+		},
+		Browser: func() []string {
+			in, err := browserInstaller("")
+			if err != nil {
+				return nil
+			}
+			return in.Status()
+		},
+	}
+}
+
+// quietCommand is exec.Command without a console window on Windows (the
+// service may have no console, and each status check would flash one).
+func quietCommand(name string, args ...string) *exec.Cmd {
+	c := exec.Command(name, args...)
+	c.SysProcAttr = quietAttr()
+	return c
+}
+
+func quietRun(name string, args ...string) ([]byte, error) {
+	return quietCommand(name, args...).CombinedOutput()
 }
 
 // noteRestart tells the user that a running service still uses the old

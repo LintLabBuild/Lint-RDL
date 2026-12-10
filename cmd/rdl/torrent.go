@@ -14,6 +14,7 @@ import (
 
 	"github.com/lintlabbuild/lint-rdl/internal/config"
 	"github.com/lintlabbuild/lint-rdl/internal/engine"
+	"github.com/lintlabbuild/lint-rdl/internal/setup"
 	"github.com/lintlabbuild/lint-rdl/internal/torrent"
 )
 
@@ -100,36 +101,20 @@ func cmdTorrent(args []string, w io.Writer) error {
 		if err != nil {
 			secret = ""
 		}
-		c, err := torrent.New(torrent.Config{Kind: *kind, URL: *u, User: *user, Secret: secret, AllowRemote: cfg.Torrent.AllowRemoteClient})
+		ts := &setup.Torrent{Client: *kind, URL: *u, User: *user, Secret: secret}
+		name, err := ts.Connect(context.Background(), cfg)
 		if err != nil {
 			return err
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		defer cancel()
-		if err := c.Check(ctx); err != nil {
-			if errors.Is(err, torrent.ErrAuth) {
-				return fmt.Errorf("%s refused the user name or password; nothing saved", c.Name())
-			}
-			return fmt.Errorf("could not reach %s at %s (%v); nothing saved. Is it running with its Web UI / RPC on?", c.Name(), *u, err)
+		fmt.Fprintf(w, "Connected to %s.\n", name)
+		stored, err := ts.Save(cfg, cd)
+		if err != nil {
+			return err
 		}
-		fmt.Fprintf(w, "Connected to %s.\n", c.Name())
-		if secret != "" {
-			if err := torrent.SaveSecret(cd, secret); err != nil {
-				return err
-			}
+		if stored {
 			fmt.Fprintf(w, "Password saved in %s (only your account can read it; never in config.yaml).\n", torrent.SecretPath(cd))
-		} else if err := torrent.DeleteSecret(cd); err != nil {
-			return err
 		}
-		cfg.Torrent.Client, cfg.Torrent.User = *kind, *user
-		cfg.Torrent.URL = *u
-		if *u == torrent.DefaultURL(*kind) {
-			cfg.Torrent.URL = ""
-		}
-		if err := cfg.Save(); err != nil {
-			return err
-		}
-		fmt.Fprintf(w, "torrent.client = %s. Magnet links and .torrent files now go to %s (`rdl get <magnet>`).\n", *kind, c.Name())
+		fmt.Fprintf(w, "torrent.client = %s. Magnet links and .torrent files now go to %s (`rdl get <magnet>`).\n", *kind, name)
 		fmt.Fprintln(w, "Only you, at this PC, can add torrents; set torrent.remote: true to allow Telegram, web, MCP and browser users too.")
 		noteRestart(w)
 		return nil
@@ -174,11 +159,7 @@ func cmdTorrent(args []string, w io.Writer) error {
 		if err != nil {
 			return err
 		}
-		cfg.Torrent.Client = torrent.KindNone
-		if err := cfg.Save(); err != nil {
-			return err
-		}
-		if err := torrent.DeleteSecret(cd); err != nil {
+		if err := setup.DisableTorrent(cfg, cd); err != nil {
 			return err
 		}
 		fmt.Fprintln(w, "Torrents are off and the stored password is deleted. Torrents already in your client stay there.")

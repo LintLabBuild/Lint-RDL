@@ -3,8 +3,10 @@
 // Result; it never touches the disk or network itself. Identity, role and
 // rate limits are checked here, in one place.
 //
-// Config-changing commands (roots, allow-private, setup...) are not part of
-// this set on purpose: they exist only in the CLI at the PC.
+// Most config-changing commands (allow-private, proxy, domain allowlist...)
+// are not part of this set on purpose: they exist only in the CLI at the
+// PC. The "setup" command (task 10) changes a few, owner only and at the
+// PC only (see setup.go).
 package command
 
 import (
@@ -70,6 +72,7 @@ var Names = []string{
 	"probe", "add", "add-batch", "list", "status", "wait", "pause", "resume",
 	"cancel", "retry", "relink", "verify", "folders", "ls", "mkdir", "when-done", "power",
 	"cancel-power", "limit", "disk", "whoami", "suggest", "move", "parent", "why", "remove", "children",
+	"setup",
 }
 
 // Runner runs commands: a Dispatcher in this process, or a client of the
@@ -82,7 +85,7 @@ type Runner interface {
 var powerCommands = map[string]bool{"when-done": true, "power": true, "cancel-power": true}
 
 // ownerCommands change stored preferences and need the owner.
-var ownerCommands = map[string]bool{"limit": true, "parent": true}
+var ownerCommands = map[string]bool{"limit": true, "parent": true, "setup": true}
 
 // Limits are per-identity limits.
 type Limits struct {
@@ -111,6 +114,9 @@ type Dispatcher struct {
 	// Power runs sleep / hibernate / shut down (nil: only in the
 	// background service).
 	Power *power.Controller
+	// Setup runs the "setup" command (nil: only in the background
+	// service).
+	Setup SetupRunner
 
 	mu      sync.Mutex
 	buckets map[string]*bucket
@@ -192,6 +198,13 @@ func (d *Dispatcher) Dispatch(ctx context.Context, c Command) Result {
 	}
 	switch name {
 	case "list", "status", "wait", "whoami", "folders", "ls", "disk", "suggest", "why", "children":
+	case "setup":
+		// Logged as "setup <action>", never with its flags (they carry
+		// secrets). Reading the status is not logged unless refused.
+		if a := SetupAction(c); a != "status" || !res.OK {
+			c.Name = "setup " + a
+			d.log(c, "", result)
+		}
 	default:
 		url := ""
 		if len(c.Args) > 0 && (name == "probe" || name == "add") {
@@ -493,6 +506,9 @@ func (d *Dispatcher) run(ctx context.Context, name string, c Command) Result {
 
 	case "when-done", "power", "cancel-power":
 		return d.runPower(name, c)
+
+	case "setup":
+		return d.runSetup(ctx, c)
 	}
 	return fail(fmt.Errorf("unknown command %q", name))
 }

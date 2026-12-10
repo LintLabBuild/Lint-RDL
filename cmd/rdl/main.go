@@ -28,6 +28,7 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/engine"
 	"github.com/lintlabbuild/lint-rdl/internal/nativehost"
 	"github.com/lintlabbuild/lint-rdl/internal/policy"
+	"github.com/lintlabbuild/lint-rdl/internal/setup"
 	"github.com/lintlabbuild/lint-rdl/internal/state"
 	"github.com/lintlabbuild/lint-rdl/internal/torrent"
 )
@@ -397,53 +398,13 @@ func cmdList(args []string, w io.Writer, which string) error {
 	default:
 		return fmt.Errorf("usage: rdl %s [list|add|remove] <value>", which)
 	}
-	val := args[1]
-	if which != "allow-private" {
-		abs, err := filepath.Abs(val)
-		if err != nil {
-			return err
-		}
-		val = abs
-		if which == "roots" && sub == "add" {
-			if st, err := os.Stat(val); err != nil || !st.IsDir() {
-				return fmt.Errorf("%s is not an existing folder", val)
-			}
-			for _, f := range cfg.PathPolicy().Forbidden {
-				if policy.IsWithin(f, val) || policy.IsWithin(val, f) {
-					return fmt.Errorf("%s overlaps the protected folder %s", val, f)
-				}
-			}
-		}
-	} else if sub == "add" {
-		p, err := policy.ParseAllowPrivate(val)
-		if err != nil {
-			return err
-		}
-		val = p.String()
-		if p.Addr().Is4() && p.Bits() == 32 || p.Addr().Is6() && p.Bits() == 128 {
-			val = p.Addr().String()
-		}
-	}
-	idx := -1
-	for i, r := range *list {
-		if strings.EqualFold(r, val) {
-			idx = i
-		}
-	}
-	if sub == "add" {
-		if idx >= 0 {
-			fmt.Fprintln(w, "already listed:", val)
-			return nil
-		}
-		*list = append(*list, val)
-	} else {
-		if idx < 0 {
-			return fmt.Errorf("%s is not listed", val)
-		}
-		*list = append((*list)[:idx], (*list)[idx+1:]...)
-	}
-	if err := cfg.Save(); err != nil {
+	val, changed, err := setup.EditList(cfg, which, sub, args[1])
+	if err != nil {
 		return err
+	}
+	if !changed {
+		fmt.Fprintln(w, "already listed:", val)
+		return nil
 	}
 	fmt.Fprintf(w, "%s %s: %s\n", which, map[string]string{"add": "added", "remove": "removed"}[sub], val)
 	defer noteRestart(w)

@@ -94,6 +94,21 @@ func (a *Autostart) TaskArgs() []string {
 	return []string{"/Create", "/SC", "ONLOGON", "/TN", TaskName, "/TR", `"` + a.Exe + `" serve`, "/F"}
 }
 
+// Installed reports whether start at login is supported here and set up:
+// the systemd user unit exists (Linux), or the "rdl" scheduled task does
+// (Windows). It only looks; it changes nothing.
+func (a *Autostart) Installed() (supported, installed bool) {
+	switch a.GOOS {
+	case "linux":
+		_, err := os.Stat(a.UnitPath())
+		return true, err == nil
+	case "windows":
+		_, err := a.Run("schtasks", "/Query", "/TN", TaskName)
+		return true, err == nil
+	}
+	return false, false
+}
+
 // Install registers the service and returns what to tell the user.
 func (a *Autostart) Install() (string, error) {
 	switch a.GOOS {

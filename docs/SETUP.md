@@ -1,53 +1,61 @@
 # Setting rdl up
 
-Every feature is set up from a **terminal** (Command Prompt / PowerShell on
-Windows) with `rdl` commands. The web UI is for **using** rdl (adding,
-pausing, folders, when-done) and only has a few settings; it can't set up the
-features below yet. A setup page in the UI is planned (see "Not in the UI
-yet" at the end).
+Each feature can be set up in two places:
+- the **Setup** page of the web UI, in a browser **on the PC itself**;
+- a **terminal** (Command Prompt / PowerShell on Windows) with `rdl` commands.
+
+Through a tunnel (your phone, Tailscale, Cloudflare...) the Setup page only
+shows how rdl is set up; see "The at-the-PC rule" below.
 
 Each step takes a minute or two and can be done later; only step 1 is needed
 to start downloading.
 
-| # | What | Command(s) | In the web UI? | Details |
+| # | What | Command(s) | In the web UI (at the PC)? | Details |
 |---|---|---|---|---|
-| 1 | **First run**: config + save folder | `rdl setup` (or `rdl setup D:\Downloads`) | No | [INSTALL.md](INSTALL.md) |
-| 2 | More save folders, blocked folders | `rdl roots add <folder>`, `rdl deny add <folder>`; your file-manager favorites are picked up on their own | Browsing and creating folders: yes. Adding save folders: no | [USAGE.md](USAGE.md) |
-| 3 | **Background service**, start at login | `rdl serve --install` | No | [INSTALL.md](INSTALL.md#autostart) |
+| 1 | **First run**: config + save folder | `rdl setup` (or `rdl setup D:\Downloads`) | No (the web UI needs it first) | [INSTALL.md](INSTALL.md) |
+| 2 | More save folders, blocked folders | `rdl roots add <folder>`, `rdl deny add <folder>`; your file-manager favorites are picked up on their own | **Yes**: Setup → Save folders | [USAGE.md](USAGE.md) |
+| 3 | **Background service**, start at login | `rdl serve --install` | Status and the command to copy | [INSTALL.md](INSTALL.md#autostart) |
 | 4 | **Web UI** on this PC | `rdl config set web.enabled true`, restart the service, then `rdl web open` | — | [USAGE.md](USAGE.md) |
-| 5 | Web UI on your **phone (Tailscale)** | `rdl web password`, then `tailscale serve --bg --https=443 http://127.0.0.1:8765` and `rdl config set web.hosts "[<pc>.<tailnet>.ts.net]"` | No | [TUNNELS.md](TUNNELS.md) |
-| 6 | **Browser extension** | `rdl browser install`, then load the extension zip from the release | No | [BROWSER.md](BROWSER.md) |
-| 7 | **Telegram bot** | make a bot with @BotFather, `rdl telegram setup` (paste token), restart the service, `rdl pair telegram` and send the `/pair` code to the bot | No | [TELEGRAM.md](TELEGRAM.md) |
-| 8 | **AI agents (MCP)** | `rdl mcp --print-config`; Claude Code: `claude mcp add rdl -- <path to rdl> mcp` | No | [MCP.md](MCP.md) |
-| 9 | **Torrents** via qBittorrent / Transmission / aria2 | turn on the client's Web UI / RPC, then `rdl torrent setup` | No | [TORRENTS.md](TORRENTS.md) |
-| 10 | **Faster downloads**: parallel connections, Wi-Fi + Ethernet together | `rdl net list`, `rdl config set segments_per_file 4`, `rdl config set interfaces auto` | No | [NETWORK.md](NETWORK.md) |
-| 11 | Sleep / shut down when done | — | **Yes**: sidebar "When done" or Settings | [USAGE.md](USAGE.md) |
-| 12 | Accent colour | — | **Yes**: Settings | [THEMING.md](THEMING.md) |
+| 5 | Web UI on your **phone (Tailscale)** | `rdl web password`, then `tailscale serve --bg --https=443 http://127.0.0.1:8765` and `rdl config set web.hosts "[<pc>.<tailnet>.ts.net]"` | **Yes**: Setup → Web & phone access (password, host name, the `tailscale serve` command to copy) | [TUNNELS.md](TUNNELS.md) |
+| 6 | **Browser extension** | `rdl browser install`, then load the extension zip from the release | Status and the command to copy | [BROWSER.md](BROWSER.md) |
+| 7 | **Telegram bot** | make a bot with @BotFather, `rdl telegram setup` (paste token), restart the service, `rdl pair telegram` and send the `/pair` code to the bot | **Yes**: Setup → Telegram (token, pairing code, paired accounts) | [TELEGRAM.md](TELEGRAM.md) |
+| 8 | **AI agents (MCP)** | `rdl mcp --print-config`; Claude Code: `claude mcp add rdl -- <path to rdl> mcp` | **Yes**: Setup → AI agents (copy the snippet) | [MCP.md](MCP.md) |
+| 9 | **Torrents** via qBittorrent / Transmission / aria2 | turn on the client's Web UI / RPC, then `rdl torrent setup` | **Yes**: Setup → Torrents (with Test connection) | [TORRENTS.md](TORRENTS.md) |
+| 10 | **Faster downloads**: parallel connections, Wi-Fi + Ethernet together | `rdl net list`, `rdl config set segments_per_file 4`, `rdl config set interfaces auto` | **Yes**: Setup → Faster downloads | [NETWORK.md](NETWORK.md) |
+| 11 | Sleep / shut down when done | — | **Yes**: sidebar "When done" or Settings (also through a tunnel) | [USAGE.md](USAGE.md) |
+| 12 | Accent colour | — | **Yes**: Settings (also through a tunnel) | [THEMING.md](THEMING.md) |
 
-Settings changed with `rdl config set` need a service restart
-(`rdl serve --stop`, then `rdl serve`, or `systemctl --user restart rdl`),
-except the web password and Telegram pairing, which work at once.
-`rdl config show` prints the whole config; [CONFIG.md](CONFIG.md) lists every
-key.
+Most settings need a service restart (`rdl serve --stop`, then `rdl serve`,
+or `systemctl --user restart rdl`); the Setup page shows a notice when one is
+due. The web password and Telegram pairing work at once. `rdl config show`
+prints the whole config; [CONFIG.md](CONFIG.md) lists every key.
 
-## Why setup isn't in the UI yet
+## The at-the-PC rule
 
-Most of these steps handle secrets (bot token, torrent password, web
-password) or change the PC (autostart, browser registration). The web UI can
-be opened from a phone through a tunnel, so those actions were kept to the
-terminal at the PC, where only the owner is. A UI setup page has to keep that
-rule: owner only, and secrets typed in, never shown back.
+Most setup steps handle secrets (bot token, torrent password, web password)
+or decide where files may be written. So:
 
-## Not in the UI yet
+- **At the PC** (a browser on this computer, at `localhost` /
+  `127.0.0.1`): every Setup section can be changed.
+- **Anywhere else** (a tunnel, a proxy, another device, Telegram, an AI
+  agent, the browser extension): the Setup page shows only yes/no states and
+  counts, with "Change this at the PC". No folders, host names or accounts
+  are shown.
 
-Planned for a Settings → Setup page (owner only):
-- status of each feature at a glance (on/off, connected, paired accounts);
-- Telegram: paste token, show a pairing code, list and remove paired accounts;
-- torrent client: pick client, address, password, "test connection";
-- network: segments per file, which adapters to use;
-- save folders: add and remove;
-- web password and the Tailscale host name;
-- MCP: copy the config snippet.
+The server decides this **for every request**, not the page. Even if someone
+signed in through a tunnel sends the exact request the page would send, rdl
+refuses it with "This setting can only be changed at the PC" and writes the
+attempt to the audit log. Secrets are typed into password fields, sent once,
+stored exactly as the CLI stores them, and never shown back. See
+[THREATS.md](THREATS.md#web-ui-internalwebui-task-04) and
+[tasks/10-setup-page](tasks/10-setup-page/).
 
-Autostart and browser registration stay in the terminal (`rdl serve
---install`, `rdl browser install`) because they write to the OS.
+**Use HTTP-mode tunnels only.** rdl tells "at the PC" from "remote" by the
+headers an HTTP tunnel adds (Tailscale serve, cloudflared, ngrok http all
+add them). A TCP-mode forward adds none, so anything arriving through it
+looks local and gets every setting: `ssh -L`/`ssh -R`, `socat`,
+`tailscale serve --tcp`, `ngrok tcp`. Don't expose rdl's web port that way;
+anyone who reaches it and knows the web password can change settings.
+
+Start at login and browser registration change the operating system, so the
+page shows their state and the command to run in a terminal.

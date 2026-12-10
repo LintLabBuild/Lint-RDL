@@ -201,9 +201,9 @@ curl --unix-socket ~/.local/state/rdl/rdl.sock -H "Authorization: Bearer $(cat ~
 `rdl serve` also serves a browser UI when `web.enabled` is true.
 
 - **Layout.** On a computer, a sidebar on the left: **Downloads** (the
-  queue, with a count), **Finished** (with a count), **Folders**, the live
-  status and Settings. On a phone: a small top bar, a bottom bar (Downloads,
-  Folders, Settings), and Queue and Finished stacked; tap a section's title
+  queue, with a count), **Finished** (with a count), **Folders**, **Setup**,
+  the live status and Settings. On a phone: a small top bar, a bottom bar
+  (Downloads, Folders, Setup, Settings), and Queue and Finished stacked; tap a section's title
   to fold it away (remembered in that browser).
 - **Adding a link.** Paste it in the link bar at the top and press
   **Check**: rdl shows what the link is first (type, size, resumable,
@@ -227,6 +227,12 @@ curl --unix-socket ~/.local/state/rdl/rdl.sock -H "Authorization: Bearer $(cat ~
   full path on hover); when too long, whole folders are dropped from the
   start (`… › Games › Mods`).
 - **Folders**: the save folders with parent marking, and free space.
+- **Setup**: web password and Tailscale name, Telegram (token, pairing code,
+  paired accounts), torrent client (Test connection), faster downloads,
+  save and blocked folders, MCP snippets, start at login and browser
+  extension status. Editable **only in a browser on the PC**; through a
+  tunnel it shows the state read-only, and the server refuses changes (see
+  [SETUP.md](SETUP.md#the-at-the-pc-rule)).
 - **Colours**: Settings → Accent colour (follows your system's accent, or
   pick one; stored in that browser). To change the look for everyone, edit
   `internal/webui/static/theme.css` and rebuild: see [THEMING.md](THEMING.md).
@@ -260,12 +266,35 @@ through a tunnel or proxy while no password is set. Only the host names in
 own `Origin` and a per-session CSRF token; the session cookie is `HttpOnly`,
 `SameSite=Strict` and `Secure` over HTTPS. Strict CSP, no inline code, no
 third-party anything: all files are inside the binary. The web UI can't stop
-the service, change the config or show or open downloaded files. Reaching it
+the service or show or open downloaded files, and changes settings only from
+a browser on the PC itself. Reaching it
 from your phone: [TUNNELS.md](TUNNELS.md).
 
 The browser uses the same API as the socket (`/v1/command`, `/v1/events`,
 `/v1/health`) as the identity `web:owner`, with the session cookie instead of
-the token.
+the token. `GET /session` also says `at_pc` (decided for that request).
+
+**The `setup` command** (owner only; what the Setup page sends). Every
+action but `status` runs only at the PC: the CLI, or a web request from this
+PC's own browser. From anywhere else it answers "This setting can only be
+changed at the PC" and the attempt is audited. Secrets go in flags and are
+never shown back or logged.
+
+| `setup <action>` | Arguments / flags |
+|---|---|
+| `status` | one object: each feature's state (set / not set, never a secret); stripped to yes/no and counts away from the PC |
+| `web-password`, `web-password-clear` | flag `password` (at least 10 characters) |
+| `web-hosts` | host names (none clears `web.hosts`) |
+| `telegram-token`, `telegram-disable` | flag `token` |
+| `telegram-pair` | flag `role` = `user` or `owner`; the code is in the result's data |
+| `telegram-unpair` | Telegram user id, or `all` |
+| `torrent-test`, `torrent-save`, `torrent-disable` | flags `client`, `url`, `user`, `password` (`keep-password=yes` reuses the stored one) |
+| `roots-add`, `roots-remove`, `deny-add`, `deny-remove` | a full folder path |
+| `segments` | 1..16 |
+| `interfaces` | `off`, `auto` or adapter names |
+
+Most of these apply after a service restart; `setup status` says
+`restart_needed`.
 
 ## Browser extension
 
