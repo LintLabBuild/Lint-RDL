@@ -319,6 +319,8 @@ button:focus-visible, .choice:focus-within, .swatch:focus-within { outline: 2px 
 .pill.done { color: var(--pill-green-fg); background: var(--pill-green-bg); }
 .pill.failed { color: var(--pill-red-fg); background: var(--pill-red-bg); }
 .pill.paused, .pill.paused-disk, .pill.paused-nodir, .pill.retrying { color: var(--pill-amber-fg); background: var(--pill-amber-bg); }
+.pill.missing { color: var(--pill-red-fg); background: var(--pill-red-bg); }
+.pill.missing::before { display: none; }
 .pill.verifying { color: var(--pill-purple-fg); background: var(--pill-purple-bg); }
 
 /* Progress bar. Downloading: diagonal stripes move along the fill.
@@ -437,6 +439,7 @@ button:focus-visible, .choice:focus-within, .swatch:focus-within { outline: 2px 
   max-width: min(560px, calc(100vw - 24px));
   background: var(--toast-bg); color: var(--toast-fg); border-radius: var(--radius-sm);
   padding: 9px 14px; font-size: .9rem; box-shadow: var(--shadow-lg);
+  white-space: normal; overflow-wrap: anywhere; word-break: break-word; max-height: 40vh; overflow-y: auto;
   animation: toast-in var(--dur) var(--ease-out);
 }
 .toast.error { background: var(--danger); color: var(--on-danger); }

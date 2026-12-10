@@ -35,7 +35,7 @@ func moveError(err error) error {
 		return fmt.Errorf("rdl can't move files to another drive yet; copy it yourself: %w", err)
 	}
 	if errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("the finished file is gone (moved or deleted meanwhile?): %w", err)
+		return fmt.Errorf("the file is no longer there (moved or deleted); clear it from the list: %w", err)
 	}
 	return fmt.Errorf("could not move the file (in use?): %w", err)
 }
@@ -79,7 +79,7 @@ func (m *Manager) Move(id, dir, reason string) (JobView, error) {
 	}
 	fi, err := os.Lstat(src)
 	if err != nil {
-		return JobView{}, fmt.Errorf("the finished file is gone: %w", err)
+		return JobView{}, errors.New("the file is no longer there (moved or deleted); clear it from the list")
 	}
 	if !fi.Mode().IsRegular() {
 		return JobView{}, fmt.Errorf("%s is not a plain file", src)

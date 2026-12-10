@@ -62,7 +62,7 @@ func TestMoveErrorMessages(t *testing.T) {
 		want string
 	}{
 		{&os.LinkError{Op: "rename", Old: "a", New: "b", Err: cross}, "another drive"},
-		{&os.LinkError{Op: "rename", Old: "a", New: "b", Err: fs.ErrNotExist}, "gone"},
+		{&os.LinkError{Op: "rename", Old: "a", New: "b", Err: fs.ErrNotExist}, "no longer there"},
 		{&os.LinkError{Op: "rename", Old: "a", New: "b", Err: fs.ErrPermission}, "in use"},
 	} {
 		if got := moveError(c.err); !strings.Contains(got.Error(), c.want) || !errors.Is(got, c.err) {
