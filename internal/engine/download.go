@@ -263,7 +263,7 @@ func (m *Manager) attempt(ctx context.Context, jr *jobRun) error {
 	if err != nil {
 		return retryErr("%v", err)
 	}
-	release, err := m.hostSlot(ctx, hostOf(j.URL))
+	release, err := m.hostSlot(ctx, jr, hostOf(j.URL))
 	if err != nil {
 		return err
 	}

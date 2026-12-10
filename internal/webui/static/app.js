@@ -692,6 +692,7 @@
       else if (j.torrent_state && j.torrent_state !== 'downloading') rate.push(j.torrent_state);
       rate.push((j.peers || 0) + (j.peers === 1 ? ' peer' : ' peers'));
     }
+    if (st === 'running' && j.host_wait) rate.push('waiting for a free connection to the site');
     if (st === 'running' && j.speed > 0) rate.push(bytes(j.speed) + '/s');
     if (st === 'running' && j.eta > 0) rate.push(duration(j.eta) + ' left');
     if (st === 'retrying' && j.next_retry) {

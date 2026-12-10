@@ -488,7 +488,7 @@ func (d *Dispatcher) run(ctx context.Context, name string, c Command) Result {
 	case "disk":
 		var rows []DiskRow
 		var lines []string
-		for _, r := range d.Paths.Roots {
+		for _, r := range d.Paths.RootList() {
 			info, err := policy.StatDisk(r)
 			if err != nil {
 				continue

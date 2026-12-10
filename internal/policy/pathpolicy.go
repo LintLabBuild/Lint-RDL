@@ -49,6 +49,34 @@ type PathPolicy struct {
 
 	favOnce sync.Once
 	favs    []SaveFolder
+
+	// mu guards Roots and Deny once the policy is shared: SetFolders swaps
+	// them while the service runs, so a save folder added in the web UI
+	// works at once, without a restart. Set the fields directly only
+	// before the policy is shared.
+	mu sync.RWMutex
+}
+
+// SetFolders replaces the save folders and the blocked folders of a
+// running policy.
+func (p *PathPolicy) SetFolders(roots, deny []string) {
+	p.mu.Lock()
+	p.Roots = append([]string(nil), roots...)
+	p.Deny = append([]string(nil), deny...)
+	p.mu.Unlock()
+}
+
+// RootList returns a copy of the configured save folders (default first).
+func (p *PathPolicy) RootList() []string {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return append([]string(nil), p.Roots...)
+}
+
+func (p *PathPolicy) denyList() []string {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return append([]string(nil), p.Deny...)
 }
 
 // SaveFolder is one place a download may be saved: a configured root or a
@@ -118,7 +146,7 @@ func (p *PathPolicy) validFavorites() []SaveFolder {
 // not already inside a root.
 func (p *PathPolicy) SaveFolders() []SaveFolder {
 	var out []SaveFolder
-	for _, r := range p.Roots {
+	for _, r := range p.RootList() {
 		if rr, err := RealPath(r); err == nil {
 			out = append(out, SaveFolder{Path: rr, Label: filepath.Base(rr), Source: "root"})
 		}
@@ -138,7 +166,7 @@ func (p *PathPolicy) SaveFolders() []SaveFolder {
 }
 
 func (p *PathPolicy) inForbidden(real string) bool {
-	for _, list := range [][]string{p.Forbidden, p.Deny} {
+	for _, list := range [][]string{p.Forbidden, p.denyList()} {
 		for _, d := range list {
 			if d != "" && IsWithin(realOrClean(d), real) {
 				return true
@@ -150,10 +178,11 @@ func (p *PathPolicy) inForbidden(real string) bool {
 
 // DefaultRoot returns the first configured root, or "".
 func (p *PathPolicy) DefaultRoot() string {
-	if len(p.Roots) == 0 {
+	roots := p.RootList()
+	if len(roots) == 0 {
 		return ""
 	}
-	return p.Roots[0]
+	return roots[0]
 }
 
 func (p *PathPolicy) maxDepth() int {
@@ -217,8 +246,9 @@ func realOrClean(p string) string {
 // resolvedRoots returns the real paths of all roots that currently exist,
 // plus valid pinned favorites.
 func (p *PathPolicy) resolvedRoots() []string {
-	out := make([]string, 0, len(p.Roots))
-	for _, r := range p.Roots {
+	roots := p.RootList()
+	out := make([]string, 0, len(roots))
+	for _, r := range roots {
 		if rr, err := RealPath(r); err == nil {
 			out = append(out, rr)
 		}
@@ -259,7 +289,7 @@ func (p *PathPolicy) checkReal(real string) (root string, err error) {
 // default root; empty means the default root) into a real, checked path.
 // The folder must already exist: rdl never creates folders silently.
 func (p *PathPolicy) ResolveDir(dir string) (string, error) {
-	if len(p.Roots) == 0 {
+	if len(p.RootList()) == 0 {
 		return "", pathBlocked("no save folders configured (run: rdl roots add <folder>)")
 	}
 	dir = strings.TrimSpace(dir)

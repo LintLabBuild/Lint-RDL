@@ -127,7 +127,7 @@ func serveForeground(ctx context.Context, ew io.Writer) error {
 		return err
 	}
 	defer a.close()
-	if len(a.paths.Roots) == 0 {
+	if len(a.paths.RootList()) == 0 {
 		return errNoRoots
 	}
 	lf := &service.RotatingFile{Path: filepath.Join(sd, service.LogName)}
@@ -269,7 +269,8 @@ func startWeb(a *app, local *api.Server, logf func(string, ...any)) (*webUI, err
 	if err := webui.CheckStart(cfg.Bind, pw.IsSet()); err != nil {
 		return nil, err
 	}
-	sessions := &api.Sessions{}
+	sessions := &api.Sessions{Path: filepath.Join(config.StateDir(), "web-sessions.json")}
+	sessions.Load()
 	wapi := &api.Server{
 		D:       a.disp,
 		Auth:    []api.Authenticator{api.SessionAuth{Store: sessions, Owner: api.WebOwner}},
@@ -296,11 +297,12 @@ func startWeb(a *app, local *api.Server, logf func(string, ...any)) (*webUI, err
 func newSetupRunner(a *app, srv *api.Server) *setup.Runner {
 	exe, _ := rdlPath()
 	return &setup.Runner{
-		Load:       loadConfig,
-		ConfigDir:  config.ConfigDir(),
-		StateDir:   config.StateDir(),
-		Running:    a.cfg,
-		TelegramMe: telegramUsername,
+		Load:         loadConfig,
+		ConfigDir:    config.ConfigDir(),
+		StateDir:     config.StateDir(),
+		Running:      a.cfg,
+		ApplyFolders: a.paths.SetFolders,
+		TelegramMe:   telegramUsername,
 		Pair: func() func(command.Role) (string, time.Time, error) {
 			if srv.Pair == nil {
 				return nil

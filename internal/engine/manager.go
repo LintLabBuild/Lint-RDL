@@ -72,6 +72,10 @@ type Options struct {
 	MaxConnsPerHost int
 	// MinSegment is the smallest range a segment is split into (default 1 MB).
 	MinSegment int64
+	// MaxRequest caps the bytes one range request asks for (default 64 MB).
+	// A connection gives its host slot back after each request and queues
+	// again, so one big file can't keep a host's slots from other jobs.
+	MaxRequest int64
 	// Adapters returns the network adapters to spread connections over
 	// (nil or empty = the OS's normal route). Called at every attempt, so
 	// an adapter that comes back rejoins.
@@ -124,6 +128,9 @@ type JobView struct {
 	// Conns is the number of connections working on it right now
 	// (segmented downloads).
 	Conns int `json:"conns,omitempty"`
+	// HostWait: the job is running but every request of it waits for a
+	// free connection slot on the host (other downloads use them).
+	HostWait bool `json:"host_wait,omitempty"`
 	// CatchingUp > 0 while the ratchet re-reads (and verifies) the part
 	// already saved, without writing it.
 	CatchingUp int64 `json:"catching_up,omitempty"`
@@ -177,6 +184,7 @@ type jobRun struct {
 	written   atomic.Int64
 	catchup   atomic.Int64 // ratchet: bytes re-read so far (not written)
 	conns     atomic.Int32 // segmented: connections working now
+	hostWait  atomic.Int32 // requests waiting for a free slot on the host
 	speed     float64
 	nextRetry time.Time
 	running   bool
@@ -275,6 +283,9 @@ func New(o Options) (*Manager, error) {
 	}
 	if o.MinSegment <= 0 {
 		o.MinSegment = 1 << 20
+	}
+	if o.MaxRequest <= 0 {
+		o.MaxRequest = 64 << 20
 	}
 	if o.TorrentPoll <= 0 {
 		o.TorrentPoll = 3 * time.Second
@@ -572,6 +583,7 @@ func (m *Manager) notifyLocked() {
 func (m *Manager) viewLocked(jr *jobRun) JobView {
 	v := JobView{Job: *jr.job, Downloaded: jr.written.Load(), Speed: jr.speed, NextRetry: jr.nextRetry, CatchingUp: jr.catchup.Load(),
 		Conns: int(jr.conns.Load()), Peers: jr.peers, TorrentState: jr.tstate}
+	v.HostWait = jr.running && jr.hostWait.Load() > 0 && jr.hostWait.Load() >= max(jr.conns.Load(), 1)
 	v.HashState = nil
 	v.TorrentFile = nil
 	if v.Seg != nil {

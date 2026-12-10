@@ -36,6 +36,9 @@ type Runner struct {
 	// Pair makes a Telegram pairing code; nil (or returning nil) while the
 	// bot isn't running.
 	Pair func() func(role command.Role) (string, time.Time, error)
+	// ApplyFolders hands the new save and blocked folders to the running
+	// service so they work at once (nil: a restart is needed).
+	ApplyFolders func(roots, deny []string)
 	// Exe is this rdl's path (MCP snippet).
 	Exe string
 	// NetList lists the network adapters (default netif.List).
@@ -353,8 +356,28 @@ func listAction(which, op string) action {
 		}
 		what := map[string]string{"roots": "Save folder", "deny": "Blocked folder"}[which]
 		verb := map[string]string{"add": "added", "remove": "removed"}[op]
+		if r.applyFolders(cfg) {
+			return ok(what + " " + verb + ": " + val + ". It works now, no restart needed.")
+		}
 		return ok(what + " " + verb + ": " + val + "." + restartNote)
 	}
+}
+
+// applyFolders puts the saved folder lists into the running service and
+// into Running, so the page does not ask for a restart. It reports false
+// when the service can't take them live.
+func (r *Runner) applyFolders(cfg *config.Config) bool {
+	if r.ApplyFolders == nil {
+		return false
+	}
+	pp := cfg.PathPolicy()
+	r.ApplyFolders(pp.Roots, pp.Deny)
+	if r.Running != nil { // r.mu is held: RunSetup runs every action under it
+		cp := *r.Running
+		cp.Roots, cp.Deny, cp.DefaultRoot = cfg.Roots, cfg.Deny, cfg.DefaultRoot
+		r.Running = &cp
+	}
+	return true
 }
 
 // ---- network ----

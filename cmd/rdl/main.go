@@ -506,7 +506,7 @@ func cmdAdd(args []string, w io.Writer) error {
 		return err
 	}
 	defer a.close()
-	if len(a.paths.Roots) == 0 {
+	if len(a.paths.RootList()) == 0 {
 		return errNoRoots
 	}
 	ctx, cancel := signalContext()
@@ -614,7 +614,7 @@ func cmdGet(args []string, w, ew io.Writer) error {
 		return err
 	}
 	defer a.close()
-	if len(a.paths.Roots) == 0 {
+	if len(a.paths.RootList()) == 0 {
 		return errNoRoots
 	}
 	// Tell the user what each link is before downloading anything.

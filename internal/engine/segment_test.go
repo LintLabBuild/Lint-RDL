@@ -708,3 +708,31 @@ func TestSegmentsJournalWrittenIsInOrderPrefix(t *testing.T) {
 	m.Start()
 	checkFile(t, waitDone(t, m, job.ID, 20*time.Second), content)
 }
+
+// Each range request is capped (MaxRequest), so a connection gives its
+// host slot back often; the file is still complete and correct.
+func TestSegmentsRequestsAreCapped(t *testing.T) {
+	content := testserver.Content(1<<20+777, 31)
+	const capB = 100 << 10
+	for _, n := range []int{2, 4} {
+		v, srv, _ := segRunJob(t, testserver.Options{}, content, n, true, func(e *env) { e.opts.MaxRequest = capB })
+		checkFile(t, v, content)
+		count := 0
+		for _, r := range srv.Ranges() {
+			r = strings.TrimPrefix(r, "bytes=")
+			a, b, ok := strings.Cut(r, "-")
+			if !ok || b == "" {
+				continue
+			}
+			x, _ := strconv.ParseInt(a, 10, 64)
+			y, _ := strconv.ParseInt(b, 10, 64)
+			if y-x+1 > capB {
+				t.Errorf("n=%d: request %s is bigger than the cap", n, r)
+			}
+			count++
+		}
+		if count < len(content)/capB {
+			t.Errorf("n=%d: only %d ranged requests", n, count)
+		}
+	}
+}

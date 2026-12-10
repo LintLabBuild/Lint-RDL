@@ -46,7 +46,7 @@ func cmdMCP(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	defer a.close()
-	if len(a.paths.Roots) == 0 {
+	if len(a.paths.RootList()) == 0 {
 		return errNoRoots
 	}
 	// Agents see what remote users would see.
