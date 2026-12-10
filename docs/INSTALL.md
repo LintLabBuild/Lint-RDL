@@ -32,6 +32,12 @@ git tag v0.1.0 && git push origin v0.1.0
 
 Or on GitHub: Releases → "Draft a new release" → type a new tag such as
 `v0.1.0` → Publish. Versions `v0.x` are marked as pre-releases.
+The files are attached by the workflow a few minutes later; don't upload
+anything by hand.
+
+If the workflow failed, fix the cause on `main`, then rebuild the files of
+the existing release: Actions → release → **Run workflow** → enter the tag
+(e.g. `v0.1.1`). No new version needed.
 
 ## Build
 

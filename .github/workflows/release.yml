@@ -3,9 +3,16 @@ name: release
 # when a version tag is pushed, e.g.:
 #   git tag v0.1.0 && git push origin v0.1.0
 # (or GitHub → Releases → "Draft a new release" → new tag v0.1.0).
+# To rebuild the files of a release that already exists, run this workflow
+# by hand (Actions → release → Run workflow) and give its tag.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing tag to build and attach files to, e.g. v0.1.1'
+        required: true
 permissions:
   contents: write
 jobs:
@@ -13,6 +20,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - uses: actions/setup-go@v5
         with:
           go-version: '1.26.x'
@@ -21,7 +30,7 @@ jobs:
       - run: go test -count=1 ./...
       - name: build
         env:
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           set -eu
           ver="${TAG#v}"
@@ -40,13 +49,15 @@ jobs:
               tar -C pkg -czf "out/$name.tar.gz" "$name"
             fi
           done
+          # extension/dist is build output (not in git): make it here.
+          go run ./extension/build
           cp extension/dist/rdl-chrome.zip "out/rdl-${ver}-extension-chrome.zip"
           cp extension/dist/rdl-firefox.zip "out/rdl-${ver}-extension-firefox.zip"
           (cd out && sha256sum * > SHA256SUMS.txt)
       - name: publish
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
           # 0.x versions are marked as pre-releases.
           pre=""; case "$TAG" in v0.*) pre="--prerelease";; esac
