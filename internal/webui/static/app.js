@@ -63,6 +63,11 @@
     chevRight: ['M10 7l5 5-5 5'],
     more: [['circle', { cx: 6, cy: 12, r: 1.2 }], ['circle', { cx: 12, cy: 12, r: 1.2 }], ['circle', { cx: 18, cy: 12, r: 1.2 }]],
     plus: ['M12 5.5v13M5.5 12h13'],
+    copy: [['rect', { x: 9, y: 9, width: 11, height: 11, rx: 2 }], 'M5.5 15H5a1.5 1.5 0 0 1-1.5-1.5V5A1.5 1.5 0 0 1 5 3.5h8.5A1.5 1.5 0 0 1 15 5v.5'],
+    plug: ['M9 3.5v4.5M15 3.5v4.5', 'M6.5 8h11v3a5.5 5.5 0 0 1-11 0z', 'M12 16.5v4'],
+    power: ['M12 3.5v8', 'M7.2 6.6a7 7 0 1 0 9.6 0'],
+    lock: [['rect', { x: 5, y: 10.5, width: 14, height: 10, rx: 2 }], 'M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3'],
+    key: [['circle', { cx: 8, cy: 15, r: 4 }], 'M11 12l8.5-8.5M16.5 6.5l2.5 2.5M14 9l2 2'],
   };
   const icon = (name) => { const s = svg(UI[name], 'i'); s.setAttribute('data-icon', name); return s; };
 
@@ -295,16 +300,18 @@
   }
 
   // ---- views ----
-  const VIEWS = ['downloads', 'finished', 'folders'];
+  const VIEWS = ['downloads', 'finished', 'folders', 'setup'];
   function show(view) {
     if (!VIEWS.includes(view)) view = 'downloads';
     document.body.dataset.view = view;
     for (const t of document.querySelectorAll('.nav-item[data-view]')) {
       if (t.dataset.view === view) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current');
     }
-    $('#view-downloads').hidden = view === 'folders';
+    $('#view-downloads').hidden = view === 'folders' || view === 'setup';
     $('#view-folders').hidden = view !== 'folders';
+    $('#view-setup').hidden = view !== 'setup';
     if (view === 'folders') loadFolders();
+    if (view === 'setup') loadSetup();
     const hash = view === 'downloads' ? '' : '#' + view;
     if (location.hash !== hash) history.replaceState(null, '', hash || '/');
   }
@@ -1048,6 +1055,241 @@
       return h('li', {}, h('span', { class: 'text' }, ell(x.folder, 'name'), h('span', { class: 'path' }, bytes(x.free) + ' free of ' + bytes(x.total)), m));
     });
     fill($('#disks'), ...(disks.length ? disks : [h('li', {}, h('span', { class: 'muted' }, 'No disk information.'))]));
+  }
+
+  // ---- setup view (task 10) ----
+  // The server decides, per request, whether this page is used at the PC
+  // (status.at_pc) and refuses every change from anywhere else. Away from
+  // the PC the page only shows the state; hiding the controls is a
+  // courtesy, not the protection.
+  let pairShown = null;
+  const TORRENT_URLS = { qbittorrent: 'http://127.0.0.1:8080', transmission: 'http://127.0.0.1:9091/transmission/rpc', aria2: 'http://127.0.0.1:6800/jsonrpc' };
+  const pillEl = (text, kind) => h('span', { class: 'pill ' + (kind || '') }, text);
+  const field = (label, input, hint) => h('label', { class: 'field' }, h('span', { class: 'label' }, label), input, hint ? h('span', { class: 'hint' }, hint) : null);
+  const facts = (...pairs) => h('div', { class: 'facts' }, ...pairs.map(([k, v]) => h('span', { class: 'fact' }, k, h('b', {}, String(v)))));
+  const remoteNote = () => h('p', { class: 'setup-remote' }, icon('lock'), 'Change this at the PC.');
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); toast('Copied.'); } catch (e) { toast('Could not copy: select the text and copy it yourself.', true); }
+  }
+  function copyBox(text, what) {
+    return h('div', { class: 'copy-box' }, h('code', { class: 'copy-text' }, text),
+      btn({ act: 'copy', label: 'Copy', icon: 'copy', cls: 'small', tip: 'Copy ' + what + ' to the clipboard.', onclick: () => copyText(text) }));
+  }
+  function setupSec(id, title, pill, ...kids) {
+    return h('section', { class: 'group setup-sec', id: 'setup-' + id },
+      h('h2', { class: 'group-head' }, h('span', { class: 'group-title' }, title), pill),
+      h('div', { class: 'setup-body' }, ...kids));
+  }
+  async function setupAct(action, args, flags) {
+    const r = await cmd('setup', [action, ...(args || [])], flags);
+    toast(r.message, !r.ok);
+    if (r.ok) await loadSetup();
+    return r;
+  }
+  const pw = (id, placeholder, auto) => h('input', { type: 'password', id, placeholder, autocomplete: auto || 'new-password' });
+  const txt = (id, value, placeholder) => h('input', { type: 'text', id, value: value || '', placeholder: placeholder || '', autocomplete: 'off', spellcheck: 'false' });
+
+  function webSec(st, at) {
+    const w = st.web;
+    const kids = [h('p', { class: 'hint' }, 'Use rdl from your phone through a private tunnel such as Tailscale. Tunnels only work once a password is set.')];
+    if (!at) {
+      kids.push(facts(['Password', w.password_set ? 'set' : 'not set'], ['Tunnel names', w.hosts_count]), remoteNote());
+    } else {
+      const p1 = pw('web-pw1', 'At least 10 characters');
+      const p2 = pw('web-pw2', 'The same again');
+      const hosts = txt('web-hosts', (w.hosts || []).join(', '), 'mypc.tail1234.ts.net');
+      kids.push(
+        h('div', { class: 'setup-row' }, field('New web password', p1), field('Again', p2)),
+        h('div', { class: 'row wrap-row' },
+          btn({ act: 'web-password', label: 'Save password', icon: 'key', cls: 'primary', tip: 'Store the password (only a salted hash is kept). It works at once.',
+            onclick: async () => {
+              if (p1.value !== p2.value) { toast('The two passwords differ; nothing changed.', true); return; }
+              const v = p1.value;
+              p1.value = ''; p2.value = '';
+              await setupAct('web-password', [], { password: v });
+            } }),
+          w.password_set ? btn({ act: 'web-password-clear', label: 'Remove password', icon: 'x', cls: 'danger', tip: 'Only this PC can sign in afterwards; tunnels are refused.',
+            onclick: () => setupAct('web-password-clear') }) : null),
+        field('Tailscale host name', hosts, 'Your PC\u2019s name in Tailscale (tailscale serve status shows it). Several: separate with commas.'),
+        h('div', { class: 'row wrap-row' },
+          btn({ act: 'web-hosts', label: 'Save host name', icon: 'check', tip: 'Let rdl answer to this name. Applies after rdl restarts.',
+            onclick: () => setupAct('web-hosts', hosts.value.split(/[\s,]+/).filter(Boolean)) })),
+        h('p', { class: 'label' }, 'Then run this once on the PC'),
+        copyBox(w.tailscale_cmd, 'the tailscale serve command'),
+        h('p', { class: 'hint' }, 'Never use tailscale funnel: it puts the page on the whole internet.'));
+    }
+    return setupSec('web', 'Web & phone access', w.password_set ? pillEl('Password set', 'done') : pillEl('No password'), ...kids);
+  }
+
+  function telegramSec(st, at) {
+    const tg = st.telegram;
+    const pill = tg.running ? pillEl('Running', 'done') : tg.token_set ? pillEl('Restart needed', 'paused') : pillEl('Off');
+    const kids = [h('p', { class: 'hint' }, 'Add downloads by sending links to your own Telegram bot. Make one with @BotFather (/newbot) and paste its token here.')];
+    if (!at) {
+      kids.push(facts(['Bot token', tg.token_set ? 'set' : 'not set'], ['Paired accounts', tg.paired_count]), remoteNote());
+      return setupSec('telegram', 'Telegram', pill, ...kids);
+    }
+    const tok = pw('tg-token', tg.token_set ? 'A token is saved; paste a new one to replace it' : '123456789:AA…', 'off');
+    kids.push(field('Bot token', tok),
+      h('div', { class: 'row wrap-row' },
+        btn({ act: 'telegram-token', label: 'Save token', icon: 'key', cls: 'primary', tip: 'Check the token with Telegram and store it (only your account can read it).',
+          onclick: async () => { const v = tok.value; tok.value = ''; await setupAct('telegram-token', [], { token: v }); } }),
+        tg.token_set ? btn({ act: 'telegram-disable', label: 'Turn off', icon: 'power', cls: 'danger', tip: 'Stop the bot and delete its token. Paired accounts are kept.',
+          onclick: () => setupAct('telegram-disable') }) : null));
+    const role = h('select', { class: 'select', id: 'tg-role', 'aria-label': 'Pair as' }, h('option', { value: 'user' }, 'as a user'), h('option', { value: 'owner' }, 'as the owner'));
+    kids.push(h('p', { class: 'label' }, 'Pair a Telegram account'),
+      h('div', { class: 'row wrap-row' }, role,
+        btn({ act: 'telegram-pair', label: 'Make pairing code', icon: 'plus', disabled: !tg.running,
+          tip: tg.running ? 'A one-time code you send to your bot. It works once, for 5 minutes.' : 'The bot isn\u2019t running yet: save a token, then restart rdl.',
+          onclick: async () => {
+            const r = await cmd('setup', ['telegram-pair'], { role: role.value });
+            if (!r.ok) { toast(r.message, true); return; }
+            pairShown = r.data;
+            loadSetup();
+          } })));
+    if (pairShown && new Date(pairShown.expires) > new Date()) {
+      kids.push(h('div', { class: 'pair-code', id: 'pair-code' },
+        h('p', { class: 'hint' }, 'Send this message to your bot in Telegram:'),
+        h('p', { class: 'pair-cmd' }, pairShown.command),
+        h('div', { class: 'row wrap-row' }, btn({ act: 'copy', label: 'Copy', icon: 'copy', cls: 'small', tip: 'Copy the /pair message.', onclick: () => copyText(pairShown.command) }),
+          h('span', { class: 'hint' }, 'Works once, until ' + new Date(pairShown.expires).toLocaleTimeString() + ', as ' + pairShown.role + '.'))));
+    }
+    const rows = (tg.paired || []).map((u) => h('li', {},
+      h('span', { class: 'text' }, ell(u.name || ('Telegram ' + u.id), 'name'), h('span', { class: 'path' }, 'id ' + u.id + ' · paired ' + new Date(u.paired).toLocaleDateString())),
+      h('span', { class: 'tag' }, u.role),
+      btn({ act: 'unpair', label: 'Remove', icon: 'x', cls: 'small', tip: 'This account can no longer use the bot. It works at once.', onclick: () => setupAct('telegram-unpair', [u.id]) })));
+    kids.push(h('p', { class: 'label' }, 'Paired accounts'),
+      rows.length ? h('ul', { class: 'rows list setup-items' }, ...rows) : h('p', { class: 'hint' }, 'Nobody is paired yet.'));
+    return setupSec('telegram', 'Telegram', pill, ...kids);
+  }
+
+  function torrentSec(st, at) {
+    const t = st.torrent;
+    const pill = !t.enabled ? pillEl('Off') : t.connected ? pillEl('Connected', 'done') : pillEl('Not connected', 'failed');
+    const kids = [h('p', { class: 'hint' }, 'rdl hands magnet links and .torrent files to the torrent client you already run (its Web UI or RPC must be on). You are responsible for what you download.')];
+    if (!at) {
+      kids.push(facts(['Client', t.enabled ? t.name : 'none'], ['Password', t.password_set ? 'set' : 'not set']), remoteNote());
+      return setupSec('torrent', 'Torrents', pill, ...kids);
+    }
+    const client = h('select', { class: 'select', id: 'tor-client' }, ...Object.keys(TORRENT_URLS).map((k) => h('option', { value: k }, { qbittorrent: 'qBittorrent', transmission: 'Transmission', aria2: 'aria2' }[k])));
+    client.value = t.enabled ? t.client : 'qbittorrent';
+    const addr = txt('tor-url', t.enabled ? t.address : '', TORRENT_URLS[client.value]);
+    const user = txt('tor-user', t.user || '', 'empty if none');
+    const pass = pw('tor-pass', t.password_set ? 'Saved; leave empty to keep it' : 'empty if none', 'off');
+    client.addEventListener('change', () => { addr.placeholder = TORRENT_URLS[client.value]; });
+    const flags = () => ({ client: client.value, url: addr.value.trim(), user: user.value.trim(), password: pass.value, 'keep-password': t.password_set && !pass.value ? 'yes' : '' });
+    kids.push(h('div', { class: 'setup-row' }, field('Client', client), field('Address', addr)),
+      h('div', { class: 'setup-row' }, field('User name', user), field(client.value === 'aria2' ? 'RPC secret' : 'Password', pass)),
+      h('div', { class: 'row wrap-row' },
+        btn({ act: 'torrent-test', label: 'Test connection', icon: 'plug', tip: 'Ask the client if it answers with these settings. Nothing is saved.',
+          onclick: async () => { const r = await cmd('setup', ['torrent-test'], flags()); toast(r.message, !r.ok); } }),
+        btn({ act: 'torrent-save', label: 'Save', icon: 'check', cls: 'primary', tip: 'Test the connection, then save (the password in its own file, readable only by you).',
+          onclick: async () => { const f = flags(); pass.value = ''; await setupAct('torrent-save', [], f); } }),
+        t.enabled ? btn({ act: 'torrent-disable', label: 'Turn off', icon: 'power', cls: 'danger', tip: 'Stop sending torrents to the client and delete the stored password.',
+          onclick: () => setupAct('torrent-disable') }) : null));
+    if (t.enabled && !t.connected && t.error) kids.push(h('p', { class: 'warn' }, t.error));
+    return setupSec('torrent', 'Torrents', pill, ...kids);
+  }
+
+  function networkSec(st, at) {
+    const n = st.network;
+    const pill = n.segments_per_file > 1 || n.interfaces !== 'off' ? pillEl('On', 'done') : pillEl('Off');
+    const kids = [h('p', { class: 'hint' }, 'Download one file over several connections at once, and use Wi-Fi and Ethernet together. Some sites limit connections; 4 is a good start.')];
+    if (!at) {
+      kids.push(facts(['Connections per file', n.segments_per_file], ['Network adapters', n.interfaces]), remoteNote());
+      return setupSec('network', 'Faster downloads', pill, ...kids);
+    }
+    const seg = h('select', { class: 'select', id: 'net-segments', 'aria-label': 'Connections per file' }, ...Array.from({ length: 16 }, (_, i) => h('option', { value: i + 1 }, String(i + 1))));
+    seg.value = String(n.segments_per_file);
+    kids.push(h('div', { class: 'row wrap-row' }, h('span', { class: 'label inline' }, 'Connections per file'), seg,
+      btn({ act: 'segments', label: 'Save', icon: 'check', tip: 'Applies after rdl restarts.', onclick: () => setupAct('segments', [seg.value]) })));
+    let mode = n.interfaces || 'off';
+    const radios = [['off', 'Let the system choose (off)'], ['auto', 'Every adapter with internet (auto)'], ['list', 'Only the adapters I tick']].map(([v, label]) =>
+      h('label', { class: 'check' }, h('input', { type: 'radio', name: 'net-mode', value: v, checked: mode === v, onchange: () => { mode = v; syncBoxes(); } }), h('span', {}, label)));
+    const boxes = (n.adapters || []).map((a) => {
+      const notes = [a.addr, a.up ? '' : 'down', a.internet ? '' : 'no internet', a.tunnel ? 'VPN' : '', a.metered ? 'metered' : '', a.used ? 'used by rdl' : ''].filter(Boolean).join(' · ');
+      const cb = h('input', { type: 'checkbox', value: a.name, checked: (n.names || []).includes(a.name) });
+      return h('label', { class: 'check' }, cb, h('span', { class: 'text' }, h('span', {}, a.name), h('span', { class: 'hint' }, notes)));
+    });
+    const boxList = h('div', { class: 'adapters' }, ...(boxes.length ? boxes : [h('p', { class: 'hint' }, 'No network adapters found.')]));
+    function syncBoxes() { for (const cb of boxList.querySelectorAll('input')) cb.disabled = mode !== 'list'; }
+    syncBoxes();
+    kids.push(h('fieldset', { class: 'radios' }, h('legend', { class: 'label' }, 'Network adapters'), ...radios), boxList,
+      h('div', { class: 'row wrap-row' }, btn({ act: 'interfaces', label: 'Save adapters', icon: 'check', tip: 'Applies after rdl restarts. A VPN is only used when you tick it.',
+        onclick: () => {
+          const names = [...boxList.querySelectorAll('input:checked')].map((x) => x.value);
+          if (mode === 'list' && !names.length) { toast('Tick at least one adapter.', true); return; }
+          setupAct('interfaces', mode === 'list' ? names : [mode]);
+        } })));
+    return setupSec('network', 'Faster downloads', pill, ...kids);
+  }
+
+  function folderList(which, paths, addLabel, tip) {
+    const rows = paths.map((p) => h('li', {}, h('span', { class: 'text' }, ell(base(p) || p, 'name'), h('span', { class: 'path' }, ell(p, ''))),
+      btn({ act: which + '-remove', label: 'Remove', icon: 'x', cls: 'small', tip: 'Take it off the list. Nothing on disk is deleted.', onclick: () => setupAct(which + '-remove', [p]) })));
+    const inp = txt(which + '-new', '', which === 'roots' ? 'Full path, e.g. D:\\Downloads or /home/me/Downloads' : 'Full path of a folder rdl must never write to');
+    return [rows.length ? h('ul', { class: 'rows list setup-items' }, ...rows) : h('p', { class: 'hint' }, 'None yet.'),
+      h('div', { class: 'add-row' }, inp, btn({ act: which + '-add', label: addLabel, icon: 'plus', tip, onclick: () => { if (inp.value.trim()) setupAct(which + '-add', [inp.value.trim()]); } }))];
+  }
+
+  function foldersSec(st, at) {
+    const f = st.folders;
+    const kids = [h('p', { class: 'hint' }, 'rdl only saves inside save folders. Blocked folders are never written to, even inside a save folder.')];
+    if (!at) {
+      kids.push(facts(['Save folders', f.roots_count], ['Blocked folders', f.deny_count]), remoteNote());
+    } else {
+      kids.push(h('p', { class: 'label' }, 'Save folders'), ...folderList('roots', f.roots || [], 'Add folder', 'The folder must exist. Applies after rdl restarts.'),
+        h('p', { class: 'label' }, 'Blocked folders'), ...folderList('deny', f.deny || [], 'Block folder', 'rdl never writes here. Applies after rdl restarts.'));
+    }
+    return setupSec('folders', 'Save folders', pillEl(f.roots_count + ' save folder' + (f.roots_count === 1 ? '' : 's'), f.roots_count ? 'done' : 'failed'), ...kids);
+  }
+
+  function mcpSec(st, at) {
+    const kids = [h('p', { class: 'hint' }, 'Let an AI agent (Claude Code, Claude Desktop, other MCP clients) add and watch downloads. Agents can\u2019t change settings or power.')];
+    if (!at || !st.mcp.snippet) kids.push(remoteNote());
+    else {
+      kids.push(h('p', { class: 'label' }, 'Claude Code'), copyBox(st.mcp.claude_add, 'the claude mcp add command'),
+        h('p', { class: 'label' }, 'Other MCP clients (config file)'), copyBox(st.mcp.snippet, 'the MCP config'));
+    }
+    return setupSec('mcp', 'AI agents (MCP)', null, ...kids);
+  }
+
+  function startSec(st) {
+    const a = st.autostart;
+    const b = st.browser;
+    const apill = !a.known ? null : !a.supported ? pillEl('Not supported here') : a.installed ? pillEl('On', 'done') : pillEl('Off');
+    const bpill = !b.known ? null : b.registered ? pillEl('Registered', 'done') : pillEl('Not registered');
+    return setupSec('start', 'Start at login & browser extension', null,
+      h('div', { class: 'setup-line' }, h('span', { class: 'label inline' }, 'Start rdl when you log in'), apill),
+      copyBox(a.command, 'the command'),
+      h('div', { class: 'setup-line' }, h('span', { class: 'label inline' }, 'Browser extension'), bpill),
+      copyBox(b.command, 'the command'),
+      h('p', { class: 'hint' }, 'Run these in a terminal at the PC: they change the system, so the page doesn\u2019t do them. Then load the extension from the release (docs/BROWSER.md).'));
+  }
+
+  async function loadSetup() {
+    const r = await cmd('setup', ['status']);
+    if (!r.ok) {
+      fill($('#setup-top'), h('p', { class: 'warn' }, r.message));
+      fill($('#setup'));
+      return;
+    }
+    const st = r.data;
+    const at = !!st.at_pc;
+    document.body.classList.toggle('remote', !at);
+    const top = [];
+    if (!at) {
+      top.push(h('div', { class: 'setup-banner', id: 'setup-remote-banner' }, icon('lock'),
+        h('div', {}, h('p', { class: 'power-title' }, 'You\u2019re away from the PC'),
+          h('p', { class: 'hint' }, 'This page came through a tunnel or another device, so it shows how rdl is set up but can\u2019t change it. Change settings in a browser on the PC itself.'))));
+    }
+    if (st.restart_needed) {
+      top.push(h('div', { class: 'setup-banner warn-banner', id: 'setup-restart' }, icon('rotate'),
+        h('div', {}, h('p', { class: 'power-title' }, 'Restart rdl to apply your changes'),
+          h('p', { class: 'hint' }, 'Run rdl serve --stop, then rdl serve (or systemctl --user restart rdl). The web password and Telegram pairing work at once.'))));
+    }
+    fill($('#setup-top'), ...top);
+    fill($('#setup'), webSec(st, at), telegramSec(st, at), torrentSec(st, at), networkSec(st, at), foldersSec(st, at), mcpSec(st, at), startSec(st));
   }
 
   // ---- start ----
