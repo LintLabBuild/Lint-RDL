@@ -91,11 +91,3 @@ func cmdUpdate(args []string, w io.Writer) error {
 	fmt.Fprintf(w, "Updated to %s. Start rdl again (`rdl serve`, or the tray icon) to use it.\n", rel.Tag)
 	return nil
 }
-
-// trayUpdate is the Windows tray app part of an update (zero value: nothing
-// to do, on other systems or a portable rdl.exe).
-type trayUpdate struct {
-	newPath string // downloaded, verified setup file (becomes rdl-tray.exe)
-	was     bool   // the tray app was running
-	install bool   // rdl is installed: restart the tray app afterwards
-}

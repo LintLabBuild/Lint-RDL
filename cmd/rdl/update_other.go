@@ -9,6 +9,9 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/update"
 )
 
+// trayUpdate is the Windows tray app part of an update: nothing elsewhere.
+type trayUpdate struct{}
+
 func fetchTray(context.Context, *update.Release, string, io.Writer) (*trayUpdate, error) {
 	return &trayUpdate{}, nil
 }

@@ -11,6 +11,12 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/update"
 )
 
+// trayUpdate is the tray app part of an update.
+type trayUpdate struct {
+	newPath string // downloaded, verified setup file (becomes rdl-tray.exe)
+	install bool   // rdl is installed: restart the tray app afterwards
+}
+
 // fetchTray downloads the new tray app when rdl is installed: the release's
 // one-file setup is the tray app, so it replaces rdl-tray.exe as it is.
 func fetchTray(ctx context.Context, rel *update.Release, dir string, w io.Writer) (*trayUpdate, error) {
@@ -33,7 +39,7 @@ func fetchTray(ctx context.Context, rel *update.Release, dir string, w io.Writer
 
 func (t *trayUpdate) stop() {
 	if t.install {
-		t.was = install.StopTray()
+		install.StopTray()
 	}
 }
 
