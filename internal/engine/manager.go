@@ -521,8 +521,9 @@ func (m *Manager) queue(job *state.Job, r AddRequest) (*state.Job, error) {
 		for _, jr := range m.jobs {
 			same := jr.job.URL == job.URL || (job.InfoHash != "" && jr.job.InfoHash == job.InfoHash)
 			if same && jr.job.State != state.StateCancelled && jr.job.State != state.StateFailed {
+				dupID, dupState := jr.job.ID, jr.job.State // read under the lock
 				m.mu.Unlock()
-				return nil, fmt.Errorf("%w (job %s, %s)", ErrDuplicate, jr.job.ID, jr.job.State)
+				return nil, fmt.Errorf("%w (job %s, %s)", ErrDuplicate, dupID, dupState)
 			}
 		}
 	}
