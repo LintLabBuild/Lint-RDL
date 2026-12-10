@@ -1,4 +1,6 @@
-package telegram
+//go:build windows
+
+package winsec
 
 import (
 	"syscall"

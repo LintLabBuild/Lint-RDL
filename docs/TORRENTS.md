@@ -96,7 +96,10 @@ torrent:
 
 - The **password or RPC secret** is never in `config.yaml` and never logged:
   `rdl torrent setup` stores it in `torrent-secret` (`0600`) in the config
-  folder.
+  folder. On Windows it is also encrypted for your Windows account with
+  DPAPI, so a copy of the file is useless elsewhere (an older plain file
+  still works; save the password again to encrypt it). On Linux and macOS
+  it is only the `0600` file; Secret Service / Keychain are not used yet.
 - **Only the owner at the PC's command line** (directly or through
   `rdl serve`) can add torrents unless `torrent.remote: true`. A local
   `.torrent` file can only be given at the PC, always.

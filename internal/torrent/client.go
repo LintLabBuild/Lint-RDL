@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/lintlabbuild/lint-rdl/internal/state"
+	"github.com/lintlabbuild/lint-rdl/internal/winsec"
 )
 
 // Client kinds (config torrent.client).
@@ -312,7 +313,10 @@ const SecretFile = "torrent-secret"
 func SecretPath(dir string) string { return filepath.Join(dir, SecretFile) }
 
 // SaveSecret stores the client's password or RPC secret in a user-only
-// (0600) file in dir, never in config.yaml.
+// (0600) file in dir, never in config.yaml. On Windows it is also
+// encrypted for the current user with DPAPI. (Linux/macOS: the 0600 file
+// in the config folder; no Secret Service or Keychain yet, see
+// docs/TORRENTS.md.)
 func SaveSecret(dir, secret string) error {
 	if strings.ContainsAny(secret, "\r\n\x00") {
 		return errors.New("the password can't contain line breaks")
@@ -320,7 +324,11 @@ func SaveSecret(dir, secret string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	return state.WriteFileAtomic(SecretPath(dir), []byte(secret+"\n"), 0o600)
+	sealed, err := winsec.Seal(secret)
+	if err != nil {
+		return err
+	}
+	return state.WriteFileAtomic(SecretPath(dir), []byte(sealed+"\n"), 0o600)
 }
 
 // LoadSecret reads the stored secret ("" if none).
@@ -332,7 +340,11 @@ func LoadSecret(dir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimRight(string(b), "\r\n"), nil
+	secret, err := winsec.Open(strings.TrimRight(string(b), "\r\n"))
+	if err != nil {
+		return "", fmt.Errorf("%v; run `rdl torrent setup` again", err)
+	}
+	return secret, nil
 }
 
 // DeleteSecret removes the stored secret (no error if there is none).

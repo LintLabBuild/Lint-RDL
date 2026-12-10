@@ -786,7 +786,7 @@ func TestTokenStorage(t *testing.T) {
 	raw, _ := os.ReadFile(TokenPath(dir))
 	if runtimeWindows {
 		// DPAPI: the file doesn't hold the token in clear.
-		if strings.Contains(string(raw), testToken) || !strings.HasPrefix(string(raw), dpapiPrefix) {
+		if strings.Contains(string(raw), testToken) || !strings.HasPrefix(string(raw), "dpapi:") {
 			t.Fatalf("token file on Windows: %q", raw)
 		}
 	} else if st.Mode().Perm() != 0o600 {

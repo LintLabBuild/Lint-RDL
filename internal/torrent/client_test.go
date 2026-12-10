@@ -305,3 +305,26 @@ func TestTruncateStripsControlAndKeepsRunes(t *testing.T) {
 		t.Errorf("cut inside a character: %q", got)
 	}
 }
+
+func TestSecretStoreRoundTripAndLegacyPlain(t *testing.T) {
+	dir := t.TempDir()
+	if err := SaveSecret(dir, "s3cret pass"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := LoadSecret(dir); err != nil || got != "s3cret pass" {
+		t.Fatalf("%q %v", got, err)
+	}
+	// A plain file from before encryption still loads.
+	if err := os.WriteFile(SecretPath(dir), []byte("old plain\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := LoadSecret(dir); err != nil || got != "old plain" {
+		t.Fatalf("%q %v", got, err)
+	}
+	if err := os.WriteFile(SecretPath(dir), []byte("dpapi:!!!\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadSecret(dir); err == nil {
+		t.Fatal("damaged secret loaded")
+	}
+}
