@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Regenerates every logo asset from assets/brand/logo.png (needs Pillow):
+"""Regenerates the app icon (a drawn download arrow) and the "by Lint" chip
+(from assets/brand/logo.png, the company wordmark). Needs Pillow:
 
     python3 tools/brand/gen.py
 
 Writes assets/brand/icon-*.png + icon.ico, copies the PNGs to internal/brand,
 the web UI, and builds the Windows resource files (.syso) that put the icon
-into rdl.exe and the setup/tray exe. Replace logo.png with a larger or SVG-
-rendered file and re-run to get sharper icons.
+into rdl.exe and the setup/tray exe. Replace logo.png with a larger file and re-run for a sharper chip.
 """
 import io, os, struct, shutil
 from PIL import Image, ImageDraw
@@ -14,19 +14,35 @@ from PIL import Image, ImageDraw
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SIZES = [16, 32, 48, 64, 128, 256]
 BG = (20, 22, 31, 255)
+ACCENT = (0x2f, 0x6f, 0xd6, 255)
 
 logo = Image.open(os.path.join(ROOT, "assets/brand/logo.png")).convert("RGBA")
 
 def tile(n):
-    # Draw big, then shrink: smooth edges at every size.
+    """The app icon: a plain white download arrow on a blue rounded square
+    (original artwork, no third-party logo). Drawn big, then shrunk."""
     S = 1024
+    k = S / 32
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-    ImageDraw.Draw(img).rounded_rectangle([0, 0, S - 1, S - 1], radius=int(S * 0.22), fill=BG)
-    w = int(S * 0.80)
-    h = round(logo.height * w / logo.width)
-    lg = logo.resize((w, h), Image.LANCZOS)
-    img.alpha_composite(lg, ((S - w) // 2, (S - h) // 2))
+    d = ImageDraw.Draw(img)
+    d.rounded_rectangle([0, 0, S - 1, S - 1], radius=int(8 * k), fill=ACCENT)
+    w = int(2.7 * k)
+    segs = [(16, 7, 16, 20), (16, 20, 10.5, 14.5), (16, 20, 21.5, 14.5), (9, 24.5, 23, 24.5)]
+    for x1, y1, x2, y2 in segs:
+        d.line([x1 * k, y1 * k, x2 * k, y2 * k], fill=(255, 255, 255, 255), width=w)
+        for x, y in ((x1, y1), (x2, y2)):
+            r = w / 2
+            d.ellipse([x * k - r, y * k - r, x * k + r, y * k + r], fill=(255, 255, 255, 255))
     return img.resize((n, n), Image.LANCZOS)
+
+def company_chip():
+    """The company (Lint) wordmark on a dark chip, for "by Lint" credits."""
+    H = 96
+    pad = 14
+    img = Image.new("RGBA", (logo.width + 2 * pad, H + 2 * pad), (0, 0, 0, 0))
+    ImageDraw.Draw(img).rounded_rectangle([0, 0, img.width - 1, img.height - 1], radius=22, fill=BG)
+    img.alpha_composite(logo, (pad, pad))
+    return img
 
 def png_bytes(im):
     b = io.BytesIO(); im.save(b, "PNG", optimize=True); return b.getvalue()
@@ -37,6 +53,7 @@ for n, d in icons.items():
     if n in (16, 32, 48, 128):
         shutil.copy(os.path.join(ROOT, f"assets/brand/icon-{n}.png"), os.path.join(ROOT, f"internal/brand/icon-{n}.png"))
 shutil.copy(os.path.join(ROOT, "assets/brand/icon-128.png"), os.path.join(ROOT, "internal/webui/static/icon.png"))
+company_chip().save(os.path.join(ROOT, "internal/webui/static/lint.png"), optimize=True)
 
 ICO_SIZES = [16, 32, 48, 64, 128, 256]
 

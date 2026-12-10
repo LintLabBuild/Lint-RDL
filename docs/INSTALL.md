@@ -13,6 +13,8 @@ Get the newest build from the repository's **Releases** page
 | Mac (Apple chip / Intel) | `rdl-<version>-darwin-arm64.tar.gz` / `darwin-amd64` |
 | Browser extension | `rdl-<version>-extension-chrome.zip` / `-firefox.zip` |
 
+**"This app can't run on your PC"?** You picked the wrong chip: `windows-arm64` only runs on ARM PCs (Copilot+, Snapdragon). Almost every PC needs `windows-amd64`.
+
 **Windows:** double-click `rdl-setup-<version>-windows-amd64.exe` (answer
 Yes). Or run the program-only file with `install`, e.g.
 `.\rdl-<version>-windows-amd64.exe install` in PowerShell. That copies rdl to

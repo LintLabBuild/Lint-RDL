@@ -88,6 +88,8 @@ hr { border: 0; border-top: 1px solid var(--border); margin: var(--space-4) 0; }
 .badge.bump { animation: bump var(--dur-slow) var(--ease-out); }
 @keyframes bump { 40% { transform: scale(1.25); } }
 .side-foot { margin-top: auto; display: grid; gap: 2px; }
+.byline { display: flex; align-items: center; gap: 6px; margin: var(--space-2) var(--space-2) 0; font-size: .75rem; color: var(--text-faint); }
+.byline img { height: 18px; width: auto; display: block; }
 
 /* ---- power: "when done" control and the countdown banner ---- */
 .side-when { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 10px; font-size: .86rem; color: var(--text-muted); min-width: 0; }
