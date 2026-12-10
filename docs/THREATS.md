@@ -76,6 +76,8 @@ suggests it next time.
 
 ## Favorite folders (`internal/favorites`, `PathPolicy.validFavorites`)
 
+The Setup **Browse…** list (`setup browse`) shows folder names anywhere on the PC, so it is an at-the-PC-only setup action: a phone or tunnel is refused (`TestAtPCActionsRefusedRemotely`), and it never lists files.
+
 Pinned folders become save folders without the owner typing `rdl roots add`.
 That is acceptable because pinning happens at the PC, by the owner. Still:
 

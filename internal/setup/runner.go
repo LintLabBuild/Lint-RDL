@@ -76,6 +76,7 @@ func init() {
 		"torrent-test":       (*Runner).torrentTest,
 		"torrent-save":       (*Runner).torrentSave,
 		"torrent-disable":    (*Runner).torrentDisable,
+		"browse":             func(r *Runner, ctx context.Context, c command.Command) command.Result { return r.browse(ctx, c) },
 		"roots-add":          listAction("roots", "add"),
 		"roots-remove":       listAction("roots", "remove"),
 		"deny-add":           listAction("deny", "add"),

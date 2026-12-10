@@ -1010,7 +1010,7 @@
         h('button', { type: 'button', title: s.path, onclick: () => { b.stack = b.stack.slice(0, i + 1); loadBrowse(); } }, s.name)]));
     const items = b.kids.map((k) => h('li', {}, h('button', { type: 'button', title: k.path, onclick: () => { b.stack.push({ name: k.name, path: k.path }); loadBrowse(); } },
       folderIcon(), ell(k.name), k.hint ? ell(k.hint, 'muted small') : null)));
-    if (!items.length) items.push(h('li', { class: 'empty-row' }, cur ? 'No subfolders here yet. Use “New folder” or save here.' : 'No save folders. Add one at the PC: rdl roots add <folder>'));
+    if (!items.length) items.push(h('li', { class: 'empty-row' }, cur ? 'No subfolders here yet. Use “New folder” or save here.' : 'No save folders. Add one in Setup → Save folders (Browse…) at the PC, or: rdl roots add <folder>'));
 
     const body = [crumbs, b.stack.length && !b.opts.start ? null : (cur ? h('p', { class: 'muted small' }, 'Newest first') : null), h('ul', { class: 'browse' }, ...items)];
     if (cur && b.mkdir) {
@@ -1045,6 +1045,7 @@
       acts.push(btn({ act: 'pick', label: b.opts.action || 'Choose', icon: 'check', cls: 'primary', tip: 'Use the folder shown here.',
         onclick: () => { $('#picker-dialog').close(); b.opts.onPick(cur.path); } }));
     }
+    if (!cur && !b.opts.start) body.push(h('p', { class: 'muted small' }, 'Want a folder or drive that isn\u2019t listed? ', h('a', { href: '#setup', onclick: () => { $('#picker-dialog').close(); show('setup'); } }, 'Add it in Setup → Save folders (Browse…)'), ' at the PC.'));
     body.push(h('div', { class: 'picker-actions' }, cur ? h('span', { class: 'muted small path-wrap' }, pathEl(cur.path)) : h('span', { class: 'muted small' }, 'Pick a save folder'), h('div', { class: 'row wrap-row' }, ...acts)));
     fill($('#picker-body'), ...body);
   }
@@ -1064,7 +1065,7 @@
         btn({ act: 'unmark', label: 'Unmark', icon: 'x', cls: 'small', tip: 'Stop treating this folder as a parent. Nothing is deleted.',
           onclick: async () => { const r = await cmd('parent', ['remove', pp]); toast(r.message, !r.ok); loadFolders(); } })));
     }
-    if (!rows.length) rows.push(h('li', {}, h('span', { class: 'muted' }, 'No save folders yet. Add one at the PC: rdl roots add <folder>')));
+    if (!rows.length) rows.push(h('li', {}, h('span', { class: 'muted' }, 'No save folders yet. Add one in Setup → Save folders (Browse…) at the PC, or: rdl roots add <folder>')));
     fill($('#folders'), ...rows);
     const disks = (d.ok ? d.data || [] : []).map((x) => {
       const used = x.total ? 1 - x.free / x.total : 0;
@@ -1246,8 +1247,56 @@
     const rows = paths.map((p) => h('li', {}, h('span', { class: 'text' }, ell(base(p) || p, 'name'), h('span', { class: 'path' }, ell(p, ''))),
       btn({ act: which + '-remove', label: 'Remove', icon: 'x', cls: 'small', tip: 'Take it off the list. Nothing on disk is deleted.', onclick: () => setupAct(which + '-remove', [p]) })));
     const inp = txt(which + '-new', '', which === 'roots' ? 'Full path, e.g. D:\\Downloads or /home/me/Downloads' : 'Full path of a folder rdl must never write to');
+    const pick = btn({ act: which + '-browse', label: 'Browse…', icon: 'folderOpen', tip: 'Look through this PC\u2019s drives and folders and pick one.',
+      onclick: () => openSystemBrowse({ title: which === 'roots' ? 'Pick a save folder' : 'Pick a folder to block', action: addLabel,
+        onPick: (path) => setupAct(which + '-add', [path]) }) });
     return [rows.length ? h('ul', { class: 'rows list setup-items' }, ...rows) : h('p', { class: 'hint' }, 'None yet.'),
-      h('div', { class: 'add-row' }, inp, btn({ act: which + '-add', label: addLabel, icon: 'plus', tip, onclick: () => { if (inp.value.trim()) setupAct(which + '-add', [inp.value.trim()]); } }))];
+      h('div', { class: 'add-row' }, inp, pick, btn({ act: which + '-add', label: addLabel, icon: 'plus', tip, onclick: () => { if (inp.value.trim()) setupAct(which + '-add', [inp.value.trim()]); } }))];
+  }
+
+  // Browse every drive and folder on this PC. The server only answers this
+  // at the PC itself (like every setup change), so a phone or tunnel never
+  // gets here: it has no Setup buttons and the server refuses the call.
+  let sysBrowse = null; // {opts, path, parent, up, dirs, mkdir}
+  async function openSystemBrowse(opts) {
+    const dlg = $('#picker-dialog');
+    $('#picker-title').textContent = opts.title;
+    sysBrowse = { opts, path: '', parent: '', up: false, dirs: [], mkdir: false };
+    if (!dlg.open) dlg.showModal();
+    await loadSystemBrowse('');
+  }
+
+  async function loadSystemBrowse(path, newName) {
+    const r = await cmd('setup', ['browse', path], newName ? { new: newName } : {});
+    if (!r.ok || !r.data) { toast(r.message || 'Can\u2019t open that folder.', true); if (!sysBrowse.dirs.length && !sysBrowse.path) fill($('#picker-body')); else renderSystemBrowse(); return; }
+    Object.assign(sysBrowse, { path: r.data.path || '', parent: r.data.parent || '', up: !!r.data.up, dirs: r.data.dirs || [], mkdir: false });
+    renderSystemBrowse();
+  }
+
+  function renderSystemBrowse() {
+    const b = sysBrowse;
+    const items = b.dirs.map((d) => h('li', {}, h('button', { type: 'button', title: d.path, onclick: () => loadSystemBrowse(d.path) }, folderIcon(), ell(d.name))));
+    if (!items.length) items.push(h('li', { class: 'empty-row' }, b.path ? 'No subfolders here. Use “New folder” or choose this one.' : 'No drives found.'));
+    const body = [h('ul', { class: 'browse' }, ...items)];
+    const top = [];
+    if (b.path) top.push(btn({ act: 'up', label: b.parent ? 'Up' : 'All drives', icon: 'folderOpen', cls: 'small', tip: 'Go one level up.',
+      onclick: () => loadSystemBrowse(b.parent) }));
+    if (b.path && b.mkdir) {
+      const inp = h('input', { type: 'text', placeholder: 'New folder name', 'aria-label': 'New folder name', maxlength: 120 });
+      const make = () => { const n = inp.value.trim(); if (n) loadSystemBrowse(b.path, n); };
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); make(); } });
+      body.push(h('div', { class: 'row' }, inp, btn({ act: 'create', label: 'Create', icon: 'plus', tip: 'Create this folder here and open it.', onclick: make })));
+      setTimeout(() => inp.focus(), 0);
+    }
+    const acts = [];
+    if (b.path) {
+      acts.push(btn({ act: 'mkdir', label: 'New folder', icon: 'folderPlus', tip: 'Make a new folder inside this one.', onclick: () => { b.mkdir = !b.mkdir; renderSystemBrowse(); } }));
+      acts.push(btn({ act: 'pick', label: b.opts.action || 'Choose', icon: 'check', cls: 'primary', tip: 'Use the folder shown here.',
+        onclick: () => { $('#picker-dialog').close(); b.opts.onPick(b.path); } }));
+    }
+    body.unshift(h('nav', { class: 'crumbs', 'aria-label': 'Folder path' }, ...top, h('span', { class: 'muted small path-wrap' }, b.path ? pathEl(b.path) : 'This PC: pick a drive')));
+    body.push(h('div', { class: 'picker-actions' }, h('span', { class: 'muted small' }, 'Only you, at this PC, can browse here.'), h('div', { class: 'row wrap-row' }, ...acts)));
+    fill($('#picker-body'), ...body);
   }
 
   function foldersSec(st, at) {
