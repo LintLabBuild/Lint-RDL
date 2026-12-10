@@ -44,7 +44,12 @@ Only the rdl extension may talk to rdl: Chrome-type manifests list its ID,
 with another ID (for example a store copy) is added with
 `rdl browser install --extension-id <id>`.
 
-### 2. Build the extension
+### 2. Get the extension
+
+Download `rdl-<version>-extension-chrome.zip` (or `-firefox.zip`) from the
+[Releases page](https://github.com/LintLabBuild/Lint-RDL/releases) and unzip
+it; below, `extension/dist/chrome` means that unzipped folder. Or build it
+from the source:
 
 ```sh
 go run ./extension/build

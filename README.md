@@ -44,6 +44,16 @@ rest**, and that I can trust with a 30 GB file on a bad connection.
 | **Sleep or shut down when done** | Start a big model set at night, set **When done: Shut down** (web UI, Telegram `/whendone`, or `rdl when-done shutdown`), and the PC sleeps, hibernates or shuts down once every download is finished. A countdown (60 s) with a big Cancel button comes first, on every screen and in Telegram. Owner only. [Screenshots](docs/tasks/09-power/) |
 | **Same on Windows and Linux** | One small binary with no dependencies. Keeps the PC awake while downloading. |
 
+## Download
+
+Windows, Linux and macOS builds and the browser extension are on the
+[Releases page](https://github.com/LintLabBuild/Lint-RDL/releases). Which
+file to pick: [docs/INSTALL.md](docs/INSTALL.md#download). Setting up the web
+UI, phone access, Telegram, MCP, torrents and more:
+[docs/SETUP.md](docs/SETUP.md).
+
+Found a bug? [Report it](https://github.com/LintLabBuild/Lint-RDL/issues/new/choose).
+
 ## Quick start
 
 ```sh
@@ -86,13 +96,16 @@ for piracy:
 |---|---|
 | Core: engine, probe, CLI, safety policies, Git, favorites, inspection | ✅ done |
 | Background service with a local API (`rdl serve`), start at login | ✅ done |
-| Web UI served by the service, phone access over Tailscale | 🔎 in review |
-| Sleep / hibernate / shut down when done | 🔎 in review |
-| Browser extension: send downloads from Chrome, Edge, Brave or Firefox to rdl | 🔎 in review ([#1](https://github.com/LintLabBuild/Lint-RDL/issues/1)) |
-| Faster downloads: parallel connections, Wi-Fi + Ethernet + hotspot together ([NETWORK.md](docs/NETWORK.md)) | 🔎 in review ([#2](https://github.com/LintLabBuild/Lint-RDL/issues/2)); mirrors later |
-| Bring your own torrent client (qBittorrent, Transmission, aria2; [TORRENTS.md](docs/TORRENTS.md)) | 🔎 in review ([#4](https://github.com/LintLabBuild/Lint-RDL/issues/4)); Deluge later |
-| AI agents via MCP (`rdl mcp`) | [#9](https://github.com/LintLabBuild/Lint-RDL/issues/9) |
-| Telegram bot | 🔎 in review |
+| Web UI served by the service, phone access over Tailscale | ✅ done |
+| Sleep / hibernate / shut down when done | ✅ done; real power actions to test on a PC |
+| Browser extension: send downloads from Chrome, Edge, Brave or Firefox to rdl | ✅ done ([#1](https://github.com/LintLabBuild/Lint-RDL/issues/1)) |
+| Faster downloads: parallel connections, Wi-Fi + Ethernet + hotspot together ([NETWORK.md](docs/NETWORK.md)) | ✅ done, multi-network to test on a PC ([#2](https://github.com/LintLabBuild/Lint-RDL/issues/2)); mirrors later |
+| Bring your own torrent client (qBittorrent, Transmission, aria2; [TORRENTS.md](docs/TORRENTS.md)) | ✅ done, to test with real clients ([#4](https://github.com/LintLabBuild/Lint-RDL/issues/4)); Deluge later |
+| AI agents via MCP (`rdl mcp`, [MCP.md](docs/MCP.md)) | ✅ done |
+| Telegram bot ([TELEGRAM.md](docs/TELEGRAM.md)) | ✅ done |
+| Releases for Windows, Linux, macOS | ✅ v0.1.0 (unsigned pre-release) |
+| Set everything up from the web UI ([SETUP.md](docs/SETUP.md#not-in-the-ui-yet)) | planned |
+| Signed binaries, desktop app with tray | planned |
 | More chat apps (Discord, Slack, Matrix) | planned |
 
 Missing something? [Suggest a feature](https://github.com/LintLabBuild/Lint-RDL/issues/new/choose).
@@ -110,6 +123,7 @@ go test -race ./...
 ## Docs
 
 [Install](docs/INSTALL.md) ·
+[Setup](docs/SETUP.md) ·
 [Usage](docs/USAGE.md) ·
 [Config](docs/CONFIG.md) ·
 [Security model](docs/THREATS.md) ·

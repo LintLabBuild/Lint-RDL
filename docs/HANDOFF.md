@@ -61,6 +61,10 @@ proves it), `docs/USAGE.md`, `docs/CONFIG.md`.
 
 ## Step 1 on the PC: verify what was never run
 
+No Go needed to just try it: download the build for your PC from the
+[Releases page](https://github.com/LintLabBuild/Lint-RDL/releases) and follow
+[SETUP.md](SETUP.md). To run the tests as well:
+
 ```sh
 git clone https://github.com/LintLabBuild/Lint-RDL && cd Lint-RDL
 go version                      # needs 1.24+
