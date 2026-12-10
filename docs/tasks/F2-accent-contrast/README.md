@@ -1,5 +1,5 @@
 # F2 · Fix: accent-coloured text was hard to read
-**Status:** 🔄 in review · **Issue:** — · **PR:** (this PR)
+**Status:** ✅ merged · **Issue:** — · **PR:** [#23](https://github.com/LintLabBuild/Lint-RDL/pull/23)
 
 ## Goal
 Text drawn in the accent colour must be readable with any accent: the system
