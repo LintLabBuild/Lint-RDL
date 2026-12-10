@@ -324,6 +324,10 @@ func Install(o Options, w io.Writer) error {
 // Uninstall stops rdl and removes what Install added. Your settings,
 // downloads and unfinished downloads are not touched.
 func Uninstall(w io.Writer) error {
+	if !fileExists(exePath("rdl.exe")) && !Autostart() && !fileExists(startMenuLink()) {
+		fmt.Fprintln(w, "rdl was not installed with `rdl install`; nothing to remove.")
+		return nil
+	}
 	if tray.CloseRunning() {
 		fmt.Fprintln(w, "Closed the tray app.")
 	}
