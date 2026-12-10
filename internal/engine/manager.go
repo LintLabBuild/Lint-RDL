@@ -557,8 +557,9 @@ func (m *Manager) queue(job *state.Job, r AddRequest) (*state.Job, error) {
 				continue
 			}
 			if same && jr.job.State != state.StateCancelled && jr.job.State != state.StateFailed {
+				dupID, dupState := jr.job.ID, jr.job.State // read under the lock
 				m.mu.Unlock()
-				return nil, fmt.Errorf("%w (job %s, %s)", ErrDuplicate, jr.job.ID, jr.job.State)
+				return nil, fmt.Errorf("%w (job %s, %s)", ErrDuplicate, dupID, dupState)
 			}
 		}
 	}
@@ -692,6 +693,9 @@ func (m *Manager) setState(jr *jobRun, s state.JobState, msg string) {
 
 // ReleaseAwake lets the PC sleep right now (a power action is about to
 // run), even while jobs run.
+// KeepingAwake reports whether a job currently holds keep-awake.
+func (m *Manager) KeepingAwake() bool { return m.awake.Held() }
+
 func (m *Manager) ReleaseAwake() { m.awake.ReleaseAll() }
 
 // List returns all jobs, oldest first.
@@ -959,7 +963,9 @@ func (m *Manager) runLoop(ctx context.Context, jr *jobRun, gen int) {
 				return
 			}
 		}
-		m.awake.Acquire()
+		if kind != "torrent" { // a torrent job holds keep-awake only while bytes move
+			m.awake.Acquire()
+		}
 		m.setState(jr, state.StateRunning, "")
 		before := jr.written.Load()
 		var err error
@@ -972,8 +978,8 @@ func (m *Manager) runLoop(ctx context.Context, jr *jobRun, gen int) {
 			err = m.attempt(ctx, jr)
 		}
 		progressed := jr.written.Load() > before
-		m.awake.Release()
 		if kind != "torrent" {
+			m.awake.Release()
 			<-m.sem
 		}
 

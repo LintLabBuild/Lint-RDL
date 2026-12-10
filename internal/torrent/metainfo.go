@@ -7,8 +7,14 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"runtime"
 	"strings"
 )
+
+// colonBanned: ':' in a path part is refused on Windows (NTFS alternate
+// data streams) but is a normal character on Linux and macOS. A variable
+// so tests can cover both.
+var colonBanned = runtime.GOOS == "windows"
 
 // File is one file inside a torrent.
 type File struct {
@@ -69,7 +75,7 @@ func ParseTorrent(b []byte) (*Meta, error) {
 	if name == "" {
 		name, _ = info["name"].(string)
 	}
-	if name == "" || strings.ContainsAny(name, "/\\\x00") || name == "." || name == ".." || hasControl(name) {
+	if name == "" || strings.ContainsAny(name, "/\\\x00") || name == "." || name == ".." || hasControl(name) || (colonBanned && strings.Contains(name, ":")) {
 		return nil, bad("missing or unsafe name")
 	}
 	m.Name = name
@@ -118,7 +124,7 @@ func ParseTorrent(b []byte) (*Meta, error) {
 				if s == "" && len(pl) > 1 {
 					continue
 				}
-				if s == "" || s == "." || s == ".." || strings.ContainsAny(s, "/\\\x00") || strings.Contains(s, ":") || hasControl(s) {
+				if s == "" || s == "." || s == ".." || strings.ContainsAny(s, "/\\\x00") || (colonBanned && strings.Contains(s, ":")) || hasControl(s) {
 					return nil, bad("unsafe file path %q", s)
 				}
 				parts = append(parts, s)

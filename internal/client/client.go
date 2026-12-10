@@ -184,7 +184,13 @@ func (c *Client) Stop(ctx context.Context) error {
 // Events streams job events to fn until ctx ends or the stream breaks.
 // It returns nil when ctx ended.
 func (c *Client) Events(ctx context.Context, fn func(engine.Event)) error {
-	resp, err := c.do(ctx, http.MethodGet, "/v1/events", nil, command.Identity{})
+	return c.EventsAs(ctx, command.Identity{}, fn)
+}
+
+// EventsAs is Events as another identity: the stream carries only the
+// events that identity may see (a browser sees its own jobs).
+func (c *Client) EventsAs(ctx context.Context, as command.Identity, fn func(engine.Event)) error {
+	resp, err := c.do(ctx, http.MethodGet, "/v1/events", nil, as)
 	if err != nil {
 		return err
 	}

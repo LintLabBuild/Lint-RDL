@@ -31,6 +31,7 @@ type fakeT struct {
 	dir, name   string
 	done, total int64
 	paused      bool
+	stalled     bool // client reports no speed
 }
 
 func newFakeClient() *fakeClient {
@@ -84,6 +85,9 @@ func (f *fakeClient) Status(_ context.Context, h string) (*torrent.Progress, err
 		ft.done = min(ft.total, ft.done+f.autoStep)
 	}
 	p := &torrent.Progress{Name: ft.name, Done: ft.done, Total: ft.total, Peers: 7, Speed: 123, State: torrent.StateDownloading}
+	if ft.stalled {
+		p.Speed = 0
+	}
 	if ft.paused {
 		p.State = torrent.StatePaused
 	}
@@ -412,4 +416,21 @@ func waitFor(t *testing.T, cond func() bool) {
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
+}
+
+// A torrent holds keep-awake only while bytes move.
+func TestTorrentKeepAwakeOnlyWhileMoving(t *testing.T) {
+	e, fc := torrentEnv(t)
+	m := e.manager(t)
+	m.Start()
+	defer m.Close()
+	b, meta := testTorrentFile()
+	if _, err := m.Add(AddRequest{URL: "a.torrent", TorrentData: b}); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return fc.get(meta.InfoHash) != nil && m.KeepingAwake() })
+	fc.set(meta.InfoHash, func(ft *fakeT) { ft.stalled = true })
+	waitFor(t, func() bool { return !m.KeepingAwake() })
+	fc.set(meta.InfoHash, func(ft *fakeT) { ft.stalled = false })
+	waitFor(t, m.KeepingAwake)
 }

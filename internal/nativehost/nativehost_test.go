@@ -22,6 +22,7 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/api"
 	"github.com/lintlabbuild/lint-rdl/internal/client"
 	"github.com/lintlabbuild/lint-rdl/internal/command"
+	"github.com/lintlabbuild/lint-rdl/internal/engine"
 )
 
 func frame(body string) []byte {
@@ -372,4 +373,84 @@ func TestExtensionIDMatchesKey(t *testing.T) {
 	if string(id) != ChromeExtensionID || !ValidExtensionID(string(id)) {
 		t.Fatalf("key gives %s, constant is %s", id, ChromeExtensionID)
 	}
+}
+
+// eventRunner is a fakeRunner with an event stream.
+type eventRunner struct {
+	fakeRunner
+	as     atomic.Value
+	events []engine.Event
+}
+
+func (e *eventRunner) EventsAs(ctx context.Context, as command.Identity, fn func(engine.Event)) error {
+	e.as.Store(as)
+	for _, ev := range e.events {
+		fn(ev)
+	}
+	<-ctx.Done()
+	return nil
+}
+
+func TestWatchPushesChangesNotProgress(t *testing.T) {
+	er := &eventRunner{events: []engine.Event{
+		{Type: engine.EvProgress}, {Type: engine.EvProgress}, {Type: engine.EvState}, {Type: engine.EvProgress}, {Type: engine.EvDone},
+	}}
+	h := &Host{Connect: func(context.Context) (command.Runner, error) { return er, nil }, Browser: "firefox"}
+	inR, inW := io.Pipe()
+	var out bytes.Buffer
+	var omu sync.Mutex
+	done := make(chan error, 1)
+	go func() { done <- h.Serve(context.Background(), inR, &lockedWriter{&omu, &out}) }()
+	inW.Write(frame(`{"id":1,"cmd":"watch"}`))
+	inW.Write(frame(`{"id":2,"cmd":"watch"}`)) // a second watch does not start another stream
+	deadline := time.Now().Add(3 * time.Second)
+	var res []Response
+	for time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+		omu.Lock()
+		rd := bytes.NewReader(out.Bytes())
+		omu.Unlock()
+		res = res[:0]
+		for {
+			b, err := ReadMessage(rd)
+			if err != nil {
+				break
+			}
+			var r Response
+			json.Unmarshal(b, &r)
+			res = append(res, r)
+		}
+		if len(res) >= 4 {
+			break
+		}
+	}
+	inW.Close()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	ev, acks := 0, 0
+	for _, r := range res {
+		if r.Event == "changed" {
+			ev++
+		} else if r.OK {
+			acks++
+		}
+	}
+	if ev != 2 || acks != 2 {
+		t.Fatalf("want 2 changed events (state, done; no progress) and 2 acks: %+v", res)
+	}
+	if id, _ := er.as.Load().(command.Identity); id.ID != "browser:firefox" || id.Role != command.RoleUser {
+		t.Fatalf("stream identity %+v", id)
+	}
+}
+
+type lockedWriter struct {
+	mu *sync.Mutex
+	w  io.Writer
+}
+
+func (l *lockedWriter) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.w.Write(p)
 }
