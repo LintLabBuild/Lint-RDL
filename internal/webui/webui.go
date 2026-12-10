@@ -219,7 +219,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "csrf": ss.CSRF, "identity": api.WebOwner.ID,
-			"expires": ss.Created.Add(api.SessionAbsolute), "at_pc": AtPC(r, h)})
+			"expires": ss.Created.Add(api.SessionAbsolute), "at_pc": ss.Owner})
 	case strings.HasPrefix(p, "/v1/"):
 		if !api.SafeMethod(r.Method) {
 			ss, ok := h.Sessions.FromRequest(r)
@@ -228,9 +228,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		// The command layer refuses at-the-PC settings unless this very
-		// request comes from this PC's own browser.
-		h.API.ServeHTTP(w, r.WithContext(command.WithAtPC(r.Context(), AtPC(r, h))))
+		// The command layer refuses at-the-PC settings unless the session
+		// was opened with a link made at the PC (`rdl web open`): a secret
+		// only the local user can ask for, not a guess from addresses and
+		// headers.
+		ss, _ := h.Sessions.FromRequest(r)
+		h.API.ServeHTTP(w, r.WithContext(command.WithAtPC(r.Context(), ss.Owner)))
 	case p == "/" || p == "/index.html":
 		if _, ok := h.Sessions.FromRequest(r); !ok {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
@@ -334,10 +337,13 @@ func (h *Handler) loginPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	how := "password"
+	owner := false
 	switch {
 	case req.Code != "":
 		how = "login link"
-		if !h.Codes.Use(req.Code) {
+		ok, isOwner := h.Codes.Use(req.Code)
+		owner = isOwner
+		if !ok {
 			h.failed(r, how)
 			deny(w, http.StatusUnauthorized, "this sign-in link was already used or has expired (links work once, for 5 minutes); run `rdl web link` at the PC for a new one")
 			return
@@ -350,7 +356,7 @@ func (h *Handler) loginPost(w http.ResponseWriter, r *http.Request) {
 		deny(w, http.StatusUnauthorized, "wrong password")
 		return
 	}
-	ss, err := h.Sessions.New()
+	ss, err := h.Sessions.NewWith(owner)
 	if err != nil {
 		deny(w, http.StatusInternalServerError, "could not start a session")
 		return
@@ -362,7 +368,8 @@ func (h *Handler) loginPost(w http.ResponseWriter, r *http.Request) {
 }
 
 // LoginLink issues a one-time code and returns the link that uses it.
-// host is empty (the bind address) or one of Hosts (an https tunnel).
+// host is empty (the bind address, opened at the PC: the session may change
+// settings) or one of Hosts (an https tunnel: it may not).
 func (h *Handler) LoginLink(host string) (string, error) {
 	h.init()
 	base := ""
@@ -386,7 +393,7 @@ func (h *Handler) LoginLink(host string) (string, error) {
 		}
 		base = "https://" + host
 	}
-	code, err := h.Codes.Issue()
+	code, err := h.Codes.Issue(host == "")
 	if err != nil {
 		return "", err
 	}

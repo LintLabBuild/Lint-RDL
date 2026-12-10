@@ -30,6 +30,10 @@ type Session struct {
 	CSRF    string
 	Created time.Time
 	Seen    time.Time
+	// Owner: the session was opened with a link made at the PC (`rdl web
+	// open`), so it may change settings. A password or tunnel link never
+	// gives it.
+	Owner bool
 }
 
 // Sessions keeps web sessions in memory: a service restart logs everyone
@@ -63,7 +67,10 @@ func (s *Sessions) limits() (time.Duration, time.Duration) {
 }
 
 // New starts a session with a random 256-bit ID and CSRF token.
-func (s *Sessions) New() (Session, error) {
+func (s *Sessions) New() (Session, error) { return s.NewWith(false) }
+
+// NewWith is New with the Owner mark (see Session.Owner).
+func (s *Sessions) NewWith(owner bool) (Session, error) {
 	id, err := NewToken()
 	if err != nil {
 		return Session{}, err
@@ -73,7 +80,7 @@ func (s *Sessions) New() (Session, error) {
 		return Session{}, err
 	}
 	now := s.now()
-	ss := &Session{ID: id, CSRF: csrf, Created: now, Seen: now}
+	ss := &Session{ID: id, CSRF: csrf, Created: now, Seen: now, Owner: owner}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.m == nil {

@@ -64,48 +64,6 @@ func ViaTunnel(r *http.Request) bool {
 	return false
 }
 
-// AtPC reports whether this one request comes from a browser on this PC
-// itself: from a loopback address, with no proxy or tunnel header, and to
-// a local host name (localhost, 127.0.0.1, ::1, or the bind host when it
-// is a loopback address), never one of web.hosts (tunnel names). It is
-// decided per request, never per session: a session signed in at the PC
-// and then used through a tunnel is remote for that request.
-//
-// Known limit: a plain TCP forward (ssh -L, socat) that adds no header and
-// keeps a local host name looks local. Whoever can set that up can already
-// run programs on this PC.
-func AtPC(r *http.Request, h *Handler) bool {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return false
-	}
-	ip := net.ParseIP(host)
-	if ip == nil || !ip.IsLoopback() || ViaTunnel(r) {
-		return false
-	}
-	name := hostOnly(r.Host)
-	if name == "" {
-		return false
-	}
-	if h != nil {
-		for _, x := range h.Hosts {
-			if strings.EqualFold(x, name) {
-				return false
-			}
-		}
-	}
-	switch name {
-	case "localhost", "127.0.0.1", "::1":
-		return true
-	}
-	if h != nil && hostOnly(h.Bind) == name {
-		if bip := net.ParseIP(name); bip != nil && bip.IsLoopback() {
-			return true
-		}
-	}
-	return false
-}
-
 // IsHTTPS reports whether the browser talks HTTPS to us (directly, or to a
 // tunnel that says so).
 func IsHTTPS(r *http.Request) bool {
@@ -121,7 +79,12 @@ const CodeTTL = 5 * time.Minute
 type Codes struct {
 	Now func() time.Time
 	mu  sync.Mutex
-	m   map[string]time.Time // code -> expiry
+	m   map[string]loginCode
+}
+
+type loginCode struct {
+	exp   time.Time
+	owner bool
 }
 
 func (c *Codes) now() time.Time {
@@ -131,8 +94,9 @@ func (c *Codes) now() time.Time {
 	return time.Now()
 }
 
-// Issue returns a new code.
-func (c *Codes) Issue() (string, error) {
+// Issue returns a new code. owner codes (made for a link opened at the PC)
+// start sessions that may change settings.
+func (c *Codes) Issue(owner bool) (string, error) {
 	b := make([]byte, 32)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
@@ -142,30 +106,34 @@ func (c *Codes) Issue() (string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.m == nil {
-		c.m = map[string]time.Time{}
+		c.m = map[string]loginCode{}
 	}
-	for k, exp := range c.m {
-		if now.After(exp) {
+	for k, lc := range c.m {
+		if now.After(lc.exp) {
 			delete(c.m, k)
 		}
 	}
-	c.m[code] = now.Add(CodeTTL)
+	c.m[code] = loginCode{exp: now.Add(CodeTTL), owner: owner}
 	return code, nil
 }
 
-// Use consumes a code: true once, if it was issued and has not expired.
-func (c *Codes) Use(code string) bool {
+// Use consumes a code: ok once, if it was issued and has not expired;
+// owner says whether it was an at-the-PC code.
+func (c *Codes) Use(code string) (ok, owner bool) {
 	if code == "" {
-		return false
+		return false, false
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	exp, ok := c.m[code]
-	if !ok {
-		return false
+	lc, found := c.m[code]
+	if !found {
+		return false, false
 	}
 	delete(c.m, code)
-	return !c.now().After(exp)
+	if c.now().After(lc.exp) {
+		return false, false
+	}
+	return true, lc.owner
 }
 
 // ---- failed-login backoff ----
