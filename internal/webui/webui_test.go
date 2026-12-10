@@ -841,10 +841,11 @@ func TestStylesFollowUIRules(t *testing.T) {
 
 // TestAccentTextIsReadable: accent-coloured text (Retry, Resume, the active
 // nav item, the "Downloading" pill) must stay readable whatever accent the
-// system or the user picks. The accent can be a dull grey (some Android
-// phones) or a light yellow; the text is derived from it with color-mix, so
-// this redoes that mix for a set of accents and checks the WCAG contrast
-// against the tinted background is at least 4.5:1, in light and dark mode.
+// system or the user picks, including pure yellow, white and black. The text
+// colour is the accent with its OKLCH lightness clamped (a ceiling in light
+// mode, a floor in dark mode), so this redoes that clamp for a set of
+// accents and checks the WCAG contrast against the tinted background is at
+// least 4.5:1 in both modes.
 func TestAccentTextIsReadable(t *testing.T) {
 	b, err := staticFS.ReadFile("static/theme.css")
 	if err != nil {
@@ -854,33 +855,64 @@ func TestAccentTextIsReadable(t *testing.T) {
 	cut := strings.Index(theme, "@media (prefers-color-scheme: dark)")
 	light, dark := theme[:cut], theme[cut:]
 
-	// The share of the accent in "--name: color-mix(in srgb, var(--accent) N%, X)".
-	share := func(css, name string) (float64, [3]float64) {
+	// "--name: oklch(from var(--accent) min|max(l, X) c h)": the clamp.
+	clamp := func(css, name string) (isMax bool, x float64) {
 		t.Helper()
-		m := regexp.MustCompile(regexp.QuoteMeta(name) + `:\s*color-mix\(in srgb, var\(--accent\) (\d+)%, (#[0-9a-f]{3,6}|var\(--surface\))\)`).FindStringSubmatch(css)
+		m := regexp.MustCompile(regexp.QuoteMeta(name) + `:\s*oklch\(from var\(--accent\) (min|max)\(l, ([0-9.]+)\) c h\)`).FindStringSubmatch(css)
 		if m == nil {
-			t.Fatalf("%s is not a color-mix of --accent", name)
+			t.Fatalf("%s is not an OKLCH lightness clamp of --accent", name)
 		}
-		var p float64
-		fmt.Sscan(m[1], &p)
-		other := map[string][3]float64{"#000": {0, 0, 0}, "#fff": {255, 255, 255}}[m[2]]
-		if m[2] == "var(--surface)" {
-			other = map[bool][3]float64{true: {255, 255, 255}, false: {0x1a, 0x1d, 0x21}}[css == light]
+		fmt.Sscan(m[2], &x)
+		return m[1] == "max", x
+	}
+	lin := func(v float64) float64 {
+		v /= 255
+		if v <= 0.04045 {
+			return v / 12.92
 		}
-		return p / 100, other
+		return math.Pow((v+0.055)/1.055, 2.4)
+	}
+	gam := func(v float64) float64 {
+		v = math.Max(0, math.Min(1, v))
+		if v <= 0.0031308 {
+			return 255 * 12.92 * v
+		}
+		return 255 * (1.055*math.Pow(v, 1/2.4) - 0.055)
+	}
+	toOklab := func(c [3]float64) (L, a, b float64) {
+		r, g, bl := lin(c[0]), lin(c[1]), lin(c[2])
+		l := math.Cbrt(0.4122214708*r + 0.5363325363*g + 0.0514459929*bl)
+		m := math.Cbrt(0.2119034982*r + 0.6806995451*g + 0.1073969566*bl)
+		s := math.Cbrt(0.0883024619*r + 0.2817188376*g + 0.6299787005*bl)
+		return 0.2104542553*l + 0.7936177850*m - 0.0040720468*s,
+			1.9779984951*l - 2.4285922050*m + 0.4505937099*s,
+			0.0259040371*l + 0.7827717662*m - 0.8086757660*s
+	}
+	fromOklab := func(L, a, b float64) [3]float64 {
+		l := math.Pow(L+0.3963377774*a+0.2158037573*b, 3)
+		m := math.Pow(L-0.1055613458*a-0.0638541728*b, 3)
+		s := math.Pow(L-0.0894841775*a-1.2914855480*b, 3)
+		return [3]float64{
+			gam(4.0767416621*l - 3.3077115913*m + 0.2309699292*s),
+			gam(-1.2684380046*l + 2.6097574011*m - 0.3413193965*s),
+			gam(-0.0041960863*l - 0.7034186147*m + 1.7076147010*s),
+		}
+	}
+	// The text colour: the accent with its lightness clamped, chroma and hue kept.
+	text := func(acc [3]float64, isMax bool, x float64) [3]float64 {
+		L, a, b := toOklab(acc)
+		if isMax {
+			L = math.Max(L, x)
+		} else {
+			L = math.Min(L, x)
+		}
+		return fromOklab(L, a, b)
 	}
 	mix := func(a [3]float64, p float64, o [3]float64) [3]float64 {
 		return [3]float64{a[0]*p + o[0]*(1-p), a[1]*p + o[1]*(1-p), a[2]*p + o[2]*(1-p)}
 	}
 	lum := func(c [3]float64) float64 {
-		f := func(v float64) float64 {
-			v /= 255
-			if v <= 0.03928 {
-				return v / 12.92
-			}
-			return math.Pow((v+0.055)/1.055, 2.4)
-		}
-		return 0.2126*f(c[0]) + 0.7152*f(c[1]) + 0.0722*f(c[2])
+		return 0.2126*lin(c[0]) + 0.7152*lin(c[1]) + 0.0722*lin(c[2])
 	}
 	ratio := func(a, b [3]float64) float64 {
 		la, lb := lum(a), lum(b)
@@ -894,21 +926,21 @@ func TestAccentTextIsReadable(t *testing.T) {
 		fmt.Sscanf(s, "#%02x%02x%02x", &r, &g, &b)
 		return [3]float64{float64(r), float64(g), float64(b)}
 	}
-	accents := []string{"#2f6fd6", "#8a94a3", "#3d4a5a", "#c9a227", "#5f8fd8", "#e8590c", "#1f9d55", "#7c5cff"}
+	accents := []string{"#2f6fd6", "#8a94a3", "#3d4a5a", "#c9a227", "#5f8fd8", "#e8590c", "#1f9d55", "#7c5cff",
+		"#ffff00", "#ffffff", "#000000", "#00ffff", "#ff0000", "#00ff00"}
 	for _, mode := range []struct {
 		name, css string
-	}{{"light", light}, {"dark", dark}} {
-		tp, to := share(mode.css, "--pill-blue-fg")
-		bp, bo := share(mode.css, "--pill-blue-bg")
-		xp, xo := share(mode.css, "--accent-text")
-		for _, a := range accents {
-			acc := hex(a)
-			bg := mix(acc, bp, bo) // the strongest tint used behind accent text
-			if r := ratio(mix(acc, tp, to), bg); r < 4.5 {
-				t.Errorf("%s mode, accent %s: pill text contrast %.2f, want ≥ 4.5", mode.name, a, r)
-			}
-			if r := ratio(mix(acc, xp, xo), bg); r < 4.5 {
-				t.Errorf("%s mode, accent %s: accent text contrast %.2f, want ≥ 4.5", mode.name, a, r)
+		surface   [3]float64
+		tint      float64 // the strongest accent tint behind accent text (--pill-blue-bg)
+	}{{"light", light, [3]float64{255, 255, 255}, 0.14}, {"dark", dark, [3]float64{0x1a, 0x1d, 0x21}, 0.26}} {
+		for _, name := range []string{"--accent-text", "--pill-blue-fg"} {
+			isMax, x := clamp(mode.css, name)
+			for _, a := range accents {
+				acc := hex(a)
+				bg := mix(acc, mode.tint, mode.surface)
+				if r := ratio(text(acc, isMax, x), bg); r < 4.5 {
+					t.Errorf("%s mode, accent %s: %s contrast %.2f, want ≥ 4.5", mode.name, a, name, r)
+				}
 			}
 		}
 	}

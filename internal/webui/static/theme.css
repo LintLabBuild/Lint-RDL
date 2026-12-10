@@ -147,11 +147,17 @@
   --accent-hover: color-mix(in srgb, var(--accent) 86%, #000);
   --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
   --accent-line: color-mix(in srgb, var(--accent) 45%, var(--border));
+  /* Text colour from the accent's lightness, not a fixed mix: any accent,
+     light or dark, ends up with the same lightness ceiling, so contrast
+     does not depend on which colour was picked. The color-mix line is the
+     fallback for browsers without relative colours. */
   --accent-text: color-mix(in srgb, var(--accent) 62%, #000);
+  --accent-text: oklch(from var(--accent) min(l, 0.46) c h);
   --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--accent);
   --status-running: var(--accent);
   --pill-blue-bg: color-mix(in srgb, var(--accent) 14%, var(--surface));
   --pill-blue-fg: color-mix(in srgb, var(--accent) 62%, #000);
+  --pill-blue-fg: oklch(from var(--accent) min(l, 0.46) c h);
   --danger-soft: color-mix(in srgb, var(--danger) 10%, var(--surface));
   --danger-line: color-mix(in srgb, var(--danger) 45%, var(--border));
   /* Cancel: tinted like Resume / Retry, but red. */
@@ -216,8 +222,10 @@
     --accent-hover: color-mix(in srgb, var(--accent) 84%, #fff);
     --accent-soft: color-mix(in srgb, var(--accent) 20%, transparent);
     --accent-text: color-mix(in srgb, var(--accent) 40%, #fff);
+    --accent-text: oklch(from var(--accent) max(l, 0.8) c h);
     --pill-blue-bg: color-mix(in srgb, var(--accent) 26%, var(--surface));
     --pill-blue-fg: color-mix(in srgb, var(--accent) 40%, #fff);
+    --pill-blue-fg: oklch(from var(--accent) max(l, 0.8) c h);
     --danger-tint-bg: color-mix(in srgb, var(--danger) 18%, var(--surface));
     --danger-tint-hover: color-mix(in srgb, var(--danger) 26%, var(--surface));
     --danger-tint-border: color-mix(in srgb, var(--danger) 60%, var(--border));
