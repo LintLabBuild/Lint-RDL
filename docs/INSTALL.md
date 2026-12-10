@@ -7,14 +7,15 @@ Get the newest build from the repository's **Releases** page
 
 | Your computer | File |
 |---|---|
-| Windows (most PCs) | `rdl-<version>-windows-amd64.zip` |
-| Windows on ARM | `rdl-<version>-windows-arm64.zip` |
+| Windows (most PCs) | `rdl-setup-<version>-windows-amd64.exe` (installer) or `rdl-<version>-windows-amd64.exe` (program only) |
+| Windows on ARM | the same with `windows-arm64` |
 | Linux | `rdl-<version>-linux-amd64.tar.gz` (or `arm64`) |
 | Mac (Apple chip / Intel) | `rdl-<version>-darwin-arm64.tar.gz` / `darwin-amd64` |
 | Browser extension | `rdl-<version>-extension-chrome.zip` / `-firefox.zip` |
 
-**Windows:** extract the whole zip and double-click `rdl-tray.exe` (answer
-Yes), or run `.\rdl.exe install` in PowerShell. That copies rdl to
+**Windows:** double-click `rdl-setup-<version>-windows-amd64.exe` (answer
+Yes). Or run the program-only file with `install`, e.g.
+`.\rdl-<version>-windows-amd64.exe install` in PowerShell. That copies rdl to
 `%LOCALAPPDATA%\Programs\rdl`, adds it to PATH and the Start menu, and starts
 it at login with an icon in the system tray (left-click opens the web page,
 right-click shows the menu). No administrator rights. Undo it with
