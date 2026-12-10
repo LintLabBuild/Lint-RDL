@@ -48,3 +48,10 @@ func (a *Awake) ReleaseAll() {
 		a.rel = nil
 	}
 }
+
+// Held reports whether a keep-awake request is active.
+func (a *Awake) Held() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.count > 0
+}

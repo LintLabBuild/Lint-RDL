@@ -125,7 +125,7 @@ func TestRejectsMalformed(t *testing.T) {
 		}
 	}
 	// Unsafe paths: a buggy client could write outside the save folder.
-	for _, p := range []List{{".."}, {"a", "..", "b"}, {"/etc"}, {`a\b`}, {"C:x"}} {
+	for _, p := range []List{{".."}, {"a", "..", "b"}, {"/etc"}, {`a\b`}} {
 		info["files"] = List{Dict{"length": int64(1), "path": p}}
 		if _, err := ParseTorrent(Encode(top)); err == nil {
 			t.Errorf("path %v accepted", p)
@@ -257,5 +257,20 @@ func TestControlCharsAndConflictingXT(t *testing.T) {
 	// The same hash twice (hex and upper-case hex) is fine.
 	if m, err := ParseMagnet("magnet:?xt=urn:btih:" + h1 + "&xt=urn:btih:" + strings.ToUpper(h1)); err != nil || m.InfoHash != h1 {
 		t.Errorf("same hash twice: %v", err)
+	}
+}
+
+func TestColonInPathPart(t *testing.T) {
+	top, info := singleFile()
+	delete(info, "length")
+	info["files"] = List{Dict{"length": int64(1), "path": List{"Chapter 1: Intro.mp3"}}}
+	defer func(v bool) { colonBanned = v }(colonBanned)
+	colonBanned = false
+	if _, err := ParseTorrent(Encode(top)); err != nil {
+		t.Errorf("colon refused off Windows: %v", err)
+	}
+	colonBanned = true
+	if _, err := ParseTorrent(Encode(top)); err == nil {
+		t.Error("colon accepted on Windows rules")
 	}
 }

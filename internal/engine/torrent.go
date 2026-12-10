@@ -218,6 +218,14 @@ func (m *Manager) attemptTorrent(ctx context.Context, jr *jobRun) error {
 		m.commit(jr, &j)
 	}
 
+	// Keep the PC awake only while bytes move; a stalled torrent (no
+	// seeds, paused client, checking) lets it sleep after two quiet polls.
+	held, quiet, lastDone := false, 0, int64(-1)
+	defer func() {
+		if held {
+			m.awake.Release()
+		}
+	}()
 	for {
 		p, err := tc.Status(ctx, j.InfoHash)
 		if ctx.Err() != nil {
@@ -253,6 +261,17 @@ func (m *Manager) attemptTorrent(ctx context.Context, jr *jobRun) error {
 		v := m.viewLocked(jr)
 		m.mu.Unlock()
 		m.emit(Event{Type: EvProgress, Job: v})
+		if moving := p.Speed > 0 || (lastDone >= 0 && p.Done > lastDone); moving && !p.Complete {
+			quiet = 0
+			if !held {
+				m.awake.Acquire()
+				held = true
+			}
+		} else if quiet++; quiet >= 2 && held {
+			m.awake.Release()
+			held = false
+		}
+		lastDone = p.Done
 		if p.State == torrent.StateError {
 			msg := p.Error
 			if msg == "" {
