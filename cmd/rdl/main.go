@@ -63,6 +63,11 @@ Folders:
   rdl folders parent [list|add|remove] <folder>
                                         a parent shows as one entry; picking it lists its subfolders
 
+Install (Windows):
+  rdl install [--no-launch]             copy rdl to %LOCALAPPDATA%\Programs\rdl, add it to PATH and the Start menu,
+                                        start it at login with a tray icon (or double-click rdl-tray.exe)
+  rdl uninstall                         remove all of that (your settings and downloads stay)
+
 Background service:
   rdl serve                             run downloads in the background (Ctrl+C stops; jobs resume next start)
   rdl serve status | --stop             is it running? / stop it
@@ -187,6 +192,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdMCP(rest, stdout, stderr)
 	case "serve":
 		err = cmdServe(rest, stdout, stderr)
+	case "install":
+		err = cmdInstall(rest, stdout)
+	case "uninstall":
+		err = cmdUninstall(rest, stdout)
 	case "web":
 		err = cmdWeb(rest, stdout)
 	case "browser":

@@ -13,7 +13,15 @@ Get the newest build from the repository's **Releases** page
 | Mac (Apple chip / Intel) | `rdl-<version>-darwin-arm64.tar.gz` / `darwin-amd64` |
 | Browser extension | `rdl-<version>-extension-chrome.zip` / `-firefox.zip` |
 
-Unzip it, put `rdl` (`rdl.exe`) in a folder that stays, and run
+**Windows:** extract the whole zip and double-click `rdl-tray.exe` (answer
+Yes), or run `.\rdl.exe install` in PowerShell. That copies rdl to
+`%LOCALAPPDATA%\Programs\rdl`, adds it to PATH and the Start menu, and starts
+it at login with an icon in the system tray (left-click opens the web page,
+right-click shows the menu). No administrator rights. Undo it with
+`rdl uninstall` or Settings, Apps. `rdl install` also turns on the web page
+(this PC only) and creates a save folder (`~\Downloads`) if none is set.
+
+**Linux / macOS:** unpack it, put `rdl` in a folder that stays, and run
 `rdl setup`. The binaries are not code-signed yet, so Windows SmartScreen
 may warn ("More info" → "Run anyway") and macOS needs right-click → Open the
 first time. `SHA256SUMS.txt` lists each file's checksum.
@@ -71,7 +79,9 @@ log in. `rdl serve --uninstall` undoes it. Both use the absolute path of the
   To keep it running while you're logged out (a home server), also run
   `loginctl enable-linger $USER`. Without systemd, rdl writes the unit file,
   tells you where, and you start `rdl serve` with your own init system.
-- **Windows:** creates a Task Scheduler entry named `rdl` that runs
+- **Windows:** `rdl install` (above) is the easy way and replaces this: the
+  tray app starts at login and keeps the service running without a console
+  window. `rdl serve --install` still works for a headless setup; it creates a Task Scheduler entry named `rdl` that runs
   `"<path to rdl.exe>" serve` at logon
   (`schtasks /Create /SC ONLOGON /TN rdl /TR "\"<exe>\" serve" /F`;
   removed with `schtasks /Delete /TN rdl /F`). For now it runs in a console
