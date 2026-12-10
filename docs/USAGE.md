@@ -151,6 +151,7 @@ depend on a terminal or an agent staying open.
 | `rdl serve` | Runs the service in this window (logs to the terminal and to `rdl-service.log` in the state folder). Ctrl+C stops it; unfinished downloads stay in the journal and resume on the next start. |
 | `rdl serve status` | Running or not, with its pid, version, start time and job count (exit code 3 when not running) |
 | `rdl serve --stop` | Stops the running service cleanly (owner only) |
+| `rdl update [--check] [-y]` | Looks at GitHub Releases for a newer rdl, asks, downloads the file for this computer, checks its SHA-256 against the release's `SHA256SUMS.txt` and replaces the program (on Windows the running `rdl.exe` is renamed to `rdl.old.exe` first). Never updates without asking unless `-y`; `--check` only reports (exit code 10 = newer version available). Stops the background service first; start it again afterwards |
 | `rdl serve --install` / `--uninstall` | Start it when you log in: a systemd user unit on Linux, a Task Scheduler entry on Windows ([INSTALL.md](INSTALL.md#autostart)) |
 
 **Client mode.** While the service runs, these commands are sent to it

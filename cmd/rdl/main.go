@@ -110,6 +110,7 @@ At the PC only (config):
   rdl allow-private [list|add|remove] <ip or cidr>
   rdl audit [-n 50]
   rdl whoami | version
+  rdl update [--check] [-y]             check Releases, ask, verify SHA-256, replace this program
 
 Flags for get/add: --to <folder|@favorite>  --name <file>  --sha256 <hash>  --dup copy
                    --all (web folders: every file)  -y (don't ask)  --json
@@ -197,6 +198,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdInstall(rest, stdout)
 	case "uninstall":
 		err = cmdUninstall(rest, stdout)
+	case "update":
+		err = cmdUpdate(rest, stdout)
 	case "web":
 		err = cmdWeb(rest, stdout)
 	case "browser":
