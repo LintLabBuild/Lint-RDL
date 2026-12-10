@@ -192,7 +192,7 @@ func serveForeground(ctx context.Context, ew io.Writer) error {
 	// waits and event streams at once.
 	base, cancelBase := context.WithCancel(context.Background())
 	defer cancelBase()
-	hs := &http.Server{Handler: srv, ReadHeaderTimeout: 10 * time.Second, BaseContext: func(net.Listener) context.Context { return base }}
+	hs := &http.Server{Handler: srv, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute, BaseContext: func(net.Listener) context.Context { return base }}
 	errc := make(chan error, 1)
 	go func() { errc <- hs.Serve(l) }()
 	logf("running (pid %d, version %s); socket %s", os.Getpid(), version, filepath.Join(sd, api.SocketName))

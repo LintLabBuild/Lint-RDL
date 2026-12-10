@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 const testSecret = "s3cret-Pa55word!"
@@ -290,5 +291,17 @@ func TestSecretFile(t *testing.T) {
 	DeleteSecret(dir)
 	if s, _ := LoadSecret(dir); s != "" {
 		t.Fatal("not deleted")
+	}
+}
+
+// A client's own error text is shown to the user: no terminal escapes, no
+// line breaks, and a cut never splits a character.
+func TestTruncateStripsControlAndKeepsRunes(t *testing.T) {
+	if got := truncate("bad\x1b[31m red\nline\r\x00", 200); strings.ContainsAny(got, "\x1b\n\r\x00") {
+		t.Errorf("control characters survived: %q", got)
+	}
+	got := truncate(strings.Repeat("é", 10), 5) // é is 2 bytes
+	if !utf8.ValidString(got) || got != "éé..." {
+		t.Errorf("cut inside a character: %q", got)
 	}
 }
