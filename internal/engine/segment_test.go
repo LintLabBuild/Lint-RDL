@@ -511,12 +511,17 @@ func TestSegmentsSpreadOverAdapters(t *testing.T) {
 // TestSegmentsDropFailingAdapter: one "adapter" can't connect at all
 // (its source address isn't on this computer); its ranges move to the
 // working one and the download completes.
+//
+// The server is throttled so the download outlasts the failing adapter's
+// three tries: unthrottled, the working adapter could finish the whole file
+// first, and the drop notice (what this test checks) was never sent.
 func TestSegmentsDropFailingAdapter(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("uses loopback source addresses")
 	}
 	content := testserver.Content(1<<20, 31)
-	v, srv, ns := segRunJob(t, testserver.Options{}, content, 4, true, func(e *env) {
+	o := testserver.Options{Throttle: func(int64) int64 { return 2 << 20 }}
+	v, srv, ns := segRunJob(t, o, content, 4, true, func(e *env) {
 		e.opts.Adapters = fakeAdapters("127.0.0.2", "192.0.2.1")
 		e.opts.Warn = func(string) {}
 	})
