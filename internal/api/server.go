@@ -109,6 +109,10 @@ type Server struct {
 type subscriber struct {
 	id command.Identity
 	ch chan engine.Event
+	// lost is closed when an event had to be dropped; the stream then ends
+	// so the browser reconnects and reloads a fresh snapshot.
+	lost     chan struct{}
+	lostOnce sync.Once
 }
 
 // Publish sends an engine event to every subscriber allowed to see it.
@@ -123,6 +127,7 @@ func (s *Server) Publish(ev engine.Event) {
 		select {
 		case sub.ch <- ev:
 		default:
+			sub.lostOnce.Do(func() { close(sub.lost) })
 		}
 	}
 }
@@ -372,7 +377,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "message": "streaming not supported"})
 		return
 	}
-	sub := &subscriber{id: identityOf(r), ch: make(chan engine.Event, 256)}
+	sub := &subscriber{id: identityOf(r), ch: make(chan engine.Event, 256), lost: make(chan struct{})}
 	s.mu.Lock()
 	if s.subs == nil {
 		s.subs = map[*subscriber]struct{}{}
@@ -399,6 +404,8 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case <-r.Context().Done():
+			return
+		case <-sub.lost:
 			return
 		case <-tick.C:
 			if _, err := fmt.Fprint(w, ": ping\n\n"); err != nil {

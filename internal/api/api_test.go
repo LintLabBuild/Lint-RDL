@@ -710,3 +710,31 @@ func TestPairRoute(t *testing.T) {
 		t.Fatal("pairing code in the log")
 	}
 }
+
+// A browser that falls too far behind is disconnected, so it reconnects and
+// reloads a fresh snapshot instead of staying out of date.
+func TestSlowEventsClientIsDisconnected(t *testing.T) {
+	f := start(t)
+	req, _ := http.NewRequest("GET", "http://rdl/v1/events", nil)
+	req.Header.Set("Authorization", f.bearer())
+	resp, err := f.http.Do(req)
+	if err != nil || resp.StatusCode != 200 {
+		t.Fatalf("events: %v %v", resp, err)
+	}
+	defer resp.Body.Close()
+	// Never read, while far more events arrive than any buffer holds.
+	big := strings.Repeat("x", 16<<10)
+	for i := 0; i < 2000; i++ {
+		f.srv.Publish(engine.Event{Type: engine.EvNotice, Job: engine.JobView{Job: state.Job{ID: "burstjob"}}, Message: big})
+	}
+	done := make(chan struct{})
+	go func() {
+		io.Copy(io.Discard, resp.Body)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("stream stayed open after events were dropped")
+	}
+}

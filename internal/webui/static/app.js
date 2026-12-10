@@ -182,7 +182,7 @@
     csrf = s.csrf;
     return s;
   }
-  async function cmd(name, args, flags) {
+  async function cmd(name, args, flags, retried) {
     const clean = {};
     for (const [k, v] of Object.entries(flags || {})) if (v !== '' && v !== undefined && v !== null) clean[k] = String(v);
     const res = await fetch('/v1/command', {
@@ -192,7 +192,10 @@
     });
     if (res.status === 401) { location.replace('/login'); throw new Error('signed out'); }
     const body = await res.json().catch(() => ({ ok: false, message: 'bad answer (' + res.status + ')' }));
-    if (res.status === 403 && /CSRF/.test(body.message || '')) await session();
+    if (res.status === 403 && /CSRF/.test(body.message || '') && !retried) {
+      await session();
+      return cmd(name, args, flags, true);
+    }
     return body;
   }
 
@@ -728,6 +731,12 @@
       setLive(false);
       if (es.readyState === EventSource.CLOSED) setTimeout(() => session().then(connect).catch(() => {}), 3000);
     });
+    es.addEventListener('removed', (e) => {
+      try {
+        const ev = JSON.parse(e.data);
+        if (ev.job && jobs.delete(ev.job.id)) renderQueue();
+      } catch (err) { /* ignore a bad event */ }
+    });
     es.addEventListener('power', (e) => {
       try { renderPower(JSON.parse(e.data).power); } catch (err) { /* ignore a bad event */ }
     });
@@ -943,14 +952,16 @@
     let urls = [[p.url, { sha256: r.sha256, size: r.kind === 'file' && r.size > 0 && !r.encoding ? r.size : '' }]];
     if (r.kind === 'folder') urls = r.contents.entries.filter((e) => !e.dir && e.url).map((e) => [e.url, {}]);
     let ok = 0;
+    let failed = 0;
     let last = null;
     for (const [u, extra] of urls) {
       const res = await cmd('add', [u], Object.assign({}, common, extra));
-      if (res.ok) { ok++; last = res.data; upsert(res.data); } else toast(res.message, true);
+      if (res.ok) { ok++; last = res.data; upsert(res.data); } else { failed++; toast(res.message, true); }
     }
+    if (ok && failed) toast(ok + ' added, ' + failed + ' failed', true);
     if (ok) {
       const site = (() => { try { return new URL(p.url).hostname.replace(/^www\./, ''); } catch (e) { return ''; } })();
-      toast((ok > 1 ? ok + ' downloads' : last.name) + ' → ' + p.choice.label + '. rdl will suggest this folder for ' + (site ? site + ' ' : '') + 'links like this.');
+      if (!failed) toast((ok > 1 ? ok + ' downloads' : last.name) + ' → ' + p.choice.label + '. rdl will suggest this folder for ' + (site ? site + ' ' : '') + 'links like this.');
       $('#link').value = '';
       clearAdd();
       if (document.body.dataset.view !== 'downloads') show('downloads');

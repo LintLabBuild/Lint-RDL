@@ -100,16 +100,27 @@ func (m *Manager) Move(id, dir, reason string) (JobView, error) {
 		return JobView{}, moveError(err)
 	}
 	m.mu.Lock()
+	old := *jr.job
 	jr.job.Dir = dest
 	jr.job.Name = filepath.Base(target)
 	jr.job.FinalPath = target
 	jr.job.DestReason = capReason(reason)
 	jr.job.UpdatedAt = time.Now().UTC()
 	err = m.o.Journal.Save(jr.job)
+	if err != nil {
+		// Keep file and journal in step: put the file back and forget the move.
+		if rerr := os.Rename(target, src); rerr == nil {
+			*jr.job = old
+		}
+	}
 	m.notifyLocked()
 	v := m.viewLocked(jr)
 	cp := *jr.job
 	m.mu.Unlock()
+	if err != nil {
+		return v, fmt.Errorf("could not save the move: %w", err)
+	}
 	m.audit("move", "", "", &cp, "moved from "+src)
-	return v, err
+	m.emit(Event{Type: EvState, Job: v})
+	return v, nil
 }
