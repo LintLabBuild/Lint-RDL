@@ -1,10 +1,12 @@
 // Package update finds the newest rdl release on GitHub, downloads the file
 // for this computer, checks its SHA-256 against the release's SHA256SUMS.txt
-// and swaps it in for the running program.
+// (and that file's signature, when this build has a signing key) and swaps
+// it in for the running program.
 package update
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -248,16 +250,18 @@ func (c *Client) FetchAsset(ctx context.Context, rel *Release, name, goos, dir s
 	if !ok {
 		return "", fmt.Errorf("release %s has no file %s for this computer", rel.Tag, name)
 	}
-	sumsAsset, ok := rel.FindAsset("SHA256SUMS.txt")
+	sumsAsset, ok := rel.FindAsset(SumsName)
 	if !ok {
 		return "", fmt.Errorf("release %s has no SHA256SUMS.txt, so the download cannot be verified", rel.Tag)
 	}
-	sr, err := c.get(ctx, sumsAsset.URL)
+	sumsData, err := c.read(ctx, sumsAsset.URL)
 	if err != nil {
 		return "", err
 	}
-	sums, err := ParseSums(sr.Body)
-	sr.Body.Close()
+	if err := c.checkSignature(ctx, rel, sumsData); err != nil {
+		return "", err
+	}
+	sums, err := ParseSums(bytes.NewReader(sumsData))
 	if err != nil {
 		return "", err
 	}
@@ -305,6 +309,48 @@ func (c *Client) FetchAsset(ctx context.Context, rel *Release, name, goos, dir s
 	out, err := untar(tmp, dir)
 	os.Remove(tmp)
 	return out, err
+}
+
+// read downloads a small file (at most 1 MB).
+func (c *Client) read(ctx context.Context, link string) ([]byte, error) {
+	resp, err := c.get(ctx, link)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > 1<<20 {
+		return nil, fmt.Errorf("%s is larger than expected", link)
+	}
+	return data, nil
+}
+
+// checkSignature verifies SHA256SUMS.txt against SHA256SUMS.txt.sig with
+// the built-in public key. Without a built-in key there is nothing to
+// check against, and the release page is trusted as before.
+func (c *Client) checkSignature(ctx context.Context, rel *Release, sums []byte) error {
+	if !Signed() {
+		return nil
+	}
+	pub, err := ParsePublicKey(SigningPublicKey)
+	if err != nil {
+		return fmt.Errorf("this rdl has a broken signing key built in: %v", err)
+	}
+	sigAsset, ok := rel.FindAsset(SigName)
+	if !ok {
+		return fmt.Errorf("release %s is not signed (no %s), so it is not trusted (nothing was changed)", rel.Tag, SigName)
+	}
+	sig, err := c.read(ctx, sigAsset.URL)
+	if err != nil {
+		return err
+	}
+	if err := VerifySums(pub, sums, sig); err != nil {
+		return fmt.Errorf("release %s failed the signature check: %v (nothing was changed)", rel.Tag, err)
+	}
+	return nil
 }
 
 type counter struct {

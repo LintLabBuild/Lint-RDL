@@ -19,7 +19,8 @@ const updateUsage = "usage: rdl update [--check] [-y]"
 var updateClient = &update.Client{}
 
 // cmdUpdate checks GitHub Releases for a newer rdl, asks, downloads the
-// file for this computer, verifies its SHA-256 and replaces this program.
+// file for this computer, verifies its SHA-256 (and the signature of the
+// checksum file, once rdl has a signing key) and replaces this program.
 // It never updates without asking unless -y is given.
 func cmdUpdate(args []string, w io.Writer) error {
 	fs := newFlags("update")
@@ -64,7 +65,16 @@ func cmdUpdate(args []string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintln(w, "Downloaded and verified (SHA-256 matches).")
+	newSum, err := update.FileSum(newPath)
+	if err != nil {
+		os.Remove(newPath)
+		return err
+	}
+	if update.Signed() {
+		fmt.Fprintln(w, "Downloaded and verified (signed checksum, SHA-256 matches).")
+	} else {
+		fmt.Fprintln(w, "Downloaded and verified (SHA-256 matches; this rdl has no signing key, so the release signature was not checked).")
+	}
 	// Installed on Windows: the tray app (rdl-tray.exe) is updated too.
 	tr, err := fetchTray(ctx, rel, filepath.Dir(exe), w)
 	if err != nil {
@@ -76,7 +86,7 @@ func cmdUpdate(args []string, w io.Writer) error {
 	// app goes first: it would start the service again.
 	tr.stop()
 	cmdServe([]string{"--stop"}, io.Discard, io.Discard)
-	if err := update.Replace(exe, newPath, runtime.GOOS); err != nil {
+	if err := update.ReplaceChecked(exe, newPath, newSum, runtime.GOOS); err != nil {
 		tr.discard()
 		tr.start(w) // the old tray and service come back
 		return fmt.Errorf("could not replace %s: %v (nothing was changed)", exe, err)

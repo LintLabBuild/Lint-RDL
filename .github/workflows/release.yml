@@ -1,5 +1,6 @@
 name: release
-# Builds rdl for Windows, Linux and macOS and publishes a GitHub release
+# Builds rdl for Windows, Linux and macOS, signs SHA256SUMS.txt (when the
+# RDL_SIGNING_KEY secret is set) and publishes a GitHub release
 # when a version tag is pushed, e.g.:
 #   git tag v0.1.0 && git push origin v0.1.0
 # (or GitHub → Releases → "Draft a new release" → new tag v0.1.0).
@@ -64,6 +65,28 @@ jobs:
           cp extension/dist/rdl-chrome.zip "out/rdl-${ver}-extension-chrome.zip"
           cp extension/dist/rdl-firefox.zip "out/rdl-${ver}-extension-firefox.zip"
           (cd out && sha256sum * > SHA256SUMS.txt)
+      - name: sign checksums
+        # The private key lives only in the repo secret RDL_SIGNING_KEY
+        # (docs/RELEASING.md says how to make it). rdl checks this
+        # signature once its public key is in internal/update/signkey.go.
+        env:
+          RDL_SIGNING_KEY: ${{ secrets.RDL_SIGNING_KEY }}
+        run: |
+          set -eu
+          if [ -n "$RDL_SIGNING_KEY" ]; then
+            go run ./cmd/rdl-sign sign out/SHA256SUMS.txt
+            if go run ./cmd/rdl-sign haskey; then
+              # Catches a secret that does not match the key built into rdl.
+              go run ./cmd/rdl-sign verify out/SHA256SUMS.txt
+            else
+              echo "::warning::Signed, but rdl has no public key built in yet, so rdl update does not check it. Put the public key in internal/update/signkey.go."
+            fi
+          elif go run ./cmd/rdl-sign haskey; then
+            echo "::error::rdl checks signatures, but the RDL_SIGNING_KEY secret is not set: an unsigned release would be refused by rdl update."
+            exit 1
+          else
+            echo "::warning::Not signed: the RDL_SIGNING_KEY secret is not set (see docs/RELEASING.md)."
+          fi
       - name: publish
         env:
           GH_TOKEN: ${{ github.token }}
