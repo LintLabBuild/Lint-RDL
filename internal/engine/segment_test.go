@@ -291,14 +291,16 @@ func TestSegmentsPauseResumeCancel(t *testing.T) {
 	defer m.Close()
 	m.Start()
 	job, _ := m.Add(AddRequest{URL: srv.FileURL(), SHA256: testserver.SHA256(content), Segments: 4})
-	// Wait until several connections are working. A fixed sleep was flaky on
-	// slow CI runners (race detector), where the segments had not started yet.
+	// Wait until several connections are working and some bytes are saved.
+	// A fixed sleep was flaky on slow CI runners (race detector), where the
+	// segments had not started yet.
 	conns := 0
 	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if v, _ := m.Get(job.ID); v.Conns > conns {
+		v, _ := m.Get(job.ID)
+		if v.Conns > conns {
 			conns = v.Conns
 		}
-		if conns >= 2 {
+		if conns >= 2 && v.Seg != nil && v.Downloaded > 0 {
 			break
 		}
 	}
