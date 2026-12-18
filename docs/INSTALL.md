@@ -15,13 +15,16 @@ Get the newest build from the repository's **Releases** page
 
 **"This app can't run on your PC"?** You picked the wrong chip: `windows-arm64` only runs on ARM PCs (Copilot+, Snapdragon). Almost every PC needs `windows-amd64`.
 
-**Windows:** double-click `rdl-setup-<version>-windows-amd64.exe` (answer
-Yes). Or run the program-only file with `install`, e.g.
+**Windows:** double-click `rdl-setup-<version>-windows-amd64.exe`. A setup
+wizard opens (logo, welcome page, then you choose the install folder, the
+download folder and a few options such as Start menu, PATH and start at
+login). Or run the program-only file with `install`, e.g.
 `.\rdl-<version>-windows-amd64.exe install` in PowerShell. That copies rdl to
 `%LOCALAPPDATA%\Programs\rdl`, adds it to PATH and the Start menu, and starts
 it at login with an icon in the system tray (left-click opens the web page,
 right-click shows the menu). No administrator rights. Undo it with
-`rdl uninstall` or Settings, Apps. `rdl install` also turns on the web page
+`rdl uninstall` or Settings, Apps. The command line takes the same choices:
+`rdl install --dir <folder> --root <download folder> --no-path --no-startmenu --no-autostart`. `rdl install` also turns on the web page
 (this PC only) and creates a save folder (`~\Downloads`) if none is set.
 
 **Linux / macOS:** unpack it, put `rdl` in a folder that stays, and run
