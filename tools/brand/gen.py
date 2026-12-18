@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regenerates the app icon (a drawn download arrow) and the "by Lint" chip
+"""Regenerates the app icon (a drawn download arrow into a tray) and the "by Lint" chip
 (from assets/brand/logo.png, the company wordmark). Needs Pillow:
 
     python3 tools/brand/gen.py
@@ -19,20 +19,36 @@ ACCENT = (0x2f, 0x6f, 0xd6, 255)
 logo = Image.open(os.path.join(ROOT, "assets/brand/logo.png")).convert("RGBA")
 
 def tile(n):
-    """The app icon: a plain white download arrow on a blue rounded square
-    (original artwork, no third-party logo). Drawn big, then shrunk."""
+    """The RDL app icon: a white download arrow dropping into a tray, on a
+    blue-to-indigo rounded square..
+    Original artwork (no third-party logo). Drawn big, then shrunk."""
     S = 1024
     k = S / 32
+    grad = Image.new("RGBA", (S, S))
+    gp = grad.load()
+    c1, c2 = (0x3b, 0x8b, 0xf0), (0x4a, 0x3f, 0xc8)
+    for y in range(S):
+        for x in range(0, S):
+            t = (x + y) / (2 * S - 2)
+            gp[x, y] = tuple(int(c1[i] + (c2[i] - c1[i]) * t) for i in range(3)) + (255,)
+    mask = Image.new("L", (S, S), 0)
+    ImageDraw.Draw(mask).rounded_rectangle([0, 0, S - 1, S - 1], radius=int(7.5 * k), fill=255)
     img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    img.paste(grad, (0, 0), mask)
     d = ImageDraw.Draw(img)
-    d.rounded_rectangle([0, 0, S - 1, S - 1], radius=int(8 * k), fill=ACCENT)
-    w = int(2.7 * k)
-    segs = [(16, 7, 16, 20), (16, 20, 10.5, 14.5), (16, 20, 21.5, 14.5), (9, 24.5, 23, 24.5)]
-    for x1, y1, x2, y2 in segs:
-        d.line([x1 * k, y1 * k, x2 * k, y2 * k], fill=(255, 255, 255, 255), width=w)
+    W = (255, 255, 255, 255)
+    w = int(2.8 * k)
+    def seg(x1, y1, x2, y2):
+        d.line([x1 * k, y1 * k, x2 * k, y2 * k], fill=W, width=w)
+        r = w / 2
         for x, y in ((x1, y1), (x2, y2)):
-            r = w / 2
-            d.ellipse([x * k - r, y * k - r, x * k + r, y * k + r], fill=(255, 255, 255, 255))
+            d.ellipse([x * k - r, y * k - r, x * k + r, y * k + r], fill=W)
+    seg(16, 6.5, 16, 18.5)          # stem
+    seg(16, 19, 10.2, 13.2)         # head
+    seg(16, 19, 21.8, 13.2)
+    seg(8, 21.5, 8, 25.5)           # tray: left wall, floor, right wall
+    seg(8, 25.5, 24, 25.5)
+    seg(24, 25.5, 24, 21.5)
     return img.resize((n, n), Image.LANCZOS)
 
 def company_chip():
