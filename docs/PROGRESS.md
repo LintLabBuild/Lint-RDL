@@ -23,7 +23,12 @@ once CI is green, keep closing PRs as the work goes.
 
 ## In progress
 
-- Item 5 (#53), branch `claude/project-thread-1t5758`. Next: get the new
+- Item 5 (#53), PR #78, branch `claude/project-thread-1t5758`. The new browser
+  job found a real bug: `Manager.Remove` emitted its event with the lock
+  held, the service's hook called `List`, and the whole service hung on the
+  first Clear / `rdl remove`. Fixed in the same PR (regression test
+  `TestRemoveEventHookMayCallManager`). Also: setup e2e tunnel visitor now
+  signs in with the password; extension e2e uses a 256 MB file. Next: get the new
   `browser` CI job green (fix real failures, not by skipping tests), merge,
   close #53. After that the cloud queue is empty: only the decisions below.
 
