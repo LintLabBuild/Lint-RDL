@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -61,11 +62,32 @@ func (c *Client) http() *http.Client {
 	if c.HTTP != nil {
 		return c.HTTP
 	}
-	return &http.Client{Timeout: 10 * time.Minute}
+	return &http.Client{Timeout: 10 * time.Minute, CheckRedirect: func(req *http.Request, _ []*http.Request) error {
+		return trustedURL(req.URL.String())
+	}}
 }
 
-func (c *Client) get(ctx context.Context, url string) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+// trustedURL accepts only https links to GitHub's own hosts. Release files
+// are served from github.com and redirected to *.githubusercontent.com.
+func trustedURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" {
+		return fmt.Errorf("refusing to download from %q: not an https link", raw)
+	}
+	h := strings.ToLower(u.Hostname())
+	if h == "github.com" || h == "api.github.com" || strings.HasSuffix(h, ".github.com") || strings.HasSuffix(h, ".githubusercontent.com") {
+		return nil
+	}
+	return fmt.Errorf("refusing to download from %q: not a GitHub host", raw)
+}
+
+func (c *Client) get(ctx context.Context, link string) (*http.Response, error) {
+	if c.API == "" { // real GitHub (tests set API to a local server)
+		if err := trustedURL(link); err != nil {
+			return nil, err
+		}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, link, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -77,7 +99,7 @@ func (c *Client) get(ctx context.Context, url string) (*http.Response, error) {
 	}
 	if resp.StatusCode != http.StatusOK {
 		resp.Body.Close()
-		return nil, fmt.Errorf("%s: %s", url, resp.Status)
+		return nil, fmt.Errorf("%s: %s", link, resp.Status)
 	}
 	return resp, nil
 }

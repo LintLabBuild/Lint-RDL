@@ -90,11 +90,32 @@ open(os.path.join(ROOT, "assets/brand/icon.ico"), "wb").write(hdr + dirs + data)
 def align(b, a=4):
     return b + b"\0" * (-len(b) % a)
 
+# Application manifest (RT_MANIFEST): modern-look buttons (common controls 6),
+# sharp text on high-DPI screens, runs without administrator rights.
+MANIFEST = b"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <assemblyIdentity type="win32" name="LintLabBuild.rdl" version="1.0.0.0"/>
+  <dependency><dependentAssembly>
+    <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*"/>
+  </dependentAssembly></dependency>
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges>
+    <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
+  </requestedPrivileges></security></trustInfo>
+  <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1"><application>
+    <supportedOS Id="{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}"/>
+  </application></compatibility>
+  <application xmlns="urn:schemas-microsoft-com:asm.v3"><windowsSettings>
+    <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true</dpiAware>
+    <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+  </windowsSettings></application>
+</assembly>
+"""
+
 def build_rsrc():
     # Resource tree: type -> name -> language -> data entry
     leaves = []  # (rva placeholder, bytes)
     # RT_ICON (3): ids 1..n ; RT_GROUP_ICON (14): id 1 ; language 0x409
-    res = {3: {}, 14: {}}
+    res = {3: {}, 14: {}, 24: {1: MANIFEST}}
     for i, (n, d) in enumerate(ents, 1):
         res[3][i] = d
     grp = struct.pack("<HHH", 0, 1, len(ents))

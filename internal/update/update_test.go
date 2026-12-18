@@ -250,3 +250,27 @@ func TestFetchAssetSetupFile(t *testing.T) {
 		t.Error("missing setup file accepted")
 	}
 }
+
+func TestTrustedURL(t *testing.T) {
+	for _, ok := range []string{
+		"https://github.com/LintLabBuild/Lint-RDL/releases/download/v1/x",
+		"https://api.github.com/repos/x",
+		"https://objects.githubusercontent.com/a",
+		"https://release-assets.githubusercontent.com/a",
+	} {
+		if err := trustedURL(ok); err != nil {
+			t.Errorf("%s refused: %v", ok, err)
+		}
+	}
+	for _, bad := range []string{
+		"http://github.com/x",
+		"https://evil.example/github.com",
+		"https://github.com.evil.example/x",
+		"https://evilgithubusercontent.com/x",
+		"ftp://github.com/x",
+	} {
+		if err := trustedURL(bad); err == nil {
+			t.Errorf("%s accepted", bad)
+		}
+	}
+}
