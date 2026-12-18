@@ -1172,7 +1172,7 @@
         h('p', { class: 'hint' }, 'Send this message to your bot in Telegram:'),
         h('p', { class: 'pair-cmd' }, pairShown.command),
         h('div', { class: 'row wrap-row' }, btn({ act: 'copy', label: 'Copy', icon: 'copy', cls: 'small', tip: 'Copy the /pair message.', onclick: () => copyText(pairShown.command) }),
-          h('span', { class: 'hint' }, 'Works once, until ' + new Date(pairShown.expires).toLocaleTimeString() + ', as ' + pairShown.role + '.'))));
+          h('span', { class: 'hint' }, 'Works once, until ' + new Date(pairShown.expires).toLocaleTimeString() + ', as ' + pairShown.role + '. Restarting rdl cancels it.'))));
     }
     const rows = (tg.paired || []).map((u) => h('li', {},
       h('span', { class: 'text' }, ell(u.name || ('Telegram ' + u.id), 'name'), h('span', { class: 'path' }, 'id ' + u.id + ' · paired ' + new Date(u.paired).toLocaleDateString())),

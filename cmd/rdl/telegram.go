@@ -152,7 +152,7 @@ func cmdPair(args []string, w io.Writer) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(w, "Send this to your bot in Telegram:\n\n    /pair %s\n\nIt works once, until %s (5 minutes), and pairs that Telegram account as %s.\n",
+	fmt.Fprintf(w, "Send this to your bot in Telegram:\n\n    /pair %s\n\nIt works once, until %s (5 minutes; restarting rdl cancels it), and pairs that Telegram account as %s.\n",
 		pr.Code, pr.Expires.Local().Format("15:04:05"), role)
 	return nil
 }

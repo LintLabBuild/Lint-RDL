@@ -597,7 +597,7 @@ func (b *Bot) childrenView(ctx context.Context, pu PairedUser, s *addSession, pa
 }
 
 const (
-	cbExpired = "This button has expired. Send the link again."
+	cbExpired = "This button has expired (buttons last 15 minutes and end when rdl restarts). Send the link again."
 	cbNotYou  = "This button isn't for you."
 )
 

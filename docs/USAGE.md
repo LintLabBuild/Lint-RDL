@@ -257,7 +257,9 @@ rdl web password                     # set a password, for your phone or a tunne
 **Signing in.** At the PC, `rdl web open` is enough: no password needed.
 From a phone or through a tunnel, use the password (or send yourself a
 `rdl web link --host <name>` link). A sign-in lasts until you sign out, 12
-hours without use, 7 days at most, or a service restart. Five wrong attempts
+hours without use, or 7 days at most. It survives a service restart (an
+update, a reboot): rdl keeps only hashes of the session IDs, in
+`web-sessions.json` in the state folder. Five wrong attempts
 from one address start a growing wait (1 s, 2 s, 4 s… up to 15 min).
 
 **What keeps others out:** it listens on `127.0.0.1` by default; any other
