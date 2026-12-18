@@ -11,15 +11,16 @@ once CI is green, keep closing PRs as the work goes.
 1. [ ] Flaky `TestSegmentsPauseResumeCancel` (fixed 400 ms sleep failed on a
    slow ubuntu runner: "expected several connections at work, got 0").
    Fix: poll for up to 5 s. Branch `claude/project-thread-1t5758`.
-2. [ ] PR #68 (Windows setup test fixture): merge once CI is green.
-3. [ ] PR #69 (delete leftover rdl.old.exe after update): merge once CI is green.
+2. [x] PR #68 (Windows setup test fixture): merged 18 Dec.
+3. [x] PR #69 (delete leftover rdl.old.exe after update): merged 18 Dec.
 4. [ ] Issue #54: keep web sessions across a service restart (persist hashed
    sessions in the state folder; pairing codes stay short-lived, say so).
 5. [ ] Issue #53: run the Playwright browser tests in CI (small job).
 
 ## In progress
 
-- Item 1, branch `claude/project-thread-1t5758`.
+- Item 1: PR #76, branch `claude/project-thread-1t5758`. Next: merge #76 when CI
+  is green, then start item 4 (#54) on a fresh branch from main.
 
 ## Waiting on Vaibhav's decision
 
