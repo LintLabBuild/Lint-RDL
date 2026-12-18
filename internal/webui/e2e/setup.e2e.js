@@ -1,5 +1,5 @@
-// Browser test of the Setup page (task 10). Not run in CI (CI has no
-// Playwright). Run it from the repository root:
+// Browser test of the Setup page (task 10). Runs in CI (the "browser" job
+// in .github/workflows/ci.yml). Run it from the repository root:
 //
 //   node internal/webui/e2e/setup.e2e.js          # needs Go, Node and Playwright (chromium)
 //   SHOTS=1 node internal/webui/e2e/setup.e2e.js  # also writes docs/tasks/10-setup-page/screenshots/*.png

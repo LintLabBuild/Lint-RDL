@@ -1,5 +1,5 @@
-// Browser test of the power controls in the web UI (task 09). Not run in
-// CI (CI has no Playwright). Run it from the repository root:
+// Browser test of the power controls in the web UI (task 09). Runs in CI
+// (the "browser" job). Run it from the repository root:
 //
 //   node internal/webui/e2e/power.e2e.js          # needs Go, Node and Playwright (chromium)
 //   SHOTS=1 node internal/webui/e2e/power.e2e.js  # also writes docs/tasks/09-power/screenshots/*.png

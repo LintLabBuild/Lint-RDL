@@ -17,20 +17,16 @@ once CI is green, keep closing PRs as the work goes.
    `web-sessions.json`). Left: say in the CLI, web UI, Telegram button text
    and docs that a restart cancels pairing codes and buttons; fix USAGE.md,
    which still said a restart signs you out. Merged as PR #77.
-5. [ ] Issue #53: run the Playwright browser tests in CI: new `browser` job
+5. [x] Issue #53: run the Playwright browser tests in CI: new `browser` job
    in ci.yml (ubuntu, Playwright 1.63.0, the 4 e2e scripts). Trimming them
-   waits on #40.
+   waits on #40. Merged as PR #78, which also fixed a service hang on
+   Clear/`rdl remove` that the new job found.
 
 ## In progress
 
-- Item 5 (#53), PR #78, branch `claude/project-thread-1t5758`. The new browser
-  job found a real bug: `Manager.Remove` emitted its event with the lock
-  held, the service's hook called `List`, and the whole service hung on the
-  first Clear / `rdl remove`. Fixed in the same PR (regression test
-  `TestRemoveEventHookMayCallManager`). Also: setup e2e tunnel visitor now
-  signs in with the password; extension e2e uses a 256 MB file. Next: get the new
-  `browser` CI job green (fix real failures, not by skipping tests), merge,
-  close #53. After that the cloud queue is empty: only the decisions below.
+- Nothing. The cloud queue is empty; next work needs a decision below.
+- Releases v0.1.3 and v0.1.4 have the Clear/remove hang fixed in PR #78:
+  push a new tag so users get the fix.
 
 ## Waiting on Vaibhav's decision
 
