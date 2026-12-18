@@ -8,19 +8,21 @@ once CI is green, keep closing PRs as the work goes.
 
 ## Queue (cloud-fixable, in order)
 
-1. [ ] Flaky `TestSegmentsPauseResumeCancel` (fixed 400 ms sleep failed on a
+1. [x] Flaky `TestSegmentsPauseResumeCancel` (fixed 400 ms sleep failed on a
    slow ubuntu runner: "expected several connections at work, got 0").
-   Fix: poll for up to 5 s. Branch `claude/project-thread-1t5758`.
+   Fix: poll for up to 5 s. Merged as PR #76.
 2. [x] PR #68 (Windows setup test fixture): merged 18 Dec.
 3. [x] PR #69 (delete leftover rdl.old.exe after update): merged 18 Dec.
-4. [ ] Issue #54: keep web sessions across a service restart (persist hashed
-   sessions in the state folder; pairing codes stay short-lived, say so).
+4. [ ] Issue #54: web sessions already survive a restart (commit 6a88215,
+   `web-sessions.json`). Left: say in the CLI, web UI, Telegram button text
+   and docs that a restart cancels pairing codes and buttons; fix USAGE.md,
+   which still said a restart signs you out.
 5. [ ] Issue #53: run the Playwright browser tests in CI (small job).
 
 ## In progress
 
-- Item 1: PR #76, branch `claude/project-thread-1t5758`. Next: merge #76 when CI
-  is green, then start item 4 (#54) on a fresh branch from main.
+- Item 4 (#54), branch `claude/project-thread-1t5758`. Next: merge when CI is
+  green and close #54, then start item 5 (#53).
 
 ## Waiting on Vaibhav's decision
 

@@ -28,6 +28,11 @@ for new messages (long polling, outbound HTTPS only).
    Send `/pair 123456` to your bot. Your Telegram account is now paired with
    the **user** role (`rdl pair telegram --owner` pairs it as owner).
 
+   Paired accounts are saved and survive a restart. Open pairing codes and
+   the bot's buttons (save-folder choices, 15 minutes) are kept in memory on
+   purpose, so restarting rdl cancels them: run `rdl pair telegram` again,
+   or send the link again.
+
 `rdl telegram status` shows whether the bot is on and how many accounts are
 paired; `rdl pair list` lists them; `rdl unpair telegram <id|all>` removes
 them (at once, even while the service runs); `rdl telegram disable` turns
