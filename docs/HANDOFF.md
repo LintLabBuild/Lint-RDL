@@ -1,5 +1,7 @@
 # Handoff: continuing rdl on your own PC
 
+> Current cloud work queue and next step: see [PROGRESS.md](PROGRESS.md).
+
 Written from the cloud session that built phase 1. **Read this first** if you
 (or a local Claude Code session) are picking the project up on a real Windows
 or Linux machine.
