@@ -30,7 +30,7 @@ right-click shows the menu). No administrator rights. Undo it with
 **Linux / macOS:** unpack it, put `rdl` in a folder that stays, and run
 `rdl setup`. The binaries are not code-signed yet, so Windows SmartScreen
 may warn ("More info" → "Run anyway") and macOS needs right-click → Open the
-first time. `SHA256SUMS.txt` lists each file's checksum.
+first time. `SHA256SUMS.txt` lists each file's checksum; `SHA256SUMS.txt.sig` signs it (see [RELEASING.md](RELEASING.md#signed-checksums)).
 
 Found a bug? Open an issue with the "Report a bug" form and include
 `rdl version`.

@@ -22,6 +22,15 @@ once CI is green, keep closing PRs as the work goes.
    waits on #40. Merged as PR #78, which also fixed a service hang on
    Clear/`rdl remove` that the new job found.
 
+6. [x] Issue #72: sign SHA256SUMS.txt. Vaibhav chose (a): ed25519 key,
+   private half only in the repo secret `RDL_SIGNING_KEY` (Claude never
+   makes or sees it). New `cmd/rdl-sign` (keygen/sign/verify/haskey),
+   `internal/update/signkey.go` (public key, empty until Vaibhav fills it
+   in), rdl update checks `SHA256SUMS.txt.sig` when a key is built in and
+   re-hashes the file just before swapping it in; release.yml signs.
+   Setup steps for Vaibhav: docs/RELEASING.md "Signed checksums".
+   Merged as PR #79.
+
 ## In progress
 
 - Nothing. The cloud queue is empty; next work needs a decision below.
@@ -30,8 +39,8 @@ once CI is green, keep closing PRs as the work goes.
 
 ## Waiting on Vaibhav's decision
 
-- #72 Sign SHA256SUMS.txt: (a) ed25519/minisign key, private key kept as a
-  GitHub secret by Vaibhav, or (b) cosign keyless (no secret, bigger binary).
+- #72 after merge: Vaibhav makes the key pair on his PC, sets the secret
+  and commits the public key (docs/RELEASING.md "Signed checksums").
 - #58 Proxy DNS rebinding: (a) document "proxy must be trusted", (b) refuse
   hostnames when a proxy is set unless the proxy is local/trusted,
   (c) resolve locally and send the proxy the IP.

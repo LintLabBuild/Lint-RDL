@@ -14,6 +14,7 @@ import (
 // trayUpdate is the tray app part of an update.
 type trayUpdate struct {
 	newPath string // downloaded, verified setup file (becomes rdl-tray.exe)
+	sum     string // its SHA-256 when it was checked
 	install bool   // rdl is installed: restart the tray app afterwards
 }
 
@@ -32,7 +33,12 @@ func fetchTray(ctx context.Context, rel *update.Release, dir string, w io.Writer
 	if err != nil {
 		return nil, fmt.Errorf("could not get the new tray app: %v (nothing was changed)", err)
 	}
-	t.newPath = p
+	sum, err := update.FileSum(p)
+	if err != nil {
+		os.Remove(p)
+		return nil, err
+	}
+	t.newPath, t.sum = p, sum
 	fmt.Fprintln(w, "Downloaded and verified the tray app too.")
 	return t, nil
 }
@@ -56,7 +62,7 @@ func (t *trayUpdate) replace() error {
 	}
 	p := t.newPath
 	t.newPath = ""
-	return update.Replace(install.TrayPath(), p, "windows")
+	return update.ReplaceChecked(install.TrayPath(), p, t.sum, "windows")
 }
 
 // start brings the tray app (and with it the service) back. It reports
