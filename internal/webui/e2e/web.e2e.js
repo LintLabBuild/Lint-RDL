@@ -1,5 +1,5 @@
-// Browser test of the rdl web UI (tasks 04, 04b and 04c). Not run in CI (CI
-// has no Playwright). Run it from the repository root:
+// Browser test of the rdl web UI (tasks 04, 04b and 04c). Runs in CI (the
+// "browser" job in .github/workflows/ci.yml). Run it from the repository root:
 //
 //   node internal/webui/e2e/web.e2e.js            # needs Go, Node and Playwright (chromium)
 //   SHOTS=1 node internal/webui/e2e/web.e2e.js    # also writes docs/tasks/04c-ui-motion/screenshots/*.png

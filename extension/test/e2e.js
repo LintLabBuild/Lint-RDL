@@ -1,6 +1,6 @@
 'use strict';
 // End-to-end test of the real extension in Chromium with a real rdl
-// service (not run in CI):
+// service (runs in CI, the "browser" job):
 //
 //   NODE_PATH=/opt/node22/lib/node_modules node extension/test/e2e.js [--screenshots]
 //
