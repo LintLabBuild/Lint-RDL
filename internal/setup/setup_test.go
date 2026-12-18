@@ -51,6 +51,13 @@ type fx struct {
 
 func newFx(t *testing.T) *fx {
 	t.Helper()
+	// On Windows the temp dir lives under %LOCALAPPDATA%, which rdl protects
+	// on purpose. Point the profile variables at an unrelated folder so test
+	// save folders are not mistaken for protected ones.
+	fake := t.TempDir()
+	t.Setenv("USERPROFILE", fake)
+	t.Setenv("LOCALAPPDATA", filepath.Join(fake, "AppData", "Local"))
+	t.Setenv("APPDATA", filepath.Join(fake, "AppData", "Roaming"))
 	f := &fx{cfgDir: t.TempDir(), stateDir: t.TempDir(), root: t.TempDir(), token: "test-token"}
 	f.cfgPath = filepath.Join(f.cfgDir, "config.yaml")
 	cfg, err := config.Parse("roots:\n  - "+strings.ReplaceAll(f.root, `\`, `\\`)+"\n", f.cfgPath)
