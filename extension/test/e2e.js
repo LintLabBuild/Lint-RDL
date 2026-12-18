@@ -1,6 +1,6 @@
 'use strict';
 // End-to-end test of the real extension in Chromium with a real rdl
-// service (not run in CI):
+// service (runs in CI, the "browser" job):
 //
 //   NODE_PATH=/opt/node22/lib/node_modules node extension/test/e2e.js [--screenshots]
 //
@@ -111,7 +111,10 @@ async function main() {
   rdl('config', 'set', 'disk_min_free_gb', '0');
 
   // rdl-testserver: the file for case (a).
-  const ts = spawn(path.join(tmp, 'rdl-testserver'), ['-size', '3MB'], { env });
+  // Big enough that the browser can't finish it before the extension
+  // cancels it (a 3 MB local file sometimes completed first on CI, and the
+  // extension then leaves it to the browser: no pick window).
+  const ts = spawn(path.join(tmp, 'rdl-testserver'), ['-size', '256MB'], { env });
   const tsInfo = await new Promise((resolve, reject) => {
     let out = '';
     ts.stdout.on('data', (d) => {
@@ -187,7 +190,7 @@ async function main() {
   await pick.waitForSelector('#probe .fact');
   await pick.waitForSelector('#folders .choice');
   const facts = await pick.locator('#probe .facts').innerText();
-  assert.match(facts, /Size\s*3\.0 MB/);
+  assert.match(facts, /Size\s*256 MB/);
   assert.match(facts, /Resumable\s*yes/);
   assert.ok(await pick.locator('.choice').count() >= 2, 'suggestions plus Other…');
   assert.ok(await pick.locator('#browser-btn').isVisible(), 'the browser fallback is offered');

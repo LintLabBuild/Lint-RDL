@@ -113,3 +113,29 @@ func TestRemoveNeedsJournalDelete(t *testing.T) {
 		t.Fatalf("removed events %v", removed)
 	}
 }
+
+// The event hook may call back into the manager (the service's hook calls
+// List for the power controller). Remove used to emit with its lock held,
+// which deadlocked the whole service on the first Clear.
+func TestRemoveEventHookMayCallManager(t *testing.T) {
+	e := newEnv(t)
+	var m *Manager
+	e.opts.OnEvent = func(ev Event) {
+		if ev.Type == EvRemoved {
+			m.List()
+		}
+	}
+	saveJob(t, e, &state.Job{ID: "donejob1", Dir: e.root, Name: "a.bin", State: state.StateFailed})
+	m = e.manager(t)
+	defer m.Close()
+	done := make(chan error, 1)
+	go func() { done <- m.Remove("donejob1") }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Remove deadlocked: an event hook that calls List never returned")
+	}
+}

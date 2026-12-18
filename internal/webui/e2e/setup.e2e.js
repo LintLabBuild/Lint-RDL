@@ -1,5 +1,5 @@
-// Browser test of the Setup page (task 10). Not run in CI (CI has no
-// Playwright). Run it from the repository root:
+// Browser test of the Setup page (task 10). Runs in CI (the "browser" job
+// in .github/workflows/ci.yml). Run it from the repository root:
 //
 //   node internal/webui/e2e/setup.e2e.js          # needs Go, Node and Playwright (chromium)
 //   SHOTS=1 node internal/webui/e2e/setup.e2e.js  # also writes docs/tasks/10-setup-page/screenshots/*.png
@@ -86,7 +86,10 @@ async function main() {
 
   const browser = await chromium.launch();
   const errors = [];
-  async function open(opts, label) {
+  // atPC: sign in with the link `rdl web link` makes at the PC (owner
+  // rights). Otherwise sign in with the password, as a visitor through a
+  // tunnel does: since #42 only the at-the-PC link can change settings.
+  async function open(opts, label, atPC = true) {
     const ctx = await browser.newContext(opts);
     const page = await ctx.newPage();
     page.on('console', (m) => { if (m.type() === 'error') errors.push(label + ': ' + m.text()); });
@@ -94,8 +97,14 @@ async function main() {
     await page.addInitScript(() => {
       document.addEventListener('securitypolicyviolation', (e) => { window.__csp = (window.__csp || []).concat(e.violatedDirective + ' ' + e.blockedURI); });
     });
-    await page.goto(rdl('web', 'link').split('\n')[0].trim());
-    await page.click('#code-btn');
+    if (atPC) {
+      await page.goto(rdl('web', 'link').split('\n')[0].trim());
+      await page.click('#code-btn');
+    } else {
+      await page.goto(origin + '/login');
+      await page.fill('#password', 'e2e-password-123');
+      await page.click('#login-form button');
+    }
     await page.waitForURL(origin + '/');
     await page.click('.nav-item[data-view="setup"]');
     await page.waitForSelector('#setup-web');
@@ -176,7 +185,7 @@ async function main() {
   log('through a tunnel (proxy header on every request): read-only');
   for (const scheme of ['light', 'dark']) {
     const rc = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, colorScheme: scheme,
-      extraHTTPHeaders: { 'X-Forwarded-For': '100.64.0.7', 'Tailscale-User-Login': 'me@example.com' } }, 'tunnel-' + scheme);
+      extraHTTPHeaders: { 'X-Forwarded-For': '100.64.0.7', 'Tailscale-User-Login': 'me@example.com' } }, 'tunnel-' + scheme, false);
     const rp = rc.page;
     check(await rp.isVisible('#setup-remote-banner'), scheme + ': "away from the PC" banner');
     for (const s of sections) check(await rp.isVisible('#setup-' + s), scheme + ': section ' + s + ' still shows its state');

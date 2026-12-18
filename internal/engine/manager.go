@@ -626,6 +626,8 @@ func (m *Manager) viewLocked(jr *jobRun) JobView {
 	return v
 }
 
+// emit calls the OnEvent hook. Never call it with m.mu held: the hook may
+// call back into the manager (List, Get).
 func (m *Manager) emit(ev Event) {
 	if m.o.OnEvent != nil {
 		m.o.OnEvent(ev)
@@ -862,28 +864,39 @@ func (m *Manager) finishCancel(jr *jobRun) {
 // itself is never touched).
 func (m *Manager) Remove(id string) error {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	jr, ok := m.jobs[id]
 	if !ok {
+		m.mu.Unlock()
 		return ErrNotFound
 	}
 	if !jr.job.State.Terminal() {
-		return fmt.Errorf("job %s is still %s; cancel it first", id, jr.job.State)
+		st := jr.job.State
+		m.mu.Unlock()
+		return fmt.Errorf("job %s is still %s; cancel it first", id, st)
 	}
 	// Forget the journal entry first: if that fails the job stays listed
 	// (and can be removed again) instead of reappearing after a restart.
 	if err := m.o.Journal.Delete(id); err != nil {
+		m.mu.Unlock()
 		return fmt.Errorf("could not remove job %s from the journal: %w", id, err)
 	}
+	var events []Event
 	if jr.job.PartPath != "" && jr.job.State != state.StateDone {
 		if err := os.RemoveAll(jr.job.PartPath); err != nil {
-			m.emit(Event{Type: EvNotice, Job: m.viewLocked(jr), Message: "removed, but could not delete the partial file: " + err.Error()})
+			events = append(events, Event{Type: EvNotice, Job: m.viewLocked(jr), Message: "removed, but could not delete the partial file: " + err.Error()})
 		}
 	}
 	v := m.viewLocked(jr)
 	delete(m.jobs, id)
 	m.notifyLocked()
-	m.emit(Event{Type: EvRemoved, Job: v})
+	m.mu.Unlock()
+	// Events go out after the lock is released, like everywhere else: the
+	// service's event hook calls back into the manager (List, for the power
+	// controller), which deadlocked the whole service on every Clear.
+	events = append(events, Event{Type: EvRemoved, Job: v})
+	for _, ev := range events {
+		m.emit(ev)
+	}
 	return nil
 }
 

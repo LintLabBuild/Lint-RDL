@@ -1,5 +1,5 @@
-// Browser test of the rdl web UI (tasks 04, 04b and 04c). Not run in CI (CI
-// has no Playwright). Run it from the repository root:
+// Browser test of the rdl web UI (tasks 04, 04b and 04c). Runs in CI (the
+// "browser" job in .github/workflows/ci.yml). Run it from the repository root:
 //
 //   node internal/webui/e2e/web.e2e.js            # needs Go, Node and Playwright (chromium)
 //   SHOTS=1 node internal/webui/e2e/web.e2e.js    # also writes docs/tasks/04c-ui-motion/screenshots/*.png
@@ -299,9 +299,23 @@ async function main() {
     check(st.long < 200 && st.gap < 250, 'burst: no long jank (longest task ' + st.long + ' ms, longest frame gap ' + st.gap + ' ms)');
     // Clear all ten at once: they collapse together, and none is left behind.
     await view(page, 'finished');
-    await page.evaluate(() => { for (const b of document.querySelectorAll('#finished li.job:has(.job-name[title^="burst-"]) button[data-act="cleardone"]')) b.click(); });
-    await page.waitForFunction(() => !document.querySelector('li.job .job-name[title^="burst-"]'), null, { timeout: 10000 });
-    check(true, 'burst: clearing ten rows at once collapses them all');
+    const clicked = await page.evaluate(() => {
+      const bs = [...document.querySelectorAll('#finished li.job:has(.job-name[title^="burst-"]) button[data-act="cleardone"]')];
+      for (const b of bs) b.click();
+      return bs.length;
+    });
+    let cleared = true;
+    try {
+      await page.waitForFunction(() => !document.querySelector('li.job .job-name[title^="burst-"]'), null, { timeout: 10000 });
+    } catch (e) {
+      cleared = false;
+      const left = await page.evaluate(() => ({
+        rows: [...document.querySelectorAll('li.job')].filter((li) => li.querySelector('.job-name[title^="burst-"]')).map((li) => li.className + ' ' + li.querySelector('.job-name').title),
+        toast: document.querySelector('#toast') ? document.querySelector('#toast').textContent : '',
+      }));
+      console.log('    clicked', clicked, 'Clear buttons; still listed:', JSON.stringify(left));
+    }
+    check(cleared, 'burst: clearing ten rows at once collapses them all');
     await view(page, 'downloads');
   }
 
@@ -572,7 +586,9 @@ async function main() {
     await page.click('#picker-dialog .browse li button:has-text("Projects")');
     await page.waitForSelector('#picker-dialog .browse li button:has-text("onerror")');
     const ev = await page.evaluate(() => ({
-      imgs: document.querySelectorAll('img').length,
+      // The app's own images are the icon and the Lint logo; anything else
+      // would come from a name.
+      imgs: [...document.images].filter((i) => !/\/(icon|lint)\.png$/.test(i.src)).length,
       xss: window.__xss === 1,
       text: document.body.innerText.includes('src=x onerror'),
     }));
@@ -590,7 +606,7 @@ async function main() {
       }
     }
     await page.setViewportSize({ width: 1280, height: 860 });
-    check(await page.evaluate(() => document.querySelectorAll('img').length === 0 && window.__xss !== 1), 'no injected element in the lists either');
+    check(await page.evaluate(() => [...document.images].filter((i) => !/\/(icon|lint)\.png$/.test(i.src)).length === 0 && window.__xss !== 1), 'no injected element in the lists either');
     // Clean up so later screenshots stay as they were (Clear collapses the row).
     await view(page, 'finished');
     let b = await page.$('#finished li.job:has(.job-name[title^="xxxxxxxxxx"]) button[data-act="cleardone"]');
@@ -899,12 +915,17 @@ function buttons() {
 // (translucent backgrounds composited up to the first opaque one). Disabled
 // controls are exempt (WCAG), and so is text inside a faded element.
 function lowContrastText() {
+  // Any CSS colour (rgb(), color(srgb …), and the oklch()/oklab() the theme
+  // computes to) through a 1x1 canvas, which converts it to sRGB.
+  const cx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true });
   const parse = (c) => {
-    const m = c.match(/[\d.]+/g);
-    if (!m) return null;
-    let v = m.map(Number);
-    if (/^color\(/.test(c)) v = [v[0] * 255, v[1] * 255, v[2] * 255, v.length > 3 ? v[3] : 1];
-    return { r: v[0], g: v[1], b: v[2], a: v.length > 3 ? v[3] : 1 };
+    if (!c) return null;
+    cx.clearRect(0, 0, 1, 1);
+    cx.fillStyle = 'rgba(0, 0, 0, 0)';
+    cx.fillStyle = c;
+    cx.fillRect(0, 0, 1, 1);
+    const d = cx.getImageData(0, 0, 1, 1).data;
+    return { r: d[0], g: d[1], b: d[2], a: d[3] / 255 };
   };
   const over = (top, under) => ({ r: top.r * top.a + under.r * (1 - top.a), g: top.g * top.a + under.g * (1 - top.a), b: top.b * top.a + under.b * (1 - top.a), a: 1 });
   const lum = (c) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }; return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b); };

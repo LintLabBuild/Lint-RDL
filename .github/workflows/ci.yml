@@ -53,3 +53,35 @@ jobs:
         run: |
           go vet ./...
           go build -trimpath -ldflags "-H windowsgui" -o rdl-app.exe .
+  browser:
+    # Browser tests (Playwright, Chromium) of the web UI and the extension
+    # against a real `rdl serve`. Issue #53; trimming them waits on #40.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PLAYWRIGHT_VERSION: '1.63.0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          check-latest: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: install Playwright and Chromium
+        run: |
+          npm install -g "playwright@${PLAYWRIGHT_VERSION}"
+          npx -y "playwright@${PLAYWRIGHT_VERSION}" install --with-deps chromium
+          echo "NODE_PATH=$(npm root -g)" >> "$GITHUB_ENV"
+      - name: web UI
+        run: node internal/webui/e2e/web.e2e.js
+      - name: setup page
+        if: success() || failure()
+        run: node internal/webui/e2e/setup.e2e.js
+      - name: power page
+        if: success() || failure()
+        run: node internal/webui/e2e/power.e2e.js
+      - name: browser extension
+        if: success() || failure()
+        run: node extension/test/e2e.js
