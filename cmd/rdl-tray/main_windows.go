@@ -244,7 +244,7 @@ func (a *app) menu() []tray.Item {
 	status, running := a.status, a.running
 	a.mu.Unlock()
 	items := []tray.Item{
-		{ID: idOpen, Label: "Open rdl (web page)"},
+		{ID: idOpen, Label: openLabel()},
 		{ID: idFolder, Label: "Open downloads folder"},
 		{Sep: true},
 		{ID: idStatus, Label: "Service: " + status, Disabled: true},
@@ -296,6 +296,14 @@ func (a *app) selected(id uint32) {
 // openUI opens the web UI in the default browser with a one-time sign-in
 // (`rdl web open`). The service may still be starting: try for a while.
 func (a *app) openUI() {
+	// The desktop window, when installed, is the nicer way in.
+	if p := install.AppPath(); p != "" {
+		c := exec.Command(p)
+		if c.Start() == nil {
+			go c.Wait()
+			return
+		}
+	}
 	var out []byte
 	var err error
 	for i := 0; i < 10; i++ {
@@ -323,4 +331,11 @@ func (a *app) openFolder() {
 		return
 	}
 	exec.Command("explorer.exe", cfg.Roots[0]).Start()
+}
+
+func openLabel() string {
+	if install.AppPath() != "" {
+		return "Open rdl window"
+	}
+	return "Open rdl (web page)"
 }

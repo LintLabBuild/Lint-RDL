@@ -304,11 +304,18 @@ func Install(o Options, w io.Writer) error {
 		}
 	}
 	fmt.Fprintf(w, "Installed rdl.exe and rdl-tray.exe in %s\n", dir)
+	// The desktop window is optional: copy it when it came with the download.
+	if src := filepath.Join(srcDir, "rdl-app.exe"); fileExists(src) {
+		if err := copyExe(src, exePath("rdl-app.exe")); err != nil {
+			fmt.Fprintf(w, "Could not copy rdl-app.exe: %v\n", err)
+		}
+	}
 	if moved {
 		// An earlier copy in another folder: take it out of PATH and delete its files.
 		editPath(false, old)
 		os.Remove(filepath.Join(old, "rdl.exe"))
 		os.Remove(filepath.Join(old, "rdl-tray.exe"))
+		os.Remove(filepath.Join(old, "rdl-app.exe"))
 		os.Remove(filepath.Join(old, "rdl.exe.old"))
 		os.Remove(filepath.Join(old, "rdl-tray.exe.old"))
 		os.Remove(old) // only if empty
@@ -400,6 +407,14 @@ func Uninstall(w io.Writer) error {
 func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }
 
 // TrayPath is the installed tray app.
+// AppPath is the desktop window (rdl-app.exe) when it is installed, else "".
+func AppPath() string {
+	if p := exePath("rdl-app.exe"); fileExists(p) {
+		return p
+	}
+	return ""
+}
+
 func TrayPath() string { return exePath("rdl-tray.exe") }
 
 // StopTray closes the running tray app and waits (a few seconds) until it
