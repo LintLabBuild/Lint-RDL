@@ -299,9 +299,23 @@ async function main() {
     check(st.long < 200 && st.gap < 250, 'burst: no long jank (longest task ' + st.long + ' ms, longest frame gap ' + st.gap + ' ms)');
     // Clear all ten at once: they collapse together, and none is left behind.
     await view(page, 'finished');
-    await page.evaluate(() => { for (const b of document.querySelectorAll('#finished li.job:has(.job-name[title^="burst-"]) button[data-act="cleardone"]')) b.click(); });
-    await page.waitForFunction(() => !document.querySelector('li.job .job-name[title^="burst-"]'), null, { timeout: 10000 });
-    check(true, 'burst: clearing ten rows at once collapses them all');
+    const clicked = await page.evaluate(() => {
+      const bs = [...document.querySelectorAll('#finished li.job:has(.job-name[title^="burst-"]) button[data-act="cleardone"]')];
+      for (const b of bs) b.click();
+      return bs.length;
+    });
+    let cleared = true;
+    try {
+      await page.waitForFunction(() => !document.querySelector('li.job .job-name[title^="burst-"]'), null, { timeout: 10000 });
+    } catch (e) {
+      cleared = false;
+      const left = await page.evaluate(() => ({
+        rows: [...document.querySelectorAll('li.job')].filter((li) => li.querySelector('.job-name[title^="burst-"]')).map((li) => li.className + ' ' + li.querySelector('.job-name').title),
+        toast: document.querySelector('#toast') ? document.querySelector('#toast').textContent : '',
+      }));
+      console.log('    clicked', clicked, 'Clear buttons; still listed:', JSON.stringify(left));
+    }
+    check(cleared, 'burst: clearing ten rows at once collapses them all');
     await view(page, 'downloads');
   }
 
