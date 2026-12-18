@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -391,4 +392,14 @@ func Replace(exe, newPath, goos string) error {
 		return err
 	}
 	return nil
+}
+
+// CleanOld removes the rdl.old.exe an earlier Windows update left next to
+// exe. It is best effort: nothing happens elsewhere, or while the old copy
+// is still running.
+func CleanOld(exe string) {
+	if runtime.GOOS != "windows" || exe == "" {
+		return
+	}
+	os.Remove(strings.TrimSuffix(exe, filepath.Ext(exe)) + ".old" + filepath.Ext(exe))
 }

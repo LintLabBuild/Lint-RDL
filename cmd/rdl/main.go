@@ -31,6 +31,7 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/setup"
 	"github.com/lintlabbuild/lint-rdl/internal/state"
 	"github.com/lintlabbuild/lint-rdl/internal/torrent"
+	"github.com/lintlabbuild/lint-rdl/internal/update"
 )
 
 var version = "0.1.0-dev"
@@ -129,6 +130,9 @@ Streaming sites (YouTube, Netflix, Spotify...) and stream playlists are refused.
 `
 
 func main() {
+	if exe, err := os.Executable(); err == nil {
+		update.CleanOld(exe)
+	}
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }
 
