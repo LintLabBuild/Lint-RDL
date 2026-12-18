@@ -20,6 +20,7 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/config"
 	"github.com/lintlabbuild/lint-rdl/internal/install"
 	"github.com/lintlabbuild/lint-rdl/internal/tray"
+	"github.com/lintlabbuild/lint-rdl/internal/wizard"
 )
 
 var version = "dev"
@@ -73,16 +74,34 @@ func offerInstall() {
 			return
 		}
 	}
-	if !tray.MessageBox(title, "Install rdl on this PC?\n\nIt is copied to "+install.Dir()+", added to your PATH and the Start menu, and starts at login with an icon in the system tray. No administrator rights needed.", true) {
-		return
+	root := ""
+	if h, err := os.UserHomeDir(); err == nil {
+		root = filepath.Join(h, "Downloads")
 	}
+	wizard.Run(wizard.Config{
+		Title:       "rdl Setup",
+		Version:     version,
+		DefaultDir:  install.DefaultDir(),
+		DefaultRoot: root,
+		Install: func(c wizard.Choices) (string, error) {
+			return runInstall(self, rdl, c)
+		},
+		Launch: func() {
+			c := hiddenCmd(filepath.Join(install.Dir(), "rdl-tray.exe"))
+			c.SysProcAttr.CreationFlags |= detachedProcess
+			c.Start()
+		},
+	})
+}
+
+// runInstall puts the programs in place with `rdl install` and the choices
+// made in the wizard. The one-file setup first unpacks the command-line
+// program and this app into a temporary folder.
+func runInstall(self, rdl string, c wizard.Choices) (string, error) {
 	if len(embeddedRDL) > 0 {
-		// One-file setup: unpack the command-line program and this app into a
-		// temporary folder and let `rdl install` copy them into place.
 		tmp, err := os.MkdirTemp("", "rdl-setup-")
 		if err != nil {
-			tray.MessageBox(title, "Install failed: "+err.Error(), false)
-			return
+			return "", err
 		}
 		defer os.RemoveAll(tmp)
 		me, err := os.ReadFile(self)
@@ -94,17 +113,25 @@ func offerInstall() {
 			err = os.WriteFile(rdl, embeddedRDL, 0o755)
 		}
 		if err != nil {
-			tray.MessageBox(title, "Install failed: "+err.Error(), false)
-			return
+			return "", err
 		}
 	}
-	out, err := hiddenCmd(rdl, "install").CombinedOutput()
+	args := []string{"install", "--no-launch", "--dir", c.Dir, "--root", c.Root}
+	if !c.StartMenu {
+		args = append(args, "--no-startmenu")
+	}
+	if !c.Path {
+		args = append(args, "--no-path")
+	}
+	if !c.Autostart {
+		args = append(args, "--no-autostart")
+	}
+	out, err := hiddenCmd(rdl, args...).CombinedOutput()
 	text := strings.TrimSpace(string(out))
 	if err != nil {
-		tray.MessageBox(title, "Install failed: "+err.Error()+"\n\n"+text, false)
-		return
+		return text, err
 	}
-	tray.MessageBox(title, text, false)
+	return text, nil
 }
 
 func hiddenCmd(name string, args ...string) *exec.Cmd {

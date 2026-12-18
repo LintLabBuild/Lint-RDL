@@ -17,8 +17,13 @@ import (
 
 // Options are the choices of Install.
 type Options struct {
-	NoLaunch bool // do not start the tray app afterwards
-	Version  string
+	NoLaunch    bool // do not start the tray app afterwards
+	Version     string
+	Dir         string // install folder; "" = the current one (default %LOCALAPPDATA%\Programs\rdl)
+	SrcDir      string // where rdl.exe and rdl-tray.exe are; "" = next to the running program
+	NoPath      bool   // do not add the folder to PATH
+	NoStartMenu bool   // no Start menu shortcut
+	NoAutostart bool   // do not start the tray app at login
 }
 
 const (
@@ -39,14 +44,28 @@ var (
 	pSendMsgTimeout = user32.NewProc("SendMessageTimeoutW")
 )
 
-// Dir is where rdl is installed: %LOCALAPPDATA%\Programs\rdl.
-func Dir() string {
+var dirOverride string
+
+// DefaultDir is the install folder when the user does not choose one.
+func DefaultDir() string {
 	base := os.Getenv("LOCALAPPDATA")
 	if base == "" {
 		h, _ := os.UserHomeDir()
 		base = filepath.Join(h, "AppData", "Local")
 	}
 	return filepath.Join(base, "Programs", AppName)
+}
+
+// Dir is where rdl is installed: the folder chosen at install time (kept in
+// the "Apps" entry), else %LOCALAPPDATA%\Programs\rdl.
+func Dir() string {
+	if dirOverride != "" {
+		return dirOverride
+	}
+	if d, ok := regGetString(uninstallKey, "InstallLocation"); ok && d != "" {
+		return d
+	}
+	return DefaultDir()
 }
 
 func exePath(name string) string { return filepath.Join(Dir(), name) }
@@ -149,14 +168,14 @@ func broadcastEnvChange() {
 		smtoAbortIfHung, 3000, uintptr(unsafe.Pointer(&res)))
 }
 
-func editPath(add bool) (bool, error) {
+func editPath(add bool, dir string) (bool, error) {
 	cur, _ := regGetString(envKey, "Path")
 	var next string
 	var changed bool
 	if add {
-		next, changed = PathAdd(cur, Dir())
+		next, changed = PathAdd(cur, dir)
 	} else {
-		next, changed = PathRemove(cur, Dir())
+		next, changed = PathRemove(cur, dir)
 	}
 	if !changed {
 		return false, nil
@@ -251,7 +270,19 @@ func Install(o Options, w io.Writer) error {
 		self = r
 	}
 	srcDir := filepath.Dir(self)
+	if o.SrcDir != "" {
+		srcDir = o.SrcDir
+	}
+	old := Dir()
+	if o.Dir != "" {
+		abs, err := filepath.Abs(o.Dir)
+		if err != nil {
+			return err
+		}
+		dirOverride = abs
+	}
 	dir := Dir()
+	moved := !samePath(old, dir) && fileExists(filepath.Join(old, "rdl.exe"))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -273,8 +304,19 @@ func Install(o Options, w io.Writer) error {
 		}
 	}
 	fmt.Fprintf(w, "Installed rdl.exe and rdl-tray.exe in %s\n", dir)
+	if moved {
+		// An earlier copy in another folder: take it out of PATH and delete its files.
+		editPath(false, old)
+		os.Remove(filepath.Join(old, "rdl.exe"))
+		os.Remove(filepath.Join(old, "rdl-tray.exe"))
+		os.Remove(filepath.Join(old, "rdl.exe.old"))
+		os.Remove(filepath.Join(old, "rdl-tray.exe.old"))
+		os.Remove(old) // only if empty
+	}
 
-	if changed, err := editPath(true); err != nil {
+	if o.NoPath {
+		editPath(false, dir)
+	} else if changed, err := editPath(true, dir); err != nil {
 		fmt.Fprintf(w, "Could not add %s to PATH: %v\n", dir, err)
 	} else if changed {
 		fmt.Fprintln(w, "Added it to your PATH: open a new terminal and `rdl` works from any folder.")
@@ -282,15 +324,17 @@ func Install(o Options, w io.Writer) error {
 		fmt.Fprintln(w, "It is already on your PATH.")
 	}
 
-	if err := makeShortcut(startMenuLink(), exePath("rdl-tray.exe"), dir); err != nil {
+	if o.NoStartMenu {
+		os.Remove(startMenuLink())
+	} else if err := makeShortcut(startMenuLink(), exePath("rdl-tray.exe"), dir); err != nil {
 		fmt.Fprintf(w, "Could not create the Start menu shortcut: %v\n", err)
 	} else {
 		fmt.Fprintln(w, "Added \"rdl\" to the Start menu.")
 	}
 
-	if err := SetAutostart(true); err != nil {
+	if err := SetAutostart(!o.NoAutostart); err != nil {
 		fmt.Fprintf(w, "Could not set start at login: %v\n", err)
-	} else {
+	} else if !o.NoAutostart {
 		fmt.Fprintln(w, "rdl starts at login (tray icon + background service).")
 	}
 	// An older `rdl serve --install` task would start a second, visible console service.
@@ -325,6 +369,7 @@ func Install(o Options, w io.Writer) error {
 // Uninstall stops rdl and removes what Install added. Your settings,
 // downloads and unfinished downloads are not touched.
 func Uninstall(w io.Writer) error {
+	dir := Dir() // read before the "Apps" entry (which remembers it) is removed
 	if !fileExists(exePath("rdl.exe")) && !Autostart() && !fileExists(startMenuLink()) {
 		fmt.Fprintln(w, "rdl was not installed with `rdl install`; nothing to remove.")
 		return nil
@@ -338,16 +383,16 @@ func Uninstall(w io.Writer) error {
 	SetAutostart(false)
 	regDeleteKey(uninstallKey)
 	os.Remove(startMenuLink())
-	if _, err := editPath(false); err != nil {
+	if _, err := editPath(false, dir); err != nil {
 		fmt.Fprintf(w, "Could not remove it from PATH: %v\n", err)
 	}
 	hidden("schtasks", "/Delete", "/TN", "rdl", "/F").Run()
-	fmt.Fprintf(w, "Removed the shortcut, the start at login entry and the PATH entry.\nDeleting %s in a moment.\n", Dir())
+	fmt.Fprintf(w, "Removed the shortcut, the start at login entry and the PATH entry.\nDeleting %s in a moment.\n", dir)
 	fmt.Fprintln(w, "Your settings and downloads stay. To remove settings too, delete `rdl config path`'s folder and %LOCALAPPDATA%\\rdl.")
 	// The running rdl.exe cannot delete itself: let a separate shell do it after we exit.
 	c := hidden("cmd.exe")
 	// Go would escape the quotes in a way cmd does not read: give the exact command line.
-	c.SysProcAttr.CmdLine = `cmd.exe /D /C "ping -n 3 127.0.0.1 >nul & rmdir /s /q "` + Dir() + `""`
+	c.SysProcAttr.CmdLine = `cmd.exe /D /C "ping -n 3 127.0.0.1 >nul & rmdir /s /q "` + dir + `""`
 	c.SysProcAttr.CreationFlags |= detachedProcess
 	return c.Start()
 }
