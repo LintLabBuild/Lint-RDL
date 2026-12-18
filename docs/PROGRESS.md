@@ -22,18 +22,18 @@ once CI is green, keep closing PRs as the work goes.
    waits on #40. Merged as PR #78, which also fixed a service hang on
    Clear/`rdl remove` that the new job found.
 
-6. [ ] Issue #72: sign SHA256SUMS.txt. Vaibhav chose (a): ed25519 key,
+6. [x] Issue #72: sign SHA256SUMS.txt. Vaibhav chose (a): ed25519 key,
    private half only in the repo secret `RDL_SIGNING_KEY` (Claude never
    makes or sees it). New `cmd/rdl-sign` (keygen/sign/verify/haskey),
    `internal/update/signkey.go` (public key, empty until Vaibhav fills it
    in), rdl update checks `SHA256SUMS.txt.sig` when a key is built in and
    re-hashes the file just before swapping it in; release.yml signs.
    Setup steps for Vaibhav: docs/RELEASING.md "Signed checksums".
-   Branch `claude/project-thread-1t5758`, PR open (see GitHub).
+   Merged as PR #79.
 
 ## In progress
 
-- #72 (item 6): PR open; next step is green CI, then merge.
+- Nothing. The cloud queue is empty; next work needs a decision below.
 - Releases v0.1.3 and v0.1.4 have the Clear/remove hang fixed in PR #78:
   push a new tag so users get the fix.
 
