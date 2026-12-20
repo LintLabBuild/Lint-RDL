@@ -327,6 +327,11 @@ async function main() {
   try { rdl('add', base + '/missing?btn=1', '--to', path.join(root, 'College'), '--name', 'textures-pack.zip'); } catch (e) { /* refused at once */ }
   await page.waitForSelector('li.job .job-name[title*="really long"]');
   await page.waitForSelector('li.job .pill.paused');
+  // The failed job brings Retry and Clear; on a busy runner it can show up
+  // after the others, and a row appearing mid-check moves the buttons
+  // (the hover below once landed on Retry).
+  const failedShown = await page.waitForSelector('li.job:has(.job-name[title="textures-pack.zip"]) button[data-act="retry"]', { timeout: 20000 }).then(() => true, () => false);
+  check(failedShown, 'the failed download shows its Retry button (within 20 s)');
   await sleep(500);
 
   log('buttons: icon + text + tooltip, Cancel is tinted red');
