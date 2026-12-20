@@ -31,14 +31,16 @@ once CI is green, keep closing PRs as the work goes.
    Setup steps for Vaibhav: docs/RELEASING.md "Signed checksums".
    Merged as PR #79.
 
-7. [ ] Browser e2e failed on main after PR #79 (docs/code unrelated):
+7. [x] Browser e2e failed on main after PR #79 (docs/code unrelated):
    "actions seen" lacked retry/clear and the Pause hover hit Retry. The
    failed test job (textures-pack.zip) showed up after the 500 ms wait on a
    busy runner. Fix: wait for its Retry button before the button checks.
+   Merged as PR #80.
 
 ## In progress
 
-- Item 7: PR open; next is green CI (browser job), then merge.
+- Nothing. Race tests and staticcheck are clean (20 Dec); every open
+  issue needs a decision or a real PC (lists below).
 - Vaibhav (20 Dec): keep fixing what the cloud can; signing setup (#72
   key pair, secret, public key) waits for him on his PC.
 - Releases v0.1.3 and v0.1.4 have the Clear/remove hang fixed in PR #78:

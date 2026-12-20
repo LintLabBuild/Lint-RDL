@@ -330,7 +330,8 @@ async function main() {
   // The failed job brings Retry and Clear; on a busy runner it can show up
   // after the others, and a row appearing mid-check moves the buttons
   // (the hover below once landed on Retry).
-  await page.waitForSelector('li.job:has(.job-name[title="textures-pack.zip"]) button[data-act="retry"]', { timeout: 20000 }).catch(() => {});
+  const failedShown = await page.waitForSelector('li.job:has(.job-name[title="textures-pack.zip"]) button[data-act="retry"]', { timeout: 20000 }).then(() => true, () => false);
+  check(failedShown, 'the failed download shows its Retry button (within 20 s)');
   await sleep(500);
 
   log('buttons: icon + text + tooltip, Cancel is tinted red');
