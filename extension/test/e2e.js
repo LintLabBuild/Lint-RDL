@@ -238,6 +238,27 @@ async function main() {
   await pick.waitForSelector('#done');
   await waitFile(path.join(hfDir, 'model.safetensors'), sha256(files['/cdn/model.safetensors']));
 
+  // (b2) "+ New folder" in the folder list, then "Move…" from the popup.
+  console.log('(b2) + New folder and Move');
+  const np = await ctx.newPage();
+  await np.goto(`chrome-extension://${EXT_ID}/pick.html?` + new URLSearchParams({ url: tsInfo.url, source: 'menu' }));
+  await np.click('#new-folder');
+  await np.fill('input[aria-label="New folder name"]', 'Made here');
+  await np.click('button:has-text("Create")');
+  await np.waitForSelector('.choice.selected >> text=Made here');
+  await np.close();
+  const pop = await ctx.newPage();
+  await pop.goto(`chrome-extension://${EXT_ID}/popup.html`);
+  const job = pop.locator('li.job', { hasText: 'model.safetensors' });
+  await job.locator('button:has-text("Open folder")').waitFor();
+  const [mv] = await Promise.all([pickWindow(), job.locator('button:has-text("Move…")').click()]);
+  await mv.click('.browse button >> nth=0');
+  await mv.click('.browse button:has-text("Made here")');
+  await mv.click('#save-here');
+  await mv.waitForSelector('#done');
+  await waitFile(path.join(root, 'Made here', 'model.safetensors'), sha256(files['/cdn/model.safetensors']));
+  await pop.close();
+
   // (c) GitHub: the button next to "Code", after client-side navigation too.
   console.log('(c) GitHub button');
   const fixture = fs.readFileSync(path.join(__dirname, 'fixtures', 'github-repo.html'), 'utf8');

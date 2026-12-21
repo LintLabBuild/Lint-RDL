@@ -72,7 +72,7 @@ var Names = []string{
 	"probe", "add", "add-batch", "list", "status", "wait", "pause", "resume",
 	"cancel", "retry", "relink", "verify", "folders", "ls", "mkdir", "when-done", "power",
 	"cancel-power", "limit", "disk", "whoami", "suggest", "move", "parent", "why", "remove", "children",
-	"setup",
+	"setup", "reveal",
 }
 
 // Runner runs commands: a Dispatcher in this process, or a client of the
@@ -117,6 +117,8 @@ type Dispatcher struct {
 	// Setup runs the "setup" command (nil: only in the background
 	// service).
 	Setup SetupRunner
+	// Reveal shows a path in the file manager (nil: reveal.Show).
+	Reveal func(path string) error
 
 	mu      sync.Mutex
 	buckets map[string]*bucket
@@ -481,6 +483,9 @@ func (d *Dispatcher) run(ctx context.Context, name string, c Command) Result {
 			return fail(err)
 		}
 		return Result{OK: true, Message: "created " + p, Data: p}
+
+	case "reveal":
+		return d.runReveal(ctx, c)
 
 	case "suggest", "move", "parent", "why", "children":
 		return d.runPlaces(name, c)

@@ -141,13 +141,16 @@ func TestAllowlistAndIdentity(t *testing.T) {
 		{ID: 9, Cmd: "status", Args: []string{"j"}}, {ID: 10, Cmd: "pause", Args: []string{"j"}}, {ID: 11, Cmd: "resume", Args: []string{"j"}},
 		{ID: 12, Cmd: "cancel", Args: []string{"j"}}, {ID: 13, Cmd: "retry", Args: []string{"j"}}, {ID: 14, Cmd: "why", Args: []string{"j"}},
 		{ID: 16, Cmd: "remove", Args: []string{"j"}},
+		{ID: 17, Cmd: "move", Args: []string{"j", "/d"}},
+		{ID: 18, Cmd: "reveal", Args: []string{"j"}},
 		{ID: 15, Browser: "firefox", Cmd: "list"},
 	}
 	refused := []Request{
 		{ID: 101, Cmd: "parent", Args: []string{"add", "/d"}},
 		{ID: 102, Cmd: "power", Args: []string{"shutdown"}},
 		{ID: 103, Cmd: "when-done", Args: []string{"sleep"}},
-		{ID: 104, Cmd: "move", Args: []string{"j", "/d"}},
+		{ID: 104, Cmd: "move", Args: []string{"j"}},
+		{ID: 118, Cmd: "reveal", Args: []string{"j", "/d"}},
 		{ID: 105, Cmd: "remove", Args: []string{"j", "k"}},
 		{ID: 106, Cmd: "relink", Args: []string{"j", "https://x"}},
 		{ID: 107, Cmd: "whoami"}, {ID: 108, Cmd: "limit"}, {ID: 109, Cmd: "disk"}, {ID: 110, Cmd: "verify", Args: []string{"j"}},

@@ -260,7 +260,7 @@ The download source must be the public internet. This stops anyone using rdl to 
    - empty result → `download-<id>`
 7. **Folder browsing** (`ls`, `cd`, web folder picker): limited to roots; `cd ..` stops at the root; shows folders only by default (owner can turn on filenames); never shows file content.
 8. **`mkdir`** only inside roots, cleaned like filenames, no nesting deeper than a set limit.
-9. **Never execute:** no `exec`, no shell, no "open when done", no auto-extract. Write MOTW on every finished file. Optional: extension blocklist (`.exe`, `.msi`, `.bat`, `.ps1`, `.lnk`, `.scr`...) or warn-only.
+9. **Never execute:** a downloaded file is never run or opened: no shell, no "open when done", no auto-extract. Showing its folder in the file manager, on request from the PC, is allowed (`reveal`). Write MOTW on every finished file. Optional: extension blocklist (`.exe`, `.msi`, `.bat`, `.ps1`, `.lnk`, `.scr`...) or warn-only.
 
 ---
 
