@@ -46,10 +46,6 @@ func (a *App) front(options.SecondInstanceData) {
 	}
 	runtime.WindowUnminimise(a.ctx)
 	runtime.WindowShow(a.ctx)
-	// Windows may refuse to raise a window from a background process;
-	// being topmost for a moment gets past that.
-	runtime.WindowSetAlwaysOnTop(a.ctx, true)
-	runtime.WindowSetAlwaysOnTop(a.ctx, false)
 }
 
 // rdlPath finds rdl next to this program, else in the install folder.
@@ -112,6 +108,7 @@ func link() (string, error) {
 
 func main() {
 	app := &App{rdl: rdlPath()}
+	allowForeground()
 	if err := wails.Run(appOptions(app)); err != nil {
 		fmt.Fprintln(os.Stderr, "rdl-app:", err)
 		os.Exit(1)
