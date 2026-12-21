@@ -77,7 +77,7 @@ Background service:
   after the command (or your agent) exits.
 
 Web UI (served by rdl serve when web.enabled is true):
-  rdl web link | open [--host name]     one-time sign-in link (5 min) / open it in your browser
+  rdl web link | open [--host name]     one-time link (5 min) / open it in your browser
   rdl web password [--clear]            set the password for phones and tunnels (hashed, never in config.yaml)
   rdl web [status]                      is it on, where, is a password set
 

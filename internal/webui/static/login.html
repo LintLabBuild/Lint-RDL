@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>rdl · Sign in</title>
+<title>rdl · Connect</title>
 <link rel="icon" type="image/png" href="/icon.png">
 <link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/app.css">
@@ -14,17 +14,18 @@
 <main class="card narrow">
   <h1 class="brand big"><span class="logo" aria-hidden="true"><img src="/icon.png" alt="" width="28" height="28"></span>rdl</h1>
   <form id="code-form" class="stack" hidden>
-    <p>You opened a sign-in link from <code>rdl web link</code>.</p>
+    <p>This is a one-time link to rdl on your PC. There is no account to create.</p>
     <p id="code-error" class="error" role="alert" hidden></p>
-    <button type="submit" class="btn primary block" id="code-btn">Sign in to rdl</button>
+    <button type="submit" class="btn primary block" id="code-btn">Open rdl</button>
   </form>
   <form id="login-form" class="stack">
-    <label for="password" class="label">Password</label>
+    <p>Connecting from a phone or another device? Use the password you set on your PC. It is not an online account.</p>
+    <label for="password" class="label">Remote access password</label>
     <input id="password" name="password" type="password" autocomplete="current-password" required autofocus>
     <p id="login-error" class="error" role="alert" hidden></p>
-    <button type="submit" class="btn primary block">Sign in</button>
+    <button type="submit" class="btn primary block">Connect</button>
   </form>
-  <p class="hint">At the PC? Run <code>rdl web open</code> to sign in without a password, or <code>rdl web link</code> for a one-time link. Set a password with <code>rdl web password</code>.</p>
+  <p class="hint">On the PC itself you need no password: open the rdl app (close and reopen it if you see this there), or run <code>rdl web open</code>. Set the remote access password with <code>rdl web password</code>.</p>
   <p class="byline">by <img src="/lint.png" alt="Lint" height="18"></p>
 </main>
 </body>

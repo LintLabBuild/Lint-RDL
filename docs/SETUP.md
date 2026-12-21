@@ -27,12 +27,12 @@ to start downloading.
 
 Most settings need a service restart (`rdl serve --stop`, then `rdl serve`,
 or `systemctl --user restart rdl`); the Setup page shows a notice when one is
-due. The web password and Telegram pairing work at once. `rdl config show`
+due. The remote access password and Telegram pairing work at once. `rdl config show`
 prints the whole config; [CONFIG.md](CONFIG.md) lists every key.
 
 ## The at-the-PC rule
 
-Most setup steps handle secrets (bot token, torrent password, web password)
+Most setup steps handle secrets (bot token, torrent password, remote access password)
 or decide where files may be written. So:
 
 - **At the PC** (a browser on this computer, at `localhost` /

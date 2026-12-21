@@ -17,7 +17,7 @@
       });
       const out = await res.json().catch(() => ({}));
       if (res.ok) { location.replace('/'); return true; }
-      err.textContent = out.message || ('Sign-in failed (' + res.status + ')');
+      err.textContent = out.message || ('Could not connect (' + res.status + ')');
       err.hidden = false;
     } catch (e) {
       err.textContent = 'Could not reach rdl. Is the service running?';
@@ -38,6 +38,9 @@
   // A login link: the code is only used when the button is pressed (link
   // previews can't use it up), and it leaves the address bar at once.
   const code = new URLSearchParams(location.search).get('code');
+  // The desktop window adds "#app": it made the link itself on this PC, so
+  // there is nothing to confirm. A link preview runs no script.
+  const fromApp = location.hash === '#app';
   if (code) {
     history.replaceState(null, '', '/login');
     const cf = document.getElementById('code-form');
@@ -50,6 +53,7 @@
         login.hidden = false;
       }
     });
-    document.getElementById('code-btn').focus();
+    if (fromApp) cf.requestSubmit();
+    else document.getElementById('code-btn').focus();
   }
 })();

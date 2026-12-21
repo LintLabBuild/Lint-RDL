@@ -691,6 +691,16 @@ async function main() {
     await ic.close();
   }
 
+  log('the desktop window: a link ending in #app connects with no click');
+  const appLink = execFileSync(rdlBin, ['web', 'link'], { env }).toString().split('\n')[0].trim();
+  const actx = await browser.newContext();
+  const ap2 = await actx.newPage();
+  watch(ap2, 'desktop window');
+  await ap2.goto(appLink + '#app');
+  await ap2.waitForURL(origin + '/');
+  check(true, '#app link connects by itself');
+  await actx.close();
+
   log('password sign-in');
   execFileSync(rdlBin, ['web', 'password'], { env, input: 'correct horse battery\ncorrect horse battery\n' });
   const pctx = await browser.newContext({ viewport: { width: 1280, height: 860 } });

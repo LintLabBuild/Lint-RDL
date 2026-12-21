@@ -51,8 +51,8 @@ jobs:
       - name: vet and build
         working-directory: desktop
         run: |
-          go vet ./...
-          go build -trimpath -ldflags "-H windowsgui" -o rdl-app.exe .
+          go vet -tags desktop,production ./...
+          go build -trimpath -tags desktop,production -ldflags "-H windowsgui" -o rdl-app.exe .
   browser:
     # Browser tests (Playwright, Chromium) of the web UI and the extension
     # against a real `rdl serve`. Issue #53; trimming them waits on #40.
