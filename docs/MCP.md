@@ -31,6 +31,7 @@ rdl mcp --print-config    # prints the snippet for your agent
 | `pause`, `resume`, `cancel`, `retry`, `relink` | Job control; `relink` continues from a new link |
 | `verify` | Recomputes a finished file's SHA-256 (returns only the hash) |
 | `folders`, `ls`, `disk` | Where files can go, and free space |
+| `mkdir` | Creates a folder (`name`, optional `in`) inside a save folder and returns its path. It cannot add a new save folder. |
 | `suggest_folder` | Up to 5 folders for a link (`url`, optional `name`), learned from where the user saved similar files, each with a reason. `parent: true` entries are parent folders: `ls` them to pick a subfolder. Read-only. |
 
 A typical session is three calls:

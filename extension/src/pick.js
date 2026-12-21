@@ -2,6 +2,7 @@
 // The rdl window for one link: what it is (probe), where to save it
 // (suggestions, a parent's subfolders newest first, New folder, Other…),
 // then "Download with rdl" or "Let the browser download it".
+// Opened as pick.html?move=<job id> it only moves a finished file.
 (function () {
   const { $, h, fill, ell, logo, folderIcon, kindIcon, kindOf, join, base } = UI;
   const api = globalThis.browser || globalThis.chrome;
@@ -10,6 +11,7 @@
   const link = q.get('url') || '';
   const source = q.get('source') || 'menu'; // capture | menu | github
   const browserName = RDL.baseName(q.get('name') || '');
+  const moveId = q.get('move') || '';
 
   // st: {probe, suggestions, choice, extra, browse, error, busy, done}
   const st = { suggestions: [] };
@@ -93,11 +95,18 @@
     const b = st.browse;
     b.loading = true;
     b.mkdir = false;
+    b.error = '';
     render();
     if (!b.stack.length) {
       const r = await native.call('folders');
       b.kids = r.ok ? (r.data || []).map((f) => ({ name: f.label, path: f.path, hint: f.path })) : [];
       b.error = r.ok ? '' : r.message;
+      // "+ New folder" with one save folder: go straight to the name.
+      if (b.opts.create && !b.entered && b.kids.length === 1) {
+        b.entered = true;
+        b.stack.push({ name: b.kids[0].name, path: b.kids[0].path });
+        return loadBrowse();
+      }
     } else {
       const cur = b.stack[b.stack.length - 1].path;
       const r = await native.call('children', [cur]);
@@ -120,15 +129,17 @@
         folderIcon(), ell(k.name), k.hint ? ell(k.hint, 'muted small') : null)));
     if (!b.loading && !items.length) items.push(h('li', { class: 'empty-row' }, b.error || (cur ? 'No subfolders yet. Use “New folder” or save here.' : 'No save folders. Add one at the PC: rdl roots add <folder>')));
     const body = [h('div', { class: 'row' }, h('p', { class: 'label tight grow' }, b.opts.title),
-      h('button', { type: 'button', class: 'btn small quiet', onclick: () => { st.browse = null; render(); } }, 'Back')),
+      h('button', { type: 'button', class: 'btn small quiet', onclick: () => { if (moveId) { window.close(); return; } st.browse = null; render(); } }, moveId ? 'Cancel' : 'Back')),
     crumbs, cur ? h('p', { class: 'muted small' }, 'Newest first') : null, h('ul', { class: 'browse' }, ...items)];
-    if (cur && b.mkdir && !b.loading) {
+    if (b.error && b.kids.length) body.push(h('p', { class: 'error' }, b.error));
+    if (cur && (b.mkdir || b.opts.create) && !b.loading) {
       const inp = h('input', { type: 'text', placeholder: 'New folder name', 'aria-label': 'New folder name', maxlength: 120 });
       const make = async () => {
         const name = inp.value.trim();
         if (!name) return;
         const r = await native.call('mkdir', [name], { in: cur.path });
         if (!r.ok) { b.error = r.message; render(); return; }
+        if (b.opts.create) { b.opts.onPick(r.data); return; }
         b.stack.push({ name: base(r.data), path: r.data });
         loadBrowse();
       };
@@ -138,8 +149,8 @@
     }
     if (cur && !b.loading) {
       body.push(h('div', { class: 'actions' },
-        h('button', { type: 'button', class: 'btn', onclick: () => { b.mkdir = !b.mkdir; render(); } }, 'New folder'),
-        h('button', { type: 'button', class: 'btn primary', id: 'save-here', onclick: () => b.opts.onPick(cur.path) }, 'Save here')));
+        b.opts.create ? null : h('button', { type: 'button', class: 'btn', onclick: () => { b.mkdir = !b.mkdir; render(); } }, 'New folder'),
+        h('button', { type: 'button', class: 'btn primary', id: 'save-here', onclick: () => b.opts.onPick(cur.path) }, b.opts.action || 'Save here')));
     }
     return h('section', { class: 'card', 'aria-label': 'Choose a folder' }, ...body);
   }
@@ -166,6 +177,8 @@
     });
     out.push(h('button', { type: 'button', class: 'choice', onclick: () => openBrowse({ title: 'Save to…', onPick: (path) => choose({ path, label: base(path), reason: '' }, true) }) },
       h('span', { class: 'text' }, h('span', { class: 'name' }, 'Other…'), h('span', { class: 'why' }, 'Browse your save folders'))));
+    out.push(h('button', { type: 'button', class: 'choice', id: 'new-folder', onclick: () => openBrowse({ title: 'New folder in…', create: true, onPick: (path) => choose({ path, label: base(path), reason: '' }, true) }) },
+      h('span', { class: 'text' }, h('span', { class: 'name' }, '+ New folder'), h('span', { class: 'why' }, 'Create one inside a save folder and use it'))));
     return h('div', { class: 'choices' }, ...out);
   }
 
@@ -190,8 +203,37 @@
     setTimeout(() => window.close(), 2500);
   }
 
+  async function moveTo(path) {
+    const r = await native.call('move', [moveId, path]);
+    if (!r.ok) { st.browse.error = r.message; st.error = r.message; render(); return; }
+    st.done = { name: r.data.name, folder: r.data.dir };
+    render();
+    setTimeout(() => window.close(), 2500);
+  }
+
+  function renderMove(main) {
+    if (st.done) {
+      fill(main, h('section', { class: 'card done-box', id: 'done' },
+        h('span', { class: 'check-big' }, UI.svg('0 0 24 24', '', 'M5 12.5l4.5 4.5L19 7.5')),
+        h('h1', {}, 'Moved'),
+        h('p', { class: 'muted small' }, st.done.name + ' → ' + st.done.folder),
+        h('button', { type: 'button', class: 'btn', onclick: () => window.close() }, 'Close')));
+      return;
+    }
+    fill(main, st.browse ? browseEl() : null,
+      st.error ? h('section', { class: 'card' }, h('p', { class: 'error', id: 'error' }, st.error)) : null);
+  }
+
+  async function startMove() {
+    fill($('#top'), h('span', { class: 'brand' }, logo(), 'rdl'), h('span', { class: 'spacer' }), ell('Move a download', 'muted small'));
+    const r = await native.call('status', [moveId]);
+    if (!r.ok) { st.error = r.message; render(); return; }
+    await openBrowse({ title: 'Move ' + r.data.name + ' to…', action: 'Move here', onPick: moveTo });
+  }
+
   function render() {
     const main = $('#main');
+    if (moveId) { renderMove(main); return; }
     if (st.done) {
       let site = '';
       try { site = new URL(link).hostname.replace(/^www\./, ''); } catch (e) { /* none */ }
@@ -251,5 +293,6 @@
     const first = st.suggestions.find((s) => !s.is_parent);
     if (first && st.suggestions[0] === first) choose(first); else render();
   }
-  start();
+  if (moveId) startMove();
+  else start();
 })();

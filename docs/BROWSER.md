@@ -89,7 +89,8 @@ and open the extension's settings: **rdl connection** should say
 3. rdl probes the link (it follows the redirects itself, each one checked by
    its URL policy) and the window shows what it is, then up to 5 folders with
    their reasons. A folder with `▸` opens its subfolders, newest first, with
-   **New folder**; **Other…** browses the save folders.
+   **New folder**; **Other…** browses the save folders, and **+ New folder**
+   creates one inside a save folder and picks it.
 4. **Download with rdl** queues it in that folder (and rdl learns from your
    choice). **Let the browser download it** starts the browser's download
    again, once; it isn't captured a second time.
@@ -161,7 +162,7 @@ github.com). rdl treats it as a normal user (`browser:<name>`, role
 **user**): it sees and controls only its own downloads, can't change
 settings, mark parent folders, power off the PC or stop the service, and
 the host only forwards an allowlist of commands (probe, suggest, children,
-folders, ls, add, list, status, pause, resume, cancel, retry, why, mkdir).
+folders, ls, add, list, status, pause, resume, cancel, retry, why, mkdir, remove, move, reveal).
 See [THREATS.md](THREATS.md).
 
 ## Store publishing (not done)

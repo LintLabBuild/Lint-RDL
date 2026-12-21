@@ -36,7 +36,7 @@ func str(desc string) map[string]any { return map[string]any{"type": "string", "
 var (
 	pURL        = str("Public http(s) link")
 	pID         = str("Job id from add/list")
-	pTo         = str(`Save folder: a path inside a save folder, a path relative to the default one (e.g. "models/vae"), or "@Label/sub". Omit for the default folder.`)
+	pTo         = str(`Save folder: a path inside a save folder, a path relative to the default one (e.g. "models/vae"), or "@Label/sub". The folder must exist (create it with mkdir). Omit for the default folder.`)
 	pSHA        = str("Expected SHA-256 (64 hex). The file is rejected if it doesn't match.")
 	pResumeMode = map[string]any{"type": "string", "enum": engine.ResumeModes,
 		"description": "What to do if the server can't resume: auto (=ratchet), ratchet (re-read and verify the saved part), missing-only (stop instead of re-downloading), restart"}
@@ -85,6 +85,11 @@ func init() {
 			Schema: obj(map[string]any{}), run: runFolders},
 		{Name: "ls", ReadOnly: true, Description: "List subfolders (and file names, if allowed) inside a save folder. Never shows file contents.",
 			Schema: obj(map[string]any{"path": str("Folder; omit for the default save folder")}), run: runLs},
+		{Name: "mkdir",
+			Description: "Create a folder inside a save folder, then pass the returned path as add's \"to\". It cannot create anything outside the save folders; only the user can add a new save folder, at the PC.",
+			Schema: obj(map[string]any{"name": str("Name of the new folder (one level, no path separators)"),
+				"in": str("Existing folder to create it in; omit for the default save folder")}, "name"),
+			run: runMkdir},
 		{Name: "suggest_folder", ReadOnly: true,
 			Description: "Suggest up to 5 save folders for a link, learned from where the user saved similar files (same site, same site folder, same kind of file). Each has a short reason. Entries with parent=true are parent folders: use ls on them to pick a subfolder. Nothing is downloaded; pass the chosen path as add's \"to\".",
 			Schema:      obj(map[string]any{"url": pURL, "name": str("File name, if known (improves the file-kind match)")}, "url"), run: runSuggest},
@@ -564,6 +569,22 @@ func runLs(ctx context.Context, s *Server, args json.RawMessage) (any, error) {
 		out["files"] = files
 	}
 	return out, nil
+}
+
+func runMkdir(ctx context.Context, s *Server, args json.RawMessage) (any, error) {
+	var a struct {
+		Name string `json:"name"`
+		In   string `json:"in"`
+	}
+	if err := decode(args, &a); err != nil {
+		return nil, err
+	}
+	r := s.dispatch(ctx, "mkdir", []string{a.Name}, map[string]string{"in": a.In})
+	if err := resErr(r); err != nil {
+		return nil, err
+	}
+	p, _ := r.Data.(string)
+	return map[string]any{"path": p}, nil
 }
 
 func runDisk(ctx context.Context, s *Server, args json.RawMessage) (any, error) {

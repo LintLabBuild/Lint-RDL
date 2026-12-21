@@ -161,7 +161,7 @@ func TestProtocolBasics(t *testing.T) {
 			t.Fatalf("bad schema for %v", tm["name"])
 		}
 	}
-	for _, n := range []string{"probe", "add", "add_batch", "list", "status", "wait", "pause", "resume", "cancel", "retry", "relink", "verify", "folders", "ls", "disk", "suggest_folder"} {
+	for _, n := range []string{"probe", "add", "add_batch", "list", "status", "wait", "pause", "resume", "cancel", "retry", "relink", "verify", "folders", "ls", "disk", "mkdir", "suggest_folder"} {
 		if !names[n] {
 			t.Errorf("missing tool %s", n)
 		}
@@ -306,6 +306,34 @@ func TestProbeAndFolders(t *testing.T) {
 	v, _ = c.tool("ls", map[string]any{})
 	if !strings.Contains(fmt.Sprint(v), "models") {
 		t.Fatalf("ls: %v", v)
+	}
+}
+
+func TestMkdirOnlyInsideSaveFolders(t *testing.T) {
+	f := setup(t)
+	c := initialized(t, f)
+	v, isErr := c.tool("mkdir", map[string]any{"name": "made", "in": "models"})
+	if isErr {
+		t.Fatalf("mkdir: %v", v)
+	}
+	p := v.(map[string]any)["path"].(string)
+	if fi, err := os.Stat(p); err != nil || !fi.IsDir() || filepath.Base(p) != "made" {
+		t.Fatalf("not created: %q %v", p, err)
+	}
+	for _, args := range []map[string]any{
+		{"name": "../escape"},
+		{"name": "a/b"},
+		{"name": "x", "in": ".."},
+		{"name": "x", "in": filepath.Dir(f.root)},
+	} {
+		if v, isErr := c.tool("mkdir", args); !isErr {
+			t.Errorf("mkdir %v was allowed: %v", args, v)
+		}
+	}
+	for _, p := range []string{filepath.Join(filepath.Dir(f.root), "escape"), filepath.Join(filepath.Dir(f.root), "x")} {
+		if _, err := os.Stat(p); err == nil {
+			t.Errorf("%s was created outside the save folder", p)
+		}
 	}
 }
 
