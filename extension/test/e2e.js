@@ -247,9 +247,9 @@ async function main() {
   await np.click('button:has-text("Create")');
   await np.waitForSelector('.choice.selected >> text=Made here');
   await np.close();
-  const pop = await ctx.newPage();
-  await pop.goto(`chrome-extension://${EXT_ID}/popup.html`);
-  const job = pop.locator('li.job', { hasText: 'model.safetensors' });
+  const bar = await ctx.newPage();
+  await bar.goto(`chrome-extension://${EXT_ID}/popup.html`);
+  const job = bar.locator('li.job', { hasText: 'model.safetensors' });
   await job.locator('button:has-text("Open folder")').waitFor();
   const [mv] = await Promise.all([pickWindow(), job.locator('button:has-text("Move…")').click()]);
   await mv.click('.browse button >> nth=0');
@@ -257,7 +257,7 @@ async function main() {
   await mv.click('#save-here');
   await mv.waitForSelector('#done');
   await waitFile(path.join(root, 'Made here', 'model.safetensors'), sha256(files['/cdn/model.safetensors']));
-  await pop.close();
+  await bar.close();
 
   // (c) GitHub: the button next to "Code", after client-side navigation too.
   console.log('(c) GitHub button');
