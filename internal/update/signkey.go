@@ -7,4 +7,4 @@ package update
 // SHA256SUMS.txt.sig made by the matching private key, which only the
 // release workflow holds (repo secret RDL_SIGNING_KEY). See
 // docs/RELEASING.md for how to make the key pair and fill this in.
-var SigningPublicKey = ""
+var SigningPublicKey = "a02VxYFL9mOF9eB4VytEUK+ooFIVpYTNQGUorTFmbKE="

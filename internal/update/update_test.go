@@ -119,7 +119,16 @@ func TestLatestErrors(t *testing.T) {
 	}
 }
 
+// noKey builds the test's rdl without a signing key, for unsigned releases.
+func noKey(t *testing.T) {
+	t.Helper()
+	old := SigningPublicKey
+	SigningPublicKey = ""
+	t.Cleanup(func() { SigningPublicKey = old })
+}
+
 func TestFetchWindowsAndTar(t *testing.T) {
+	noKey(t) // these releases are unsigned
 	exeBody := []byte("MZ-new-program")
 	tgz := tarGz(t, "rdl", []byte("#!new-linux"))
 	files := map[string][]byte{
@@ -153,6 +162,7 @@ func TestFetchWindowsAndTar(t *testing.T) {
 }
 
 func TestFetchRejectsBadChecksum(t *testing.T) {
+	noKey(t) // these releases are unsigned
 	files := map[string][]byte{"rdl-0.1.3-windows-amd64.exe": []byte("tampered")}
 	c, _ := fakeGitHub(t, files, map[string][]byte{"rdl-0.1.3-windows-amd64.exe": []byte("original")})
 	rel, _ := c.Latest(context.Background())
@@ -167,6 +177,7 @@ func TestFetchRejectsBadChecksum(t *testing.T) {
 }
 
 func TestFetchMissingPieces(t *testing.T) {
+	noKey(t) // these releases are unsigned
 	c, _ := fakeGitHub(t, map[string][]byte{"rdl-0.1.3-windows-amd64.exe": []byte("x")}, nil)
 	rel, _ := c.Latest(context.Background())
 	if _, err := c.Fetch(context.Background(), rel, "windows", "arm64", t.TempDir(), nil); err == nil {
@@ -231,6 +242,7 @@ func TestReplaceFailsCleanly(t *testing.T) {
 // The one-file Windows setup is fetched and verified like the program, and
 // stays a plain file (it becomes rdl-tray.exe).
 func TestFetchAssetSetupFile(t *testing.T) {
+	noKey(t) // these releases are unsigned
 	setup := []byte("MZ-new-tray-with-embedded-rdl")
 	name := SetupAssetName("v0.1.3", "amd64")
 	if name != "rdl-setup-0.1.3-windows-amd64.exe" {
