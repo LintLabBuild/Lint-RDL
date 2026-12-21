@@ -20,7 +20,8 @@ wizard opens (logo, welcome page, then you choose the install folder, the
 download folder and a few options such as Start menu, PATH and start at
 login). Or run the program-only file with `install`, e.g.
 `.\rdl-<version>-windows-amd64.exe install` in PowerShell. That copies rdl to
-`%LOCALAPPDATA%\Programs\rdl`, adds it to PATH and the Start menu, and starts
+`%LOCALAPPDATA%\Programs\rdl`, adds it to PATH and the Start menu (the entry opens the desktop window when it
+was part of the download), and starts
 it at login with an icon in the system tray (left-click opens the web page,
 right-click shows the menu). No administrator rights. Undo it with
 `rdl uninstall` or Settings, Apps. The command line takes the same choices:
