@@ -386,6 +386,10 @@ button:focus-visible, .choice:focus-within, .swatch:focus-within { outline: 2px 
 .job.compact .sub .size { flex: none; font-variant-numeric: tabular-nums; }
 .job.compact .job-actions { flex-wrap: nowrap; gap: 4px; padding: 0; }
 .job.compact > .job-why, .job.compact > .job-msg { grid-column: 2 / -1; }
+/* A narrow window has no room for the buttons beside the name. */
+@media (max-width: 1000px) {
+  .job.compact .job-actions { grid-column: 2 / -1; flex-wrap: wrap; }
+}
 
 /* Motion states (app.js adds these; the height animations run in app.js
    with the same duration tokens). */

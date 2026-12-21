@@ -89,11 +89,20 @@
       if (active) a.push(btn('Pause', '', () => act('pause', j.id)));
       if (paused) a.push(btn('Resume', '', () => act('resume', j.id)));
       if (j.state === 'failed' || j.state === 'cancelled') a.push(btn('Retry', '', () => act('retry', j.id)));
+      if (j.state === 'done' && !missing && where) a.push(btn('Open folder', '', () => act('reveal', j.id)));
+      // Git clones and torrents can't be moved by rdl.
+      if (j.state === 'done' && !missing && where && j.kind !== 'git' && j.kind !== 'torrent') a.push(btn('Move…', '', () => openMove(j.id)));
       if (j.state === 'done' && !missing && where) a.push(btn('Copy path', '', (e) => copyPath(e.currentTarget, where)));
       if (!active && !paused) a.push(btn('Remove from list', '', () => act('remove', j.id)));
       else a.push(btn('Cancel', 'danger', () => act('cancel', j.id)));
       r.acts.replaceChildren(...a);
     }
+  }
+
+  // The folder browser is in the rdl window, which outlives this popup.
+  function openMove(id) {
+    const url = api.runtime.getURL('pick.html') + '?' + new URLSearchParams({ move: id });
+    api.windows.create({ url, type: 'popup', width: 480, height: 700, focused: true });
   }
 
   async function copyPath(button, text) {

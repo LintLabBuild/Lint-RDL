@@ -43,7 +43,7 @@ type rule struct {
 }
 
 // allowed is the whole command set the extension can use. Everything else
-// (power, parent, move, relink, verify, disk...) is refused here,
+// (power, parent, relink, verify, disk...) is refused here,
 // before the service sees it; the service also applies the user role.
 var allowed = map[string]rule{
 	"probe":    {1, 1, nil},
@@ -67,6 +67,10 @@ var allowed = map[string]rule{
 	"remove": {1, 1, nil},
 	"why":    {1, 1, nil},
 	"mkdir":  {1, 1, []string{"in"}},
+	// move and reveal work only on the browser's own finished jobs; move
+	// stays inside the save folders, reveal never opens the file itself.
+	"move":   {2, 2, nil},
+	"reveal": {1, 1, nil},
 }
 
 // Allowed reports whether the extension may send cmd.

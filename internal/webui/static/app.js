@@ -498,6 +498,9 @@
   const FINISHED = ['done', 'cancelled'];
   const isFinished = (j) => FINISHED.includes(j.state);
 
+  // Signed in from this PC's own browser: "Open folder" shows on its screen.
+  let atPC = false;
+
   // Every job action: label, icon, what it does (tooltip), look.
   const ACT = {
     pause: { label: 'Pause', icon: 'pause', tip: 'Stop for now. Keeps what is downloaded; Resume continues from there.' },
@@ -505,6 +508,7 @@
     retry: { label: 'Retry', icon: 'rotate', tip: 'Try this download again.', cls: 'accent' },
     cancel: { label: 'Cancel', icon: 'x', tip: 'Stop this download and delete the partial file.', cls: 'danger' },
     move: { label: 'Move…', icon: 'folderMove', tip: 'Move the file to another folder. rdl suggests that folder next time.' },
+    reveal: { label: 'Open folder', icon: 'folderMove', tip: 'Show the file in its folder on this PC. The file is not opened.' },
     why: { label: 'Why here?', icon: 'eye', tip: 'Show why rdl chose this folder.', cls: 'quiet' },
     hidewhy: { label: 'Hide why', icon: 'eyeOff', tip: 'Hide the explanation.', cls: 'quiet' },
     clear: { label: 'Clear', icon: 'broom', tip: 'Clear from the list.' },
@@ -601,6 +605,7 @@
       return r;
     }
     if (name === 'remove') { jobs.delete(j.id); whyText.delete(j.id); openRows.delete(j.id); renderQueue(); }
+    else if (name === 'reveal') toast(r.message);
     else if (name === 'why') { whyText.set(j.id, r.data || {}); renderQueue(); }
     else if (name === 'move') { upsert(r.data); toast('Moved to ' + relPath(r.data.dir) + '. rdl will suggest that folder next time.'); }
     else { const s = await cmd('status', [j.id]); if (s.ok) upsert(s.data); }
@@ -647,6 +652,7 @@
       if (ACTIVE.includes(st)) actions.push(actBtn('pause', j.id), actBtn('cancel', j.id));
       if (st === 'paused') actions.push(actBtn('resume', j.id), actBtn('cancel', j.id));
       if (st === 'failed') actions.push(actBtn('retry', j.id));
+      if (done && atPC) actions.push(actBtn('reveal', j.id));
       if (done) actions.push(actBtn('move', j.id));
       if (where && !gone) actions.push(actBtn(w ? 'hidewhy' : 'why', j.id));
       if (done || gone || st === 'failed' || st === 'cancelled') actions.push(actBtn(done ? 'cleardone' : 'clear', j.id));
@@ -1376,6 +1382,7 @@
     setupTips();
     setupSections();
     const s = await session();
+    atPC = !!s.at_pc;
     $('#whoami').textContent = 'Signed in as ' + s.identity + ' (owner). The session ends after 12 h without use, or on ' + new Date(s.expires).toLocaleDateString() + '.';
     for (const t of document.querySelectorAll('.nav-item[data-view]')) t.addEventListener('click', () => show(t.dataset.view));
     $('#add-form').addEventListener('submit', (e) => {
