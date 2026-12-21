@@ -38,7 +38,7 @@ remote interface can change it.
 | `max_mkdir_depth` | `8` | Folder depth limit for `mkdir` |
 | `retry_after_cap_seconds` | `3600` | Upper bound for a server's `Retry-After` |
 | `web.enabled` | `false` | Serve the web UI from `rdl serve` ([USAGE](USAGE.md#web-ui)). Restart the service after changing any `web.*` key. |
-| `web.bind` | `127.0.0.1:8765` | Where the web UI listens (`host:port`). Anything but a loopback address (e.g. a Tailscale `100.x` address, or `0.0.0.0`) is **refused without a web password**. Prefer `127.0.0.1` plus a tunnel ([TUNNELS.md](TUNNELS.md)). |
+| `web.bind` | `127.0.0.1:8765` | Where the web UI listens (`host:port`). Anything but a loopback address (e.g. a Tailscale `100.x` address, or `0.0.0.0`) is **refused without a remote access password**. Prefer `127.0.0.1` plus a tunnel ([TUNNELS.md](TUNNELS.md)). |
 | `web.hosts` | `[]` | Extra host names the web UI answers to, e.g. `[rdl.tail1234.ts.net]` for a tunnel. The bind host, `localhost`, `127.0.0.1` and `::1` always work; any other `Host` is refused (DNS-rebinding defence). Plain names only: no scheme, port or path. Set with `rdl config set web.hosts "[rdl.tail1234.ts.net]"`. |
 | `telegram.enabled` | `false` | Start the Telegram bot in `rdl serve` ([TELEGRAM.md](TELEGRAM.md)); `rdl telegram setup` sets it. The token is never in this file |
 | `telegram.allow_groups` | `false` | Answer paired users in group chats too (off: group chats are ignored) |
@@ -51,7 +51,7 @@ remote interface can change it.
 | `power.countdown_seconds` | `60` | Seconds between "the PC will sleep / shut down" and doing it; Cancel works until zero ([USAGE.md](USAGE.md#power-sleep-hibernate-or-shut-down-when-done)) |
 | `power.agent_can_power` | `false` | `true` lets AI agents (MCP) use `when_done` and `cancel_power` (never "power now"). Telegram and browser users can never power off |
 
-The **web password** is never in this file: `rdl web password` stores a
+The **remote access password** is never in this file: `rdl web password` stores a
 salted PBKDF2-SHA256 hash (600 000 rounds) in `web-password` (`0600`) in the
 config folder.
 

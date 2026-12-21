@@ -308,7 +308,7 @@ func TestWebThroughService(t *testing.T) {
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}
-	if out, code := rdl(t, "serve"); code == 0 || !strings.Contains(out, "no web password is set") {
+	if out, code := rdl(t, "serve"); code == 0 || !strings.Contains(out, "no remote access password is set") {
 		t.Fatalf("non-loopback bind without a password: %d %s", code, out)
 	}
 	if out, _ := rdl(t, "web", "link"); !strings.Contains(out, "not running") {

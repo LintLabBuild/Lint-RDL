@@ -18,13 +18,13 @@ front of it. rdl helps you not get this wrong:
 So for every option below, first:
 
 ```sh
-rdl web password                                   # at the PC, at least 10 characters
+rdl remote access password                                   # at the PC, at least 10 characters
 rdl config set web.enabled true
 rdl config set web.hosts "[<your tunnel host name>]"
 rdl serve --stop; rdl serve                        # or: systemctl --user restart rdl
 ```
 
-| Option | Who can reach the sign-in page | Use it when |
+| Option | Who can reach the connect page | Use it when |
 |---|---|---|
 | **Tailscale (recommended)** | Only your own devices | Always, if you can install Tailscale on the phone |
 | Cloudflare Tunnel + Access | Only people Cloudflare Access lets in (your email) | You can't install Tailscale on the device |
@@ -47,7 +47,7 @@ tailscale serve status            # shows https://<pc-name>.<tailnet>.ts.net
 rdl config set web.hosts "[<pc-name>.<tailnet>.ts.net]"
 ```
 
-Open `https://<pc-name>.<tailnet>.ts.net` on the phone and sign in with the
+Open `https://<pc-name>.<tailnet>.ts.net` on the phone and connect with the
 password. HTTPS comes from Tailscale, so the session cookie is `Secure`.
 `rdl web link --host <pc-name>.<tailnet>.ts.net` prints a one-time link with
 that name if you'd rather not type the password (send it to yourself; it
@@ -65,10 +65,10 @@ internet. `tailscale serve` keeps it inside your tailnet. Undo with
    "HTTP Host Header" setting empty, so rdl sees `rdl.example.com`.
 2. **Before** using it, add an Access application for `rdl.example.com`
    with a policy that allows only your email (one-time PIN). Without Access,
-   anyone who finds the URL reaches the sign-in page.
+   anyone who finds the URL reaches the connect page.
 3. `rdl config set web.hosts "[rdl.example.com]"`, restart the service.
 
-You then sign in twice: Cloudflare Access (your email), then rdl's password.
+You then log in twice: Cloudflare Access (your email), then rdl's password.
 
 ## ngrok
 

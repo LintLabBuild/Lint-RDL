@@ -179,7 +179,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if ViaTunnel(r) && !h.Passwords.IsSet() {
-		deny(w, http.StatusForbidden, "rdl is reached through a tunnel or proxy, but no web password is set; run `rdl web password` at the PC")
+		deny(w, http.StatusForbidden, "rdl is reached through a tunnel or proxy, but no remote access password is set; run `rdl web password` at the PC")
 		return
 	}
 	if !api.SafeMethod(r.Method) && !OriginOK(r) {
@@ -205,7 +205,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		ss, ok := h.Sessions.FromRequest(r)
 		if !ok || !api.CheckCSRF(r, ss) {
-			deny(w, http.StatusForbidden, "not signed in")
+			deny(w, http.StatusForbidden, "not connected")
 			return
 		}
 		h.Sessions.Delete(ss.ID)
@@ -215,7 +215,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case p == "/session":
 		ss, ok := h.Sessions.FromRequest(r)
 		if !ok {
-			deny(w, http.StatusUnauthorized, "not signed in")
+			deny(w, http.StatusUnauthorized, "not connected")
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "csrf": ss.CSRF, "identity": api.WebOwner.ID,
@@ -298,7 +298,7 @@ func (h *Handler) throttled(w http.ResponseWriter, r *http.Request) bool {
 	if d := h.Limiter.Wait(remoteKey(r)); d > 0 {
 		secs := int(d.Seconds() + 0.999)
 		w.Header().Set("Retry-After", strconv.Itoa(secs))
-		deny(w, http.StatusTooManyRequests, fmt.Sprintf("too many failed sign-ins; try again in %d s", secs))
+		deny(w, http.StatusTooManyRequests, fmt.Sprintf("too many failed attempts; try again in %d s", secs))
 		return true
 	}
 	return false
@@ -345,11 +345,11 @@ func (h *Handler) loginPost(w http.ResponseWriter, r *http.Request) {
 		owner = isOwner
 		if !ok {
 			h.failed(r, how)
-			deny(w, http.StatusUnauthorized, "this sign-in link was already used or has expired (links work once, for 5 minutes); run `rdl web link` at the PC for a new one")
+			deny(w, http.StatusUnauthorized, "this one-time link was already used or has expired (links work once, for 5 minutes); run `rdl web link` at the PC for a new one")
 			return
 		}
 	case !h.Passwords.IsSet():
-		deny(w, http.StatusUnauthorized, "no web password is set; run `rdl web password` (or `rdl web link`) at the PC")
+		deny(w, http.StatusUnauthorized, "no remote access password is set; run `rdl web password` (or `rdl web link`) at the PC")
 		return
 	case !h.Passwords.Check(req.Password):
 		h.failed(r, how)

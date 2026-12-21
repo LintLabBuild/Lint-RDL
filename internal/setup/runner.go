@@ -157,14 +157,14 @@ func (r *Runner) webPassword(_ context.Context, c command.Command) command.Resul
 	if err := webui.NewPasswords(r.ConfigDir).Set(c.Flags["password"]); err != nil {
 		return fail(err)
 	}
-	return ok("Web password saved (salted PBKDF2 hash). It works at once; open sessions stay signed in.")
+	return ok("Remote access password saved (salted PBKDF2 hash). It works at once; open connections stay.")
 }
 
 func (r *Runner) webPasswordClear(context.Context, command.Command) command.Result {
 	if err := webui.NewPasswords(r.ConfigDir).Clear(); err != nil {
 		return fail(err)
 	}
-	return ok("Web password removed. Only this PC can sign in now; tunnels are refused.")
+	return ok("Remote access password removed. Only this PC can connect now; tunnels are refused.")
 }
 
 func (r *Runner) webHosts(_ context.Context, c command.Command) command.Result {

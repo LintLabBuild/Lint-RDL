@@ -53,7 +53,7 @@ func cmdWeb(args []string, w io.Writer) error {
 		if err != nil {
 			return err
 		}
-		pw := "not set (only this PC can sign in, with `rdl web link`)"
+		pw := "not set (only this PC can connect, with `rdl web open`)"
 		if webui.NewPasswords(config.ConfigDir()).IsSet() {
 			pw = "set"
 		}
@@ -84,11 +84,11 @@ func cmdWeb(args []string, w io.Writer) error {
 			if err := openURL(u); err != nil {
 				return fmt.Errorf("could not open the browser (%v); open this link yourself:\n%s", err, u)
 			}
-			fmt.Fprintln(w, "Opened rdl in your browser. The sign-in link works once, for 5 minutes.")
+			fmt.Fprintln(w, "Opened rdl in your browser. The link works once, for 5 minutes.")
 			return nil
 		}
 		fmt.Fprintln(w, u)
-		fmt.Fprintln(w, "Open it in a browser to sign in. It works once, for 5 minutes. Don't share it.")
+		fmt.Fprintln(w, "Open it in a browser. It works once, for 5 minutes. Don't share it.")
 		return nil
 	case "password":
 		fs := newFlags("web password")
@@ -101,10 +101,10 @@ func cmdWeb(args []string, w io.Writer) error {
 			if err := pw.Clear(); err != nil {
 				return err
 			}
-			fmt.Fprintln(w, "Web password removed. Only this PC can sign in now (`rdl web link`); tunnels and non-local binds are refused.")
+			fmt.Fprintln(w, "Remote access password removed. Only this PC can connect now (`rdl web link`); tunnels and non-local binds are refused.")
 			return nil
 		}
-		first, err := readSecret(w, "New web password (at least 10 characters): ")
+		first, err := readSecret(w, "New remote access password (at least 10 characters): ")
 		if err != nil {
 			return err
 		}
@@ -118,7 +118,7 @@ func cmdWeb(args []string, w io.Writer) error {
 		if err := pw.Set(first); err != nil {
 			return err
 		}
-		fmt.Fprintf(w, "Web password saved (salted PBKDF2-SHA256 hash in %s). It works at once; open sessions stay signed in.\n", pw.Path)
+		fmt.Fprintf(w, "Remote access password saved (salted PBKDF2-SHA256 hash in %s). It works at once; open connections stay.\n", pw.Path)
 		return nil
 	}
 	return errors.New(webUsage)

@@ -30,7 +30,7 @@ func IsLoopbackBind(bind string) bool {
 }
 
 // ErrNeedPassword: a bind reachable from other devices needs a password.
-var ErrNeedPassword = errors.New("web.bind is reachable from other devices, but no web password is set; run `rdl web password` at the PC first (or bind to 127.0.0.1 and use a tunnel, see docs/TUNNELS.md)")
+var ErrNeedPassword = errors.New("web.bind is reachable from other devices, but no remote access password is set; run `rdl web password` at the PC first (or bind to 127.0.0.1 and use a tunnel, see docs/TUNNELS.md)")
 
 // CheckStart refuses a non-loopback bind without a password.
 func CheckStart(bind string, hasPassword bool) error {
