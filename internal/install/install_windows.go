@@ -213,6 +213,15 @@ func startMenuLink() string {
 	return filepath.Join(os.Getenv("APPDATA"), "Microsoft", "Windows", "Start Menu", "Programs", "rdl.lnk")
 }
 
+// startMenuTarget is what the Start menu entry opens: the desktop window
+// when it is installed, else the tray app.
+func startMenuTarget() string {
+	if p := AppPath(); p != "" {
+		return p
+	}
+	return exePath("rdl-tray.exe")
+}
+
 func hidden(name string, args ...string) *exec.Cmd {
 	c := exec.Command(name, args...)
 	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
@@ -333,7 +342,7 @@ func Install(o Options, w io.Writer) error {
 
 	if o.NoStartMenu {
 		os.Remove(startMenuLink())
-	} else if err := makeShortcut(startMenuLink(), exePath("rdl-tray.exe"), dir); err != nil {
+	} else if err := makeShortcut(startMenuLink(), startMenuTarget(), dir); err != nil {
 		fmt.Fprintf(w, "Could not create the Start menu shortcut: %v\n", err)
 	} else {
 		fmt.Fprintln(w, "Added \"rdl\" to the Start menu.")

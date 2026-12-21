@@ -22,6 +22,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 	"github.com/wailsapp/wails/v2/pkg/options/windows"
+	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/lintlabbuild/lint-rdl/internal/client"
 	"github.com/lintlabbuild/lint-rdl/internal/config"
@@ -32,7 +33,20 @@ import (
 var assets embed.FS
 
 // App is bound to the splash page's script.
-type App struct{ rdl string }
+type App struct {
+	rdl string
+	ctx context.Context // set once the window exists
+}
+
+// front brings the open window to the user. It runs when rdl-app is started
+// again (tray "Open", the shortcut) while a window is already open.
+func (a *App) front(options.SecondInstanceData) {
+	if a.ctx == nil {
+		return // still starting: the window is about to appear anyway
+	}
+	runtime.WindowUnminimise(a.ctx)
+	runtime.WindowShow(a.ctx)
+}
 
 // rdlPath finds rdl next to this program, else in the install folder.
 func rdlPath() string {
@@ -94,7 +108,21 @@ func link() (string, error) {
 
 func main() {
 	app := &App{rdl: rdlPath()}
-	err := wails.Run(&options.App{
+	allowForeground()
+	if err := wails.Run(appOptions(app)); err != nil {
+		fmt.Fprintln(os.Stderr, "rdl-app:", err)
+		os.Exit(1)
+	}
+}
+
+func appOptions(app *App) *options.App {
+	return &options.App{
+		// One window per user: a second launch hands over to the first.
+		SingleInstanceLock: &options.SingleInstanceLock{
+			UniqueId:               "com.lintlabbuild.rdl-app",
+			OnSecondInstanceLaunch: app.front,
+		},
+		OnStartup: func(ctx context.Context) { app.ctx = ctx },
 		Title:     "rdl",
 		Width:     1100,
 		Height:    760,
@@ -109,9 +137,5 @@ func main() {
 			WebviewIsTransparent: false,
 			Theme:                windows.SystemDefault,
 		},
-	})
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "rdl-app:", err)
-		os.Exit(1)
 	}
 }

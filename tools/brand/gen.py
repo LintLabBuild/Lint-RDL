@@ -111,17 +111,21 @@ MANIFEST = b"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 </assembly>
 """
 
-def build_rsrc():
+APP_MANIFEST = MANIFEST.replace(
+    b"</dpiAware>",
+    b"</dpiAware>\n    <dpiAwareness xmlns=\"http://schemas.microsoft.com/SMI/2016/WindowsSettings\">permonitorv2,permonitor</dpiAwareness>")
+
+def build_rsrc(group_id=1, manifest=MANIFEST):
     # Resource tree: type -> name -> language -> data entry
     leaves = []  # (rva placeholder, bytes)
-    # RT_ICON (3): ids 1..n ; RT_GROUP_ICON (14): id 1 ; language 0x409
-    res = {3: {}, 14: {}, 24: {1: MANIFEST}}
+    # RT_ICON (3): ids 1..n ; RT_GROUP_ICON (14): group_id ; language 0x409
+    res = {3: {}, 14: {}, 24: {1: manifest}}
     for i, (n, d) in enumerate(ents, 1):
         res[3][i] = d
     grp = struct.pack("<HHH", 0, 1, len(ents))
     for i, (n, d) in enumerate(ents, 1):
         grp += struct.pack("<BBBBHHIH", n % 256, n % 256, 0, 0, 1, 32, len(d), i)
-    res[14][1] = grp
+    res[14][group_id] = grp
 
     def dir_size(k): return 16 + 8 * k
     types = sorted(res)
@@ -165,8 +169,8 @@ def build_rsrc():
     out += blob
     return out, relocs
 
-def syso(machine, reloc_type):
-    sec, relocs = build_rsrc()
+def syso(machine, reloc_type, **kw):
+    sec, relocs = build_rsrc(**kw)
     nreloc = len(relocs)
     raw_off = 20 + 40
     reloc_off = raw_off + len(sec)
@@ -182,4 +186,8 @@ for goarch, machine, rt in (("amd64", 0x8664, 3), ("arm64", 0xAA64, 2)):
     blob = syso(machine, rt)
     for d in ("cmd/rdl", "cmd/rdl-tray"):
         open(os.path.join(ROOT, d, f"rsrc_windows_{goarch}.syso"), "wb").write(blob)
+    # The desktop window: Wails looks up its window icon as group id 3, and
+    # draws sharp text per monitor.
+    app = syso(machine, rt, group_id=3, manifest=APP_MANIFEST)
+    open(os.path.join(ROOT, "desktop", f"rsrc_windows_{goarch}.syso"), "wb").write(app)
 print("ok")

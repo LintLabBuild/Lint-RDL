@@ -5,3 +5,5 @@ package main
 import "os/exec"
 
 func hide(*exec.Cmd) {}
+
+func allowForeground() {}
