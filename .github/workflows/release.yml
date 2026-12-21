@@ -58,7 +58,7 @@ jobs:
             fi
           done
           # The desktop window (Wails, own module): Windows amd64 only for now.
-          (cd desktop && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath \
+          (cd desktop && CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -tags desktop,production \
             -ldflags "-s -w -H=windowsgui" -o "../out/rdl-app-${ver}-windows-amd64.exe" .)
           # extension/dist is build output (not in git): make it here.
           go run ./extension/build
