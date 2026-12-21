@@ -205,7 +205,7 @@ func serveForeground(ctx context.Context, ew io.Writer) error {
 				errc <- fmt.Errorf("web UI: %w", err)
 			}
 		}()
-		logf("web UI on http://%s (sign in: `rdl web link` or `rdl web open`)", web.l.Addr())
+		logf("web UI on http://%s (open it: `rdl web open`, or `rdl web link`)", web.l.Addr())
 	}
 
 	botDone := make(chan struct{})
@@ -286,7 +286,7 @@ func startWeb(a *app, local *api.Server, logf func(string, ...any)) (*webUI, err
 		return nil, fmt.Errorf("web UI: %w (change web.bind, or turn it off with `rdl config set web.enabled false`)", err)
 	}
 	if host, _, _ := net.SplitHostPort(cfg.Bind); net.ParseIP(host) != nil && net.ParseIP(host).IsUnspecified() {
-		logf("WARNING: the web UI listens on every network (%s); anyone who can reach this PC sees the sign-in page", cfg.Bind)
+		logf("WARNING: the web UI listens on every network (%s); anyone who can reach this PC sees the connect page", cfg.Bind)
 	}
 	local.WebLink = h.LoginLink
 	return &webUI{l: l, h: h, api: wapi}, nil

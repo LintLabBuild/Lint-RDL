@@ -1125,7 +1125,7 @@
       const p2 = pw('web-pw2', 'The same again');
       const hosts = txt('web-hosts', (w.hosts || []).join(', '), 'mypc.tail1234.ts.net');
       kids.push(
-        h('div', { class: 'setup-row' }, field('New web password', p1), field('Again', p2)),
+        h('div', { class: 'setup-row' }, field('New remote access password', p1), field('Again', p2)),
         h('div', { class: 'row wrap-row' },
           btn({ act: 'web-password', label: 'Save password', icon: 'key', cls: 'primary', tip: 'Store the password (only a salted hash is kept). It works at once.',
             onclick: async () => {
@@ -1134,7 +1134,7 @@
               p1.value = ''; p2.value = '';
               await setupAct('web-password', [], { password: v });
             } }),
-          w.password_set ? btn({ act: 'web-password-clear', label: 'Remove password', icon: 'x', cls: 'danger', tip: 'Only this PC can sign in afterwards; tunnels are refused.',
+          w.password_set ? btn({ act: 'web-password-clear', label: 'Remove password', icon: 'x', cls: 'danger', tip: 'Only this PC can connect afterwards; tunnels are refused.',
             onclick: () => setupAct('web-password-clear') }) : null),
         field('Tailscale host name', hosts, 'Your PC\u2019s name in Tailscale (tailscale serve status shows it). Several: separate with commas.'),
         h('div', { class: 'row wrap-row' },
@@ -1370,7 +1370,7 @@
     if (st.restart_needed) {
       top.push(h('div', { class: 'setup-banner warn-banner', id: 'setup-restart' }, icon('rotate'),
         h('div', {}, h('p', { class: 'power-title' }, 'Restart rdl to apply your changes'),
-          h('p', { class: 'hint' }, 'Run rdl serve --stop, then rdl serve (or systemctl --user restart rdl). The web password and Telegram pairing work at once.'))));
+          h('p', { class: 'hint' }, 'Run rdl serve --stop, then rdl serve (or systemctl --user restart rdl). The remote access password and Telegram pairing work at once.'))));
     }
     fill($('#setup-top'), ...top);
     fill($('#setup'), webSec(st, at), telegramSec(st, at), torrentSec(st, at), networkSec(st, at), foldersSec(st, at), mcpSec(st, at), startSec(st, at));
@@ -1383,7 +1383,7 @@
     setupSections();
     const s = await session();
     atPC = !!s.at_pc;
-    $('#whoami').textContent = 'Signed in as ' + s.identity + ' (owner). The session ends after 12 h without use, or on ' + new Date(s.expires).toLocaleDateString() + '.';
+    $('#whoami').textContent = 'Connected as the owner. The connection ends after 12 h without use, or on ' + new Date(s.expires).toLocaleDateString() + '.';
     for (const t of document.querySelectorAll('.nav-item[data-view]')) t.addEventListener('click', () => show(t.dataset.view));
     $('#add-form').addEventListener('submit', (e) => {
       e.preventDefault();

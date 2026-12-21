@@ -187,7 +187,7 @@ JSON over HTTP on that socket, `Authorization: Bearer <token>` on every request:
 | `GET /v1/events` | Server-Sent Events: `queued`, `state`, `progress` (about once a second per job), `done`, `failed`, `notice`, each with the job. The owner sees every job, others only their own. A `: ping` comment every 15 s. |
 | `GET /v1/health` | `{"version","pid","started","jobs"}` |
 | `POST /v1/stop` | Stops the service (owner only) |
-| `POST /v1/web/link` `{"host"}` | A one-time web sign-in link `{"url"}` (owner only; `rdl web link`) |
+| `POST /v1/web/link` `{"host"}` | A one-time web one-time link `{"url"}` (owner only; `rdl web link`) |
 
 The token acts as the owner. A client can act with a *lower* role by adding
 `X-Rdl-Identity: via:name` and `X-Rdl-Role: user|agent` (never higher).
@@ -228,7 +228,7 @@ curl --unix-socket ~/.local/state/rdl/rdl.sock -H "Authorization: Bearer $(cat ~
   full path on hover); when too long, whole folders are dropped from the
   start (`… › Games › Mods`).
 - **Folders**: the save folders with parent marking, and free space.
-- **Setup**: web password and Tailscale name, Telegram (token, pairing code,
+- **Setup**: remote access password and Tailscale name, Telegram (token, pairing code,
   paired accounts), torrent client (Test connection), faster downloads,
   save and blocked folders, MCP snippets, start at login and browser
   extension status. Editable **only in a browser on the PC**; through a
@@ -242,21 +242,21 @@ Screenshots and a short video: [tasks/04c-ui-motion](tasks/04c-ui-motion/).
 
 ```sh
 rdl config set web.enabled true      # then restart: rdl serve --stop; rdl serve
-rdl web open                         # opens it in your browser, signed in (press "Sign in")
-rdl web link                         # prints a one-time sign-in link instead
-rdl web password                     # set a password, for your phone or a tunnel
+rdl web open                         # opens it in your browser, connected (press "Open rdl")
+rdl web link                         # prints a one-time link instead
+rdl remote access password                     # set a password, for your phone or a tunnel
 ```
 
 | Command | |
 |---|---|
 | `rdl web [status]` | Is it on, where does it listen, extra host names, is a password set |
-| `rdl web link [--host name]` | A one-time sign-in link: works once, for 5 minutes. `--host` puts a `web.hosts` tunnel name in it (`https://name/login?code=...`). Needs the service running; owner only. |
+| `rdl web link [--host name]` | A one-time link: works once, for 5 minutes. `--host` puts a `web.hosts` tunnel name in it (`https://name/login?code=...`). Needs the service running; owner only. |
 | `rdl web open [--host name]` | The same link, opened in your default browser |
 | `rdl web password [--clear]` | Asks for a password twice (at least 10 characters, not shown while typing) and stores only a salted PBKDF2-SHA256 hash in the config folder. Works at once, no restart. `--clear` removes it. |
 
-**Signing in.** At the PC, `rdl web open` is enough: no password needed.
+**Connecting.** There are no accounts. At the PC, the rdl app connects by itself and `rdl web open` needs one click: no password.
 From a phone or through a tunnel, use the password (or send yourself a
-`rdl web link --host <name>` link). A sign-in lasts until you sign out, 12
+`rdl web link --host <name>` link). A connection lasts until you disconnect, 12
 hours without use, or 7 days at most. It survives a service restart (an
 update, a reboot): rdl keeps only hashes of the session IDs, in
 `web-sessions.json` in the state folder. Five wrong attempts

@@ -1,4 +1,4 @@
-// Asks the Go side for a one-time sign-in link, then opens the web UI here.
+// Asks the Go side for a one-time link, then opens the web UI here.
 // Everything stays inside this function: Wails puts the Go methods on
 // window.go, so a global named "go" would overwrite them.
 (function () {
@@ -9,7 +9,8 @@
     msg.textContent = 'Starting…';
     try {
       const url = await window.go.main.App.LoginURL();
-      location.replace(url);
+      // "#app" makes the page connect at once, with no button to press.
+      location.replace(url + '#app');
     } catch (e) {
       msg.textContent = String(e);
       document.querySelector('.spin').style.display = 'none';
