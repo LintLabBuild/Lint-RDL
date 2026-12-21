@@ -54,8 +54,31 @@
     return r;
   }
 
-  function btn(label, cls, fn) {
-    return h('button', { type: 'button', class: 'btn small ' + cls, onclick: fn }, label);
+  // The popup is narrow: the actions on a row are icons, named by their
+  // tooltip and accessible label.
+  const ICONS = {
+    pause: ['M8 5v14M16 5v14'],
+    resume: ['M7 4l13 8-13 8z'],
+    retry: ['M20 11a8 8 0 1 0-2.3 6', 'M20 4v7h-7'],
+    cancel: ['M6 6l12 12M18 6L6 18'],
+    open: ['M3 19V5h6l2 2h8v3', 'M3 19l3-9h16l-3 9z'],
+    move: ['M3 5h6l2 2h10v12H3z', 'M8 13h8m-3-3 3 3-3 3'],
+    copy: ['M9 9h11v12H9z', 'M5 15H4V3h11v2'],
+    remove: ['M4 6h12M4 12h8M4 18h8', 'M15 14l6 6M21 14l-6 6'],
+    done: ['M5 12l5 5L20 7'],
+    warn: ['M12 5v9M12 18v1'],
+  };
+
+  function face(button, icon, label, tip) {
+    button.setAttribute('aria-label', label);
+    button.setAttribute('title', tip || label);
+    button.replaceChildren(svg('0 0 24 24', '', ...ICONS[icon]));
+  }
+
+  function btn(icon, label, cls, fn, tip) {
+    const b = h('button', { type: 'button', class: 'icon-btn ' + cls, onclick: fn });
+    face(b, icon, label, tip);
+    return b;
   }
 
   function update(r, j) {
@@ -86,15 +109,15 @@
     if (r.sig !== sig) {
       r.sig = sig;
       const a = [];
-      if (active) a.push(btn('Pause', '', () => act('pause', j.id)));
-      if (paused) a.push(btn('Resume', '', () => act('resume', j.id)));
-      if (j.state === 'failed' || j.state === 'cancelled') a.push(btn('Retry', '', () => act('retry', j.id)));
-      if (j.state === 'done' && !missing && where) a.push(btn('Open folder', '', () => act('reveal', j.id)));
+      if (active) a.push(btn('pause', 'Pause', '', () => act('pause', j.id)));
+      if (paused) a.push(btn('resume', 'Resume', '', () => act('resume', j.id)));
+      if (j.state === 'failed' || j.state === 'cancelled') a.push(btn('retry', 'Retry', '', () => act('retry', j.id)));
+      if (j.state === 'done' && !missing && where) a.push(btn('open', 'Open folder', 'main', () => act('reveal', j.id)));
       // Git clones and torrents can't be moved by rdl.
-      if (j.state === 'done' && !missing && where && j.kind !== 'git' && j.kind !== 'torrent') a.push(btn('Move…', '', () => openMove(j.id)));
-      if (j.state === 'done' && !missing && where) a.push(btn('Copy path', '', (e) => copyPath(e.currentTarget, where)));
-      if (!active && !paused) a.push(btn('Remove from list', '', () => act('remove', j.id)));
-      else a.push(btn('Cancel', 'danger', () => act('cancel', j.id)));
+      if (j.state === 'done' && !missing && where && j.kind !== 'git' && j.kind !== 'torrent') a.push(btn('move', 'Move…', '', () => openMove(j.id)));
+      if (j.state === 'done' && !missing && where) a.push(btn('copy', 'Copy path', '', (e) => copyPath(e.currentTarget, where)));
+      if (!active && !paused) a.push(btn('remove', 'Remove from list', 'danger end', () => act('remove', j.id), 'Remove from list (files stay on disk)'));
+      else a.push(btn('cancel', 'Cancel', 'danger end', () => act('cancel', j.id)));
       r.acts.replaceChildren(...a);
     }
   }
@@ -106,8 +129,8 @@
   }
 
   async function copyPath(button, text) {
-    try { await navigator.clipboard.writeText(text); button.textContent = 'Copied'; } catch (e) { button.textContent = 'Copy failed'; }
-    setTimeout(() => { button.textContent = 'Copy path'; }, 1500);
+    try { await navigator.clipboard.writeText(text); face(button, 'done', 'Copied'); } catch (e) { face(button, 'warn', 'Copy failed'); }
+    setTimeout(() => face(button, 'copy', 'Copy path'), 1500);
   }
 
   async function clearFinished() {

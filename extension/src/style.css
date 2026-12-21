@@ -210,15 +210,22 @@ input:focus-visible, button:focus-visible, textarea:focus-visible { outline: 2px
 .actions .grow { flex: 1; min-width: 0; }
 
 /* ---- jobs (toolbar popup) ---- */
-.jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.jobs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .job {
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
-  box-shadow: var(--shadow), var(--highlight); padding: 10px 12px; display: grid; gap: 7px; min-width: 0;
+  box-shadow: var(--shadow), var(--highlight); padding: 10px 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; min-width: 0;
 }
 .job-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .job-name { font-weight: 600; flex: 1; }
 .job-meta { display: flex; gap: 10px; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 0; }
-.job-actions { display: flex; gap: 6px; }
+.job-meta > span { flex: none; white-space: nowrap; }
+.job-meta > .where { flex: 1; min-width: 0; }
+.job-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.job-actions .icon-btn { width: 32px; height: 30px; border: 1px solid var(--border-strong); }
+.job-actions .icon-btn.main { border-color: var(--accent-line); background: var(--accent-soft); color: var(--accent); }
+.job-actions .icon-btn.danger { border-color: var(--danger-line); color: var(--error); }
+.job-actions .icon-btn.danger:hover { background: var(--error-bg); }
+.job-actions .icon-btn.end { margin-left: auto; }
 .job-msg { font-size: .82rem; color: var(--error); overflow-wrap: anywhere; }
 .pill {
   flex: none; display: inline-flex; align-items: center; gap: 5px;
@@ -252,7 +259,10 @@ input:focus-visible, button:focus-visible, textarea:focus-visible { outline: 2px
 .grow { flex: 1; min-width: 0; }
 .done-box h1 { font-size: 1rem; }
 body.popup { width: 380px; min-height: 120px; }
-body.popup .wrap { max-height: 520px; overflow: auto; }
+body.popup .wrap { max-height: 520px; overflow: auto; grid-template-columns: minmax(0, 1fr); }
+/* Narrower than the popup's own width: follow it. The lower bound keeps the
+   toolbar popup, which measures its content, from collapsing. */
+@media (min-width: 300px) and (max-width: 379px) { body.popup { width: auto; } }
 .setting.indent { padding-left: 23px; }
 
 .where { font-size: .8rem; }

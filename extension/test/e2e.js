@@ -250,8 +250,8 @@ async function main() {
   const bar = await ctx.newPage();
   await bar.goto(`chrome-extension://${EXT_ID}/popup.html`);
   const job = bar.locator('li.job', { hasText: 'model.safetensors' });
-  await job.locator('button:has-text("Open folder")').waitFor();
-  const [mv] = await Promise.all([pickWindow(), job.locator('button:has-text("Move…")').click()]);
+  await job.locator('button[aria-label="Open folder"]').waitFor();
+  const [mv] = await Promise.all([pickWindow(), job.locator('button[aria-label="Move…"]').click()]);
   await mv.click('.browse button >> nth=0');
   await mv.click('.browse button:has-text("Made here")');
   await mv.click('#save-here');
@@ -387,6 +387,33 @@ async function main() {
   await pop.waitForSelector('.job');
   assert.equal(await pop.locator('.job').count(), 2);
   assert.match(await pop.locator('.jobs').innerText(), /Done/);
+
+  // The popup never scrolls sideways or clips, however long names and paths
+  // are; its buttons are icons with a name, no two alike.
+  for (const width of [320, 410, 600]) {
+    await pop.setViewportSize({ width, height: 420 });
+    const bad = await pop.evaluate(() => {
+      // In one step: the popup's 2 s refresh can't put the short text back.
+      for (const e of document.querySelectorAll('.job-name, .where')) e.textContent = 'very-long-name-'.repeat(20);
+      const out = [];
+      const wrap = document.querySelector('.wrap');
+      if (document.documentElement.scrollWidth > innerWidth) out.push('page scrolls sideways');
+      if (wrap.scrollWidth > wrap.clientWidth) out.push('list scrolls sideways');
+      for (const li of document.querySelectorAll('li.job')) {
+        const edge = li.getBoundingClientRect().right;
+        for (const e of li.querySelectorAll('.pill, button')) {
+          if (e.getBoundingClientRect().right > Math.min(edge, innerWidth)) out.push('clipped: ' + e.className);
+        }
+        const buttons = [...li.querySelectorAll('button')];
+        if (buttons.some((b) => !b.title || !b.getAttribute('aria-label') || b.textContent)) out.push('a button without a name, or with text');
+        const icons = buttons.map((b) => b.innerHTML);
+        if (new Set(icons).size !== icons.length) out.push('two buttons look the same');
+      }
+      return out;
+    });
+    assert.deepEqual(bad, [], 'popup at ' + width + ' px');
+  }
+  await pop.setViewportSize({ width: 380, height: 420 });
   if (shots) {
     for (const scheme of ['light', 'dark']) {
       await pop.emulateMedia({ colorScheme: scheme });
