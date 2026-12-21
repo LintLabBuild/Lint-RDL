@@ -10,3 +10,5 @@ cmd/rdl-tray/embedded/
 
 # Release signing private key (docs/RELEASING.md): never commit it.
 rdl-signing.key
+*.key
+rdl-signing.*
