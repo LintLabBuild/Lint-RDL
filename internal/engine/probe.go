@@ -211,10 +211,10 @@ func probeHTTP(ctx context.Context, client *http.Client, u *url.URL, userAgent s
 	res.Encoding = head.Header.Get("Content-Encoding")
 	if x := strings.Trim(linkedHeader(head, "X-Linked-ETag"), `"`); isHexSHA256(x) {
 		res.SHA256 = strings.ToLower(x)
-	} else if isHexSHA256(strings.Trim(res.ETag, `"`)) {
-		res.SHA256 = strings.ToLower(strings.Trim(res.ETag, `"`))
-		res.Notes = append(res.Notes, "ETag looks like a SHA-256; will be checked at the end")
 	}
+	// A plain ETag is never used as the checksum, even when it looks like
+	// one: GitHub's raw files have 64-hex ETags that are not the file's
+	// SHA-256, so every such download failed.
 	if xs := linkedHeader(head, "X-Linked-Size"); xs != "" && res.Size < 0 {
 		fmt.Sscan(xs, &res.Size)
 	}

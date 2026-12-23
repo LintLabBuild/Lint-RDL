@@ -94,6 +94,25 @@
     return { owner, repo, ref, url };
   }
 
+  // githubRawUrl turns a file view ("/owner/repo/blob/<ref>/<path>") into
+  // the link of the file itself, else ''. GitHub redirects it to the raw
+  // host; a ref with slashes stays as it is.
+  function githubRawUrl(pathname) {
+    if (typeof pathname !== 'string') return '';
+    const parts = pathname.split('/').filter(Boolean);
+    if (parts.length < 5 || parts[2] !== 'blob') return '';
+    const [owner, repo] = parts;
+    if (!GH_SEG.test(owner) || !GH_SEG.test(repo) || GH_RESERVED.has(owner.toLowerCase())) return '';
+    return 'https://github.com/' + [owner, repo, 'raw'].concat(parts.slice(3)).join('/');
+  }
+
+  // interceptRaw: does a real click on GitHub's "Download raw file" button
+  // go to rdl? The size threshold doesn't apply (the size isn't known yet).
+  function interceptRaw(settings, altKey) {
+    const s = Object.assign({}, DEFAULTS, settings || {});
+    return !!s.capture && !(altKey && s.altSkip) && !(s.excluded || []).some((site) => hostMatches('github.com', site));
+  }
+
   function decodeURIComponentSafe(s) { try { return decodeURIComponent(s); } catch (e) { return ''; } }
 
   function exactKeys(o, keys) {
@@ -117,6 +136,14 @@
         if (!p || p.protocol !== 'https:' || p.hostname !== 'github.com' || p.search || p.hash) return null;
         const r = githubRepo(p.pathname);
         return r ? { type: msg.type, url: r.url } : null;
+      }
+      case 'github-file': {
+        if (fromPage || senderHost !== 'github.com' || !exactKeys(msg, ['type', 'url'])) return null;
+        const p = parseUrl(msg.url);
+        if (!p || p.protocol !== 'https:' || p.hostname !== 'github.com' || p.search || p.hash) return null;
+        // Only a raw file link, rebuilt the same way it was made.
+        const url = githubRawUrl(p.pathname.replace(/^(\/[^/]+\/[^/]+)\/raw\//, '$1/blob/'));
+        return url && url === msg.url ? { type: msg.type, url } : null;
       }
       case 'alt-click':
         if (fromPage || !exactKeys(msg, ['type', 'url']) || !isHttpUrl(msg.url)) return null;
@@ -190,7 +217,7 @@
     return text;
   }
 
-  const RDL = { DEFAULTS, HOST_NAME, isHttpUrl, normalizeSite, hostMatches, shouldCapture, githubRepo, validateMessage,
+  const RDL = { DEFAULTS, HOST_NAME, isHttpUrl, normalizeSite, hostMatches, shouldCapture, githubRepo, githubRawUrl, interceptRaw, validateMessage,
     activeCount, listedJobs, clearable, bytes, baseName, pickQuery, hostError };
   root.RDL = RDL;
   if (typeof module !== 'undefined' && module.exports) module.exports = RDL;

@@ -639,3 +639,23 @@ func TestDuplicateAllowedAfterFileDeleted(t *testing.T) {
 	}
 	checkFile(t, waitDone(t, m, again.ID, 10*time.Second), content)
 }
+
+// GitHub's raw files send a 64-hex ETag that is not the file's SHA-256: it
+// must not become the expected checksum.
+func TestProbeIgnoresHexETag(t *testing.T) {
+	etag := `"` + strings.Repeat("ab", 32) + `"`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", etag)
+		http.ServeContent(w, r, "", time.Time{}, strings.NewReader("hello\n"))
+	}))
+	defer srv.Close()
+	e := newEnv(t)
+	c := e.opts.URLPolicy.NewClient(policy.ClientOptions{})
+	r, err := Probe(context.Background(), c, e.opts.URLPolicy, srv.URL+"/README.md", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.SHA256 != "" {
+		t.Fatalf("sha256 = %q taken from the ETag", r.SHA256)
+	}
+}
