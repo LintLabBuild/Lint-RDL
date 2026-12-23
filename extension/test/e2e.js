@@ -312,6 +312,19 @@ async function main() {
     await shot.close();
   }
   await pick.close();
+  // "Download raw file": rdl asks, with the file's own link.
+  await gh.evaluate(() => {
+    history.pushState({}, '', '/octocat/Hello-World/blob/main/README');
+    const b = document.createElement('button');
+    b.setAttribute('data-testid', 'download-raw-button');
+    b.textContent = 'Download raw file';
+    b.addEventListener('click', () => { window.pageDownloaded = true; });
+    document.body.append(b);
+  });
+  [pick] = await Promise.all([pickWindow(), gh.click('[data-testid="download-raw-button"]')]);
+  assert.equal(new URL(pick.url()).searchParams.get('url'), 'https://github.com/octocat/Hello-World/raw/main/README');
+  assert.equal(await gh.evaluate(() => !!window.pageDownloaded), false, 'the page\'s own download did not start');
+  await pick.close();
   await gh.close();
 
   // (d) "Let the browser download it": the browser downloads it, once,

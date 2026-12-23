@@ -99,6 +99,11 @@ async function handle(m) {
     case 'github-repo':
       await openPick({ url: m.url, source: 'github' });
       return { ok: true };
+    case 'github-file':
+      // 'capture': the window also offers "Let the browser download it",
+      // which a private repository needs (rdl has no GitHub login).
+      await openPick({ url: m.url, referrer: 'https://github.com/', source: 'capture' });
+      return { ok: true };
     case 'alt-click':
       alt = { url: m.url, until: Date.now() + 4000 };
       return { ok: true };

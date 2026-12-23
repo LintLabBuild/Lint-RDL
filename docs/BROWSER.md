@@ -104,6 +104,12 @@ link when the signed one expires.
 the same window (direct `http(s)` links only; streaming sites are refused by
 rdl).
 
+**GitHub "Download raw file":** that button saves through a link made inside
+the page, which rdl can't fetch, so the extension takes the click and opens
+the rdl window with the file's own link. For a private repository choose
+**Let the browser download it** there (rdl has no GitHub login). Turning
+capture off or excluding github.com leaves the button alone.
+
 **GitHub:** on a repository's main page or a folder view (`/tree/<branch>`)
 a **Download with rdl** button appears next to **Code**. It opens the rdl
 window for the repository (kind `git`: description, whether Git is
@@ -157,7 +163,7 @@ secrets) to `native-host.log` in rdl's state folder.
 The extension never reads cookies or page contents, has no remote code
 (strict CSP: `script-src 'self'`, no inline scripts or styles), and puts
 text from rdl and from links into pages as text only. It checks every
-message from a content script (only a GitHub repository link, from
+message from a content script (only a GitHub repository or raw file link, from
 github.com). rdl treats it as a normal user (`browser:<name>`, role
 **user**): it sees and controls only its own downloads, can't change
 settings, mark parent folders, power off the PC or stop the service, and

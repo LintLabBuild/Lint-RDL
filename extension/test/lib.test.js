@@ -47,6 +47,19 @@ test('site names', () => {
   assert.equal(RDL.hostMatches('badexample.com', 'example.com'), false);
 });
 
+test('GitHub "Download raw file"', () => {
+  assert.equal(RDL.githubRawUrl('/o/r/blob/main/docs/a%20b.md'), 'https://github.com/o/r/raw/main/docs/a%20b.md');
+  for (const p of ['/o/r', '/o/r/tree/main/docs', '/o/r/blob/main', '/settings/r/blob/main/a']) assert.equal(RDL.githubRawUrl(p), '', p);
+  assert.equal(RDL.interceptRaw({}, false), true);
+  assert.equal(RDL.interceptRaw({ capture: false }, false), false);
+  assert.equal(RDL.interceptRaw({ excluded: ['github.com'] }, false), false);
+  assert.equal(RDL.interceptRaw({ altSkip: true }, true), false);
+  const v = (url, from) => RDL.validateMessage({ type: 'github-file', url }, { id: 'x', url: from || 'https://github.com/o/r/blob/main/a' }, 'x', 'chrome-extension://x/');
+  assert.equal(v('https://github.com/o/r/raw/main/a').url, 'https://github.com/o/r/raw/main/a');
+  for (const u of ['https://github.com/o/r/blob/main/a', 'https://evil.test/o/r/raw/main/a', 'https://github.com/o/r/raw/main/a?token=1']) assert.equal(v(u), null, u);
+  assert.equal(v('https://github.com/o/r/raw/main/a', 'https://evil.test/'), null);
+});
+
 test('GitHub repository pages', () => {
   assert.deepEqual(RDL.githubRepo('/octocat/Hello-World'), { owner: 'octocat', repo: 'Hello-World', ref: '', url: 'https://github.com/octocat/Hello-World' });
   assert.equal(RDL.githubRepo('/octocat/Hello-World/').url, 'https://github.com/octocat/Hello-World');

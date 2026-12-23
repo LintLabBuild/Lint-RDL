@@ -2,7 +2,8 @@
 // GitHub: a "Download with rdl" button next to the "Code" button on a
 // repository's main page and folder views. If the Code button can't be
 // found (GitHub changed its page), nothing is added: the page is never
-// broken. Only the repository link is sent to the extension.
+// broken. It also hands GitHub's "Download raw file" button to rdl. Only
+// the repository or file link is sent to the extension.
 (function () {
   const api = globalThis.browser || globalThis.chrome;
   const MARK = 'data-rdl-button';
@@ -62,6 +63,28 @@
     });
     return b;
   }
+
+  // "Download raw file" saves through a blob: link made by the page, which
+  // rdl can't fetch, so the click is taken before GitHub handles it.
+  const RAW_BUTTON = '[data-testid="download-raw-button"], button[aria-label="Download raw content"], button[aria-label="Download raw file"]';
+  let prefs = {};
+  function loadPrefs() {
+    try { api.storage.local.get(Object.keys(RDL.DEFAULTS)).then((s) => { prefs = s; }, () => {}); } catch (e) { /* reloaded */ }
+  }
+  loadPrefs();
+  try { api.storage.onChanged.addListener(loadPrefs); } catch (e) { /* defaults apply */ }
+  window.addEventListener('click', (e) => {
+    if (!e.isTrusted || !(e.target && e.target.closest && e.target.closest(RAW_BUTTON))) return;
+    const url = RDL.githubRawUrl(location.pathname);
+    // No runtime id: the extension was reloaded, so leave the click alone.
+    if (!url || !api.runtime || !api.runtime.id || !RDL.interceptRaw(prefs, e.altKey)) return;
+    try {
+      const p = api.runtime.sendMessage({ type: 'github-file', url });
+      if (p && p.catch) p.catch(() => {});
+    } catch (err) { return; }
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
 
   function ensure() {
     const repo = RDL.githubRepo(location.pathname);
