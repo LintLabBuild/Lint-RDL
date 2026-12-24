@@ -365,6 +365,11 @@ func (m *Manager) checkStatus(jr *jobRun, j *state.Job, p *partFile, resp *http.
 
 	switch code := resp.StatusCode; {
 	case code == http.StatusOK:
+		// Before the saved part is judged against this reply: a refusal
+		// page says nothing about the file, so the part must survive it.
+		if isPage(resp, j.Name) {
+			return 0, pageErr(resp)
+		}
 		var skip int64
 		if ranged || planned {
 			switch {
@@ -511,7 +516,7 @@ func (m *Manager) acceptHeaders(j *state.Job, resp *http.Response) error {
 		return permErr(policy.ErrStreamManifest)
 	}
 	if isHTMLType(resp.Header.Get("Content-Type")) && !wantsHTML(j.Name) {
-		return permErr("server sent a web page (text/html) instead of the file; it may be a login or error page")
+		return pageErr(resp)
 	}
 	if m.o.BlockExtensions == "block" && policy.HasBlockedExtension(j.Name, m.o.BlockedExts) {
 		return permErr("%s: files of this type are blocked by config", j.Name)

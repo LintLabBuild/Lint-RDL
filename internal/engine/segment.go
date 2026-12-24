@@ -955,6 +955,10 @@ func (r *segRun) check(resp *http.Response, from int64) error {
 		}
 		return nil
 	case code == http.StatusOK:
+		if isPage(resp, r.j.Name) {
+			// Not a changed file: stop and keep the parts.
+			return &segFatal{kind: segStop, err: pageErr(resp)}
+		}
 		// A 200 to an If-Range request: the validator no longer matches
 		// (the file changed), or the server stopped answering ranges.
 		if changed || (etag == "" && lm == "") || (resp.ContentLength >= 0 && resp.ContentLength != r.size) {

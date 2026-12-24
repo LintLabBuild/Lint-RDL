@@ -281,6 +281,12 @@ func probeHTTP(ctx context.Context, client *http.Client, u *url.URL, userAgent s
 		res.CanResume = true
 	}
 	pickName(res, head, u)
+	// HEAD and ranged requests can get the file while the request a
+	// download makes gets a refusal, so ask that way too.
+	var refused string
+	if !isHTMLType(res.ContentType) {
+		refused = probeDownload(ctx, client, u.String(), userAgent, res.Filename)
+	}
 	inspectContent(ctx, client, res, rangeOK, userAgent)
 	if res.Kind == "folder" {
 		res.Resumable = "-"
@@ -307,7 +313,33 @@ func probeHTTP(ctx context.Context, client *http.Client, u *url.URL, userAgent s
 		v = append(v, "Signed URL: rdl re-requests the original link when it expires.")
 	}
 	res.Verdict = strings.Join(v, " ")
+	if refused != "" {
+		res.Verdict = "Can't download this now: " + refused + "."
+	}
 	return res, nil
+}
+
+// probeDownload sends the plain GET a new download starts with and reads
+// no file data. It returns why that request would be refused, or "".
+func probeDownload(ctx context.Context, client *http.Client, u, ua, name string) string {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel() // drops the connection instead of reading the file
+	req, err := newReq(ctx, http.MethodGet, u, ua)
+	if err != nil {
+		return ""
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return ""
+	}
+	defer resp.Body.Close()
+	switch {
+	case resp.StatusCode == http.StatusOK && isPage(resp, name):
+		return pageErr(resp).Error()
+	case resp.StatusCode >= 400:
+		return fmt.Sprintf("the server answers the download request with %d %s", resp.StatusCode, http.StatusText(resp.StatusCode))
+	}
+	return ""
 }
 
 func pickName(res *ProbeResult, resp *http.Response, orig *url.URL) {
