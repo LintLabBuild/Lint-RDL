@@ -108,6 +108,10 @@ func cmdServe(args []string, w, ew io.Writer) error {
 		fmt.Fprintln(w, msg)
 		return nil
 	}
+	// An extension loaded from rdl's folder follows this version of rdl.
+	if _, _, err := syncExtension(); err != nil {
+		fmt.Fprintln(ew, "rdl:", err)
+	}
 	ctx, cancel := signalContext()
 	defer cancel()
 	return serveForeground(ctx, ew)

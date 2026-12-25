@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 
+	"github.com/lintlabbuild/lint-rdl/extension"
 	"github.com/lintlabbuild/lint-rdl/internal/config"
 	"github.com/lintlabbuild/lint-rdl/internal/nativehost"
 	"github.com/lintlabbuild/lint-rdl/internal/service"
@@ -39,6 +40,23 @@ func rdlPath() (string, error) {
 	return filepath.Abs(exe)
 }
 
+// extensionDir is where rdl keeps the extension for "Load unpacked".
+func extensionDir() string { return filepath.Join(config.StateDir(), "extension") }
+
+// syncExtension brings that folder up to this rdl's extension. It runs when
+// the service starts and when the extension asks.
+func syncExtension() (build, dir string, err error) {
+	chrome, _, err := extension.Embedded()
+	if err != nil {
+		return "", "", err
+	}
+	dir = extensionDir()
+	if err := chrome.Sync(dir); err != nil {
+		return "", "", fmt.Errorf("could not write the extension to %s: %w", dir, err)
+	}
+	return chrome.Build, dir, nil
+}
+
 // cmdNativeHost serves the browser extension on stdin/stdout. stdout
 // carries only protocol frames: logs go to native-host.log in the state
 // folder, every line through RedactText.
@@ -54,9 +72,10 @@ func cmdNativeHost(browser string, stdout io.Writer) error {
 	conn := &nativehost.Connector{Find: nativehost.ClientFinder(sd), Start: startService}
 	defer conn.Close()
 	h := &nativehost.Host{
-		Connect: conn.Connect,
-		Browser: browser,
-		Logf:    func(f string, a ...any) { logger.Print(state.RedactText(fmt.Sprintf(f, a...))) },
+		Connect:   conn.Connect,
+		Browser:   browser,
+		Extension: syncExtension,
+		Logf:      func(f string, a ...any) { logger.Print(state.RedactText(fmt.Sprintf(f, a...))) },
 	}
 	ctx, cancel := signalContext()
 	defer cancel()
@@ -96,12 +115,17 @@ func cmdBrowser(args []string, w io.Writer) error {
 		lines, err = in.Install()
 		if err == nil {
 			lines = append([]string{"Registered rdl with your browsers (extension ID " + nativehost.ChromeExtensionID + ", Firefox " + nativehost.FirefoxID + "):"}, lines...)
-			lines = append(lines, "Restart the browser if it was open. Then load the extension (docs/BROWSER.md).")
+			if _, extDir, serr := syncExtension(); serr != nil {
+				lines = append(lines, serr.Error())
+			} else {
+				lines = append(lines, "Restart the browser if it was open. Then, on the browser's extensions page, turn on Developer mode, click \"Load unpacked\" and pick:",
+					"  "+extDir, "Chrome, Edge and Brave then update the extension together with rdl (docs/BROWSER.md).")
+			}
 		}
 	case "uninstall":
 		lines, err = in.Uninstall()
 	case "status":
-		lines = in.Status()
+		lines = append(in.Status(), "extension folder (Load unpacked): "+extensionDir())
 	default:
 		return usageErr
 	}

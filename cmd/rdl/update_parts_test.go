@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -40,8 +39,6 @@ func releaseServer(t *testing.T, rels map[string]map[string]string) *update.Rele
 			}
 		case p[0] == "f":
 			w.Write([]byte(rels[p[1]][p[2]]))
-		case len(p) == 6 && rels[p[5]] != nil: // repos/o/r/releases/tags/<tag>
-			json.NewEncoder(w).Encode(release(p[5]))
 		default:
 			http.NotFound(w, r)
 		}
@@ -104,24 +101,5 @@ func TestRepairApp(t *testing.T) {
 	out.Reset()
 	if err := repairApp(context.Background(), rel, false, false, &out); err != nil || out.Len() != 0 {
 		t.Fatalf("already current: %v %q", err, out.String())
-	}
-}
-
-func TestExtensionNotice(t *testing.T) {
-	old := "v" + version
-	ext := update.ExtensionAssetName
-	for _, c := range []struct {
-		was  map[string]string
-		want string
-	}{
-		{map[string]string{ext(old): "same"}, ""},
-		{map[string]string{ext(old): "other"}, "changed too"},
-		{map[string]string{}, "may have changed"},
-	} {
-		rel := releaseServer(t, map[string]map[string]string{old: c.was, "v99.0.0": {ext("v99.0.0"): "same"}})
-		got := extensionNotice(context.Background(), rel)
-		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
-			t.Errorf("%v: got %q", c.was, got)
-		}
 	}
 }

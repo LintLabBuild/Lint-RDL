@@ -46,31 +46,36 @@ with another ID (for example a store copy) is added with
 
 ### 2. Get the extension
 
-Download `rdl-<version>-extension-chrome.zip` (or `-firefox.zip`) from the
+**Chrome, Edge, Brave, Chromium:** nothing to download. rdl carries the
+extension and keeps it in one folder, which `rdl browser install` prints
+(`%LOCALAPPDATA%\rdl\extension` on Windows, `~/.local/state/rdl/extension` on
+Linux, `~/Library/Application Support/rdl/state/extension` on macOS).
+
+**Firefox:** download `rdl-<version>-extension-firefox.zip` from the
 [Releases page](https://github.com/LintLabBuild/Lint-RDL/releases) and unzip
-it; below, `extension/dist/chrome` means that unzipped folder. Or build it
-from the source:
-
-```sh
-go run ./extension/build
-```
-
-It writes `extension/dist/chrome`, `extension/dist/firefox` and a zip of
-each. (No third-party code, nothing downloaded.)
+it, or build it from the source with `go run ./extension/build` (it writes
+`extension/dist/firefox`).
 
 ### 3. Load it
 
 **Chrome / Brave / Chromium:** open `chrome://extensions` (Brave:
 `brave://extensions`), turn on **Developer mode** (top right), click **Load
-unpacked** and pick `extension/dist/chrome`. The ID shown must be
+unpacked** and pick rdl's extension folder. The ID shown must be
 `hifjggkfgfbbhjdkmpljflgoapmllbfn` (the manifest carries a fixed public key,
 so every unpacked copy gets this ID).
 
 **Edge:** open `edge://extensions`, turn on **Developer mode** (left), click
-**Load unpacked**, pick `extension/dist/chrome`.
+**Load unpacked**, pick rdl's extension folder.
+
+**Updates.** A Chrome, Edge or Brave extension loaded from rdl's folder
+follows rdl by itself: after `rdl update` it sees the new files (when the
+browser wakes it, at latest after 15 minutes) and reloads, unless one of its
+windows or tabs is open. GitHub tabs that were already open need a page
+refresh. A copy loaded from another folder cannot do this; its popup says
+which folder to load instead.
 
 **Firefox (128 or newer):** open `about:debugging#/runtime/this-firefox`,
-click **Load Temporary Add-on…** and pick `extension/dist/firefox/manifest.json`.
+click **Load Temporary Add-on…** and pick the unzipped `manifest.json`.
 A temporary add-on is removed when Firefox closes; a permanent install needs
 a Mozilla-signed copy (see "Store publishing" below). In Firefox, allow the
 github.com access in the add-on's **Permissions** tab for the GitHub button.
