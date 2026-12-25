@@ -66,7 +66,10 @@ var allowed = map[string]rule{
 	// popup clears its history.
 	"remove": {1, 1, nil},
 	"why":    {1, 1, nil},
-	"mkdir":  {1, 1, []string{"in"}},
+	// extension says which extension files rdl has and where (see
+	// Host.Extension); it does not reach, or start, the service.
+	"extension": {0, 0, nil},
+	"mkdir":     {1, 1, []string{"in"}},
 	// move and reveal work only on the browser's own finished jobs; move
 	// stays inside the save folders, reveal never opens the file itself.
 	"move":   {2, 2, nil},
@@ -123,6 +126,9 @@ type Host struct {
 	// Logf, if set, gets one line per request: command name and result,
 	// never arguments (they can hold signed links). The caller redacts.
 	Logf func(format string, args ...any)
+	// Extension writes rdl's copy of the browser extension to its folder
+	// and returns its build name and that folder.
+	Extension func() (build, dir string, err error)
 	// MaxInFlight bounds concurrent requests (0 = 4).
 	MaxInFlight int
 }
@@ -232,6 +238,17 @@ func (h *Host) handle(ctx context.Context, req Request) Response {
 		b = h.Browser
 	}
 	id := Identity(b)
+	if req.Cmd == "extension" {
+		if h.Extension == nil {
+			return Response{ID: req.ID, Message: "this rdl carries no extension"}
+		}
+		build, dir, err := h.Extension()
+		if err != nil {
+			h.logf("%s extension: %v", id.ID, err)
+			return Response{ID: req.ID, Message: err.Error()}
+		}
+		return Response{ID: req.ID, OK: true, Data: map[string]string{"build": build, "dir": dir}}
+	}
 	run, err := h.Connect(ctx)
 	if err != nil {
 		h.logf("%s %s: %v", id.ID, req.Cmd, err)

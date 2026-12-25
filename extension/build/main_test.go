@@ -30,7 +30,7 @@ func TestBuild(t *testing.T) {
 	}
 	c := read("chrome/manifest.json")
 	f := read("firefox/manifest.json")
-	if c["key"] == nil || c["background"].(map[string]any)["service_worker"] != "background.js" {
+	if c["version_name"] == nil || c["key"] == nil || c["background"].(map[string]any)["service_worker"] != "background.js" {
 		t.Fatalf("chrome manifest: %v", c)
 	}
 	if f["key"] != nil || f["background"].(map[string]any)["scripts"] == nil ||
@@ -38,7 +38,7 @@ func TestBuild(t *testing.T) {
 		t.Fatalf("firefox manifest: %v", f)
 	}
 	perms, _ := json.Marshal(c["permissions"])
-	if string(perms) != `["downloads","contextMenus","nativeMessaging","storage"]` {
+	if string(perms) != `["downloads","contextMenus","nativeMessaging","storage","alarms"]` {
 		t.Fatalf("permissions: %s", perms)
 	}
 	hp, _ := json.Marshal(c["host_permissions"])

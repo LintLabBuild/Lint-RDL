@@ -38,7 +38,16 @@ function openPick(d) {
   return api.windows.create({ url, type: 'popup', width: 480, height: 700, focused: true });
 }
 
-api.downloads.onCreated.addListener(async (item) => {
+// Work that a reload of the extension would cut off.
+let busy = 0;
+async function hold(p) {
+  busy++;
+  try { return await p; } finally { busy--; }
+}
+
+api.downloads.onCreated.addListener((item) => hold(onDownload(item)));
+
+async function onDownload(item) {
   const s = await settings();
   const altHeld = s.altSkip && Date.now() < alt.until && (alt.url === item.url || alt.url === item.finalUrl || !alt.url);
   const d = RDL.shouldCapture(item, s, { selfId: api.runtime.id, bypass: takeBypass(item.url, item.finalUrl), alt: altHeld });
@@ -58,7 +67,7 @@ api.downloads.onCreated.addListener(async (item) => {
     url: item.url, referrer: item.referrer || '', name: RDL.baseName(item.filename), mime: item.mime || '',
     size: item.totalBytes > 0 ? item.totalBytes : '', source: 'capture',
   });
-});
+}
 
 // One entry per kind of thing right-clicked, each with its own title (the
 // browser groups an extension's entries under one submenu, so identical
@@ -78,19 +87,60 @@ function createMenus() {
 // The badge isn't refreshed at browser start: that would start rdl's
 // service just because the browser opened.
 api.runtime.onInstalled.addListener(createMenus);
+// An update drops the Alt-click script registered from the settings page.
+api.runtime.onInstalled.addListener(async () => {
+  if (!api.scripting || !(await settings()).altSkip) return;
+  try {
+    await api.scripting.registerContentScripts([{ id: 'rdl-alt', js: ['alt.js'], matches: ['<all_urls>'], allFrames: true, runAt: 'document_start' }]);
+  } catch (e) { /* still registered, or the permission was taken back */ }
+});
+
+// Self-update (Chrome, Edge, Brave). rdl keeps the extension that matches
+// it in one folder. When the running copy differs, reload so the browser
+// reads that folder again. Asking does not start rdl's service.
+const BUILD = api.runtime.getManifest().version_name || ''; // none in Firefox
+
+async function selfUpdate() {
+  if (!BUILD) return;
+  let r;
+  try {
+    r = await api.runtime.sendNativeMessage(RDL.HOST_NAME, { id: 1, browser: native.browser, cmd: 'extension' });
+  } catch (e) { return; } // rdl is not installed or not registered
+  if (!r || !r.ok || !r.data || !r.data.build) return; // an older rdl
+  const { build, dir } = r.data;
+  if (build === BUILD) { await api.storage.local.remove(['reloadedFor', 'updateDir']); return; }
+  // One reload per build: still different afterwards means this copy was
+  // loaded from another folder, which the popup then says.
+  const { reloadedFor } = await api.storage.local.get('reloadedFor');
+  if (reloadedFor === build) { await api.storage.local.set({ updateDir: String(dir) }); return; }
+  // An open rdl window or a download being handed over would be lost: the
+  // next check tries again.
+  const open = await api.runtime.getContexts({ contextTypes: ['TAB', 'POPUP'] });
+  if (busy || open.length) return;
+  await api.storage.local.set({ reloadedFor: build });
+  api.runtime.reload();
+}
+
+if (BUILD) {
+  api.alarms.onAlarm.addListener((a) => { if (a.name === 'rdl-update') selfUpdate(); });
+  api.alarms.get('rdl-update').then((a) => { if (!a) api.alarms.create('rdl-update', { periodInMinutes: 15 }); });
+  // Also shortly after the browser wakes the extension, once its event is handled.
+  api.runtime.onStartup.addListener(() => {});
+  setTimeout(selfUpdate, 5000);
+}
 
 api.contextMenus.onClicked.addListener((info) => {
   const url = info.menuItemId === 'rdl-link' ? info.linkUrl : info.menuItemId === 'rdl-page' ? (info.frameUrl || info.pageUrl) : info.srcUrl;
   // Only direct http(s) links: blob:, data: and stream sources can't be
   // fetched by rdl (and streaming sites are refused by rdl anyway).
   if (!RDL.isHttpUrl(url)) return;
-  openPick({ url, referrer: info.pageUrl || '', source: 'menu' });
+  hold(openPick({ url, referrer: info.pageUrl || '', source: 'menu' }));
 });
 
 api.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   const m = RDL.validateMessage(msg, sender, api.runtime.id, EXT_BASE);
   if (!m) return false;
-  handle(m).then(sendResponse, (e) => sendResponse({ ok: false, message: String((e && e.message) || e) }));
+  hold(handle(m)).then(sendResponse, (e) => sendResponse({ ok: false, message: String((e && e.message) || e) }));
   return true;
 });
 

@@ -92,8 +92,6 @@ func cmdUpdate(args []string, w io.Writer) error {
 		tr.discard()
 		return err
 	}
-	// Asked before anything is replaced: it compares with this version.
-	extNote := extensionNotice(ctx, rel)
 	// A running service keeps using the old program; stop it so the
 	// downloads it holds are saved and resume on the next start. The tray
 	// app goes first: it would start the service again.
@@ -116,6 +114,6 @@ func cmdUpdate(args []string, w io.Writer) error {
 	} else {
 		fmt.Fprintf(w, "Updated to %s. Start rdl again (`rdl serve`, or the tray icon) to use it.\n", rel.Tag)
 	}
-	fmt.Fprint(w, extNote)
+	fmt.Fprint(w, extensionNote())
 	return nil
 }

@@ -10,7 +10,8 @@
     "downloads",
     "contextMenus",
     "nativeMessaging",
-    "storage"
+    "storage",
+    "alarms"
   ],
   "host_permissions": [
     "https://github.com/*"

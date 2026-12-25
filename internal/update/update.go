@@ -248,20 +248,6 @@ func (c *Client) Sums(ctx context.Context, rel *Release) (map[string]string, err
 	return ParseSums(bytes.NewReader(data))
 }
 
-// ByTag returns the release with this tag.
-func (c *Client) ByTag(ctx context.Context, tag string) (*Release, error) {
-	resp, err := c.get(ctx, c.api()+"/repos/"+repo+"/releases/tags/"+url.PathEscape(tag))
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	var r Release
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&r); err != nil {
-		return nil, fmt.Errorf("reading release %s: %w", tag, err)
-	}
-	return &r, nil
-}
-
 // Fetch downloads the release file for goos/goarch into dir, checks its
 // SHA-256 against SHA256SUMS.txt and returns the path of the new program
 // (unpacked if it came as a tar.gz). Nothing is trusted until the hash matches.
@@ -278,11 +264,6 @@ func SetupAssetName(tag, goarch string) string {
 // AppAssetName is the desktop window (rdl-app.exe) of a release.
 func AppAssetName(tag, goarch string) string {
 	return fmt.Sprintf("rdl-app-%s-windows-%s.exe", strings.TrimPrefix(tag, "v"), goarch)
-}
-
-// ExtensionAssetName is a release's Chrome extension zip.
-func ExtensionAssetName(tag string) string {
-	return fmt.Sprintf("rdl-%s-extension-chrome.zip", strings.TrimPrefix(tag, "v"))
 }
 
 // FetchAsset is Fetch for a named release file.

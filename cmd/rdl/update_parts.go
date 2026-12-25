@@ -134,30 +134,8 @@ func repairApp(ctx context.Context, rel *update.Release, checkOnly, yes bool, w 
 	return nil
 }
 
-// extensionNotice is what to tell the user about the browser extension when
-// updating from this version to rel. rdl cannot update it: the browser loads
-// it from a folder the user unzipped. It says nothing when the extension of
-// both releases is the same file (the build is reproducible).
-func extensionNotice(ctx context.Context, rel *update.Release) string {
-	name := update.ExtensionAssetName(rel.Tag)
-	if _, ok := rel.FindAsset(name); !ok {
-		return ""
-	}
-	changed := "may have changed"
-	if old, err := updateClient.ByTag(ctx, "v"+version); err == nil {
-		was, err1 := updateClient.Sums(ctx, old)
-		now, err2 := updateClient.Sums(ctx, rel)
-		a, b := was[update.ExtensionAssetName(old.Tag)], now[name]
-		if err1 == nil && err2 == nil && a != "" && b != "" {
-			if a == b {
-				return ""
-			}
-			changed = "changed too"
-		}
-	}
-	return fmt.Sprintf("\nThe browser extension %s, and rdl cannot update it. If you use it:\n"+
-		"  1. Download %s (Firefox: the -firefox.zip) from\n"+
-		"     https://github.com/LintLabBuild/Lint-RDL/releases/tag/%s\n"+
-		"  2. Unzip it over the folder you loaded the extension from.\n"+
-		"  3. Press Reload on the browser's extensions page.\n", changed, name, rel.Tag)
+// extensionNote tells where the browser extension that follows rdl is.
+func extensionNote() string {
+	return fmt.Sprintf("\nBrowser extension (Chrome, Edge, Brave): when it is loaded from the folder below, it updates itself within about 15 minutes.\n"+
+		"Loaded from another folder? Remove it and use \"Load unpacked\" on this one, once:\n  %s\n", extensionDir())
 }

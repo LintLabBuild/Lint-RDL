@@ -183,6 +183,11 @@
 
   fill($('#top'), h('span', { class: 'brand' }, logo(), 'rdl'), h('span', { class: 'spacer' }),
     h('button', { type: 'button', class: 'btn small', id: 'clear', hidden: true, title: 'Forget finished, failed and cancelled downloads. Files stay on disk.', onclick: clearFinished }, 'Clear finished'), settingsBtn());
+  // This copy can't update itself (see selfUpdate in background.js).
+  api.storage.local.get('updateDir').then(({ updateDir }) => {
+    if (!updateDir) return;
+    $('#main').before(h('p', { class: 'wrap note' }, 'This extension is older than rdl. To have it update by itself, remove it on the browser’s extensions page, then use “Load unpacked” on: ' + updateDir));
+  });
   refresh();
   setInterval(refresh, 2000);
 })();
