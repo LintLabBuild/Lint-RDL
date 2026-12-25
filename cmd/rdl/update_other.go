@@ -9,6 +9,9 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/update"
 )
 
+// installedApp is the desktop window to keep up to date: there is none here.
+var installedApp = func() string { return "" }
+
 // trayUpdate is the Windows tray app part of an update: nothing elsewhere.
 type trayUpdate struct{}
 

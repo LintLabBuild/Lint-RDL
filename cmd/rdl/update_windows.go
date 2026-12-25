@@ -11,6 +11,15 @@ import (
 	"github.com/lintlabbuild/lint-rdl/internal/update"
 )
 
+// installedApp is the desktop window to keep up to date: rdl-app.exe of the
+// installed rdl, else "".
+var installedApp = func() string {
+	if !install.Installed() {
+		return ""
+	}
+	return install.AppPath()
+}
+
 // trayUpdate is the tray app part of an update.
 type trayUpdate struct {
 	newPath string // downloaded, verified setup file (becomes rdl-tray.exe)
