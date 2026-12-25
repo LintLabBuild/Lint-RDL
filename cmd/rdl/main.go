@@ -132,6 +132,7 @@ Streaming sites (YouTube, Netflix, Spotify...) and stream playlists are refused.
 func main() {
 	if exe, err := os.Executable(); err == nil {
 		update.CleanOld(exe)
+		update.CleanOld(filepath.Join(filepath.Dir(exe), "rdl-app.exe"))
 	}
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
 }

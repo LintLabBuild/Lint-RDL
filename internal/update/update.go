@@ -231,6 +231,37 @@ func ParseSums(r io.Reader) (map[string]string, error) {
 	return out, nil
 }
 
+// Sums returns the checksums of a release's files (name -> SHA-256), after
+// checking the signature of the list when this build has a signing key.
+func (c *Client) Sums(ctx context.Context, rel *Release) (map[string]string, error) {
+	sumsAsset, ok := rel.FindAsset(SumsName)
+	if !ok {
+		return nil, fmt.Errorf("release %s has no SHA256SUMS.txt, so the download cannot be verified", rel.Tag)
+	}
+	data, err := c.read(ctx, sumsAsset.URL)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.checkSignature(ctx, rel, data); err != nil {
+		return nil, err
+	}
+	return ParseSums(bytes.NewReader(data))
+}
+
+// ByTag returns the release with this tag.
+func (c *Client) ByTag(ctx context.Context, tag string) (*Release, error) {
+	resp, err := c.get(ctx, c.api()+"/repos/"+repo+"/releases/tags/"+url.PathEscape(tag))
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	var r Release
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&r); err != nil {
+		return nil, fmt.Errorf("reading release %s: %w", tag, err)
+	}
+	return &r, nil
+}
+
 // Fetch downloads the release file for goos/goarch into dir, checks its
 // SHA-256 against SHA256SUMS.txt and returns the path of the new program
 // (unpacked if it came as a tar.gz). Nothing is trusted until the hash matches.
@@ -244,24 +275,23 @@ func SetupAssetName(tag, goarch string) string {
 	return fmt.Sprintf("rdl-setup-%s-windows-%s.exe", strings.TrimPrefix(tag, "v"), goarch)
 }
 
+// AppAssetName is the desktop window (rdl-app.exe) of a release.
+func AppAssetName(tag, goarch string) string {
+	return fmt.Sprintf("rdl-app-%s-windows-%s.exe", strings.TrimPrefix(tag, "v"), goarch)
+}
+
+// ExtensionAssetName is a release's Chrome extension zip.
+func ExtensionAssetName(tag string) string {
+	return fmt.Sprintf("rdl-%s-extension-chrome.zip", strings.TrimPrefix(tag, "v"))
+}
+
 // FetchAsset is Fetch for a named release file.
 func (c *Client) FetchAsset(ctx context.Context, rel *Release, name, goos, dir string, progress func(done, total int64)) (string, error) {
 	asset, ok := rel.FindAsset(name)
 	if !ok {
 		return "", fmt.Errorf("release %s has no file %s for this computer", rel.Tag, name)
 	}
-	sumsAsset, ok := rel.FindAsset(SumsName)
-	if !ok {
-		return "", fmt.Errorf("release %s has no SHA256SUMS.txt, so the download cannot be verified", rel.Tag)
-	}
-	sumsData, err := c.read(ctx, sumsAsset.URL)
-	if err != nil {
-		return "", err
-	}
-	if err := c.checkSignature(ctx, rel, sumsData); err != nil {
-		return "", err
-	}
-	sums, err := ParseSums(bytes.NewReader(sumsData))
+	sums, err := c.Sums(ctx, rel)
 	if err != nil {
 		return "", err
 	}

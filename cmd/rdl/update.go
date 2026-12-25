@@ -38,6 +38,10 @@ func cmdUpdate(args []string, w io.Writer) error {
 	}
 	if !update.Newer(rel.Tag, version) {
 		fmt.Fprintf(w, "rdl %s is up to date (latest release: %s).\n", version, rel.Tag)
+		// The same release: the desktop app may still be an older one.
+		if !update.Newer(version, rel.Tag) {
+			return repairApp(ctx, rel, *checkOnly, *yes, w)
+		}
 		return nil
 	}
 	fmt.Fprintf(w, "A newer rdl is available: %s (you have %s).\n", rel.Tag, version)
@@ -81,6 +85,15 @@ func cmdUpdate(args []string, w io.Writer) error {
 		os.Remove(newPath)
 		return err
 	}
+	// And the desktop window (rdl-app.exe), when it is installed.
+	dapp, err := fetchApp(ctx, rel, installedApp(), runtime.GOARCH, w)
+	if err != nil {
+		os.Remove(newPath)
+		tr.discard()
+		return err
+	}
+	// Asked before anything is replaced: it compares with this version.
+	extNote := extensionNotice(ctx, rel)
 	// A running service keeps using the old program; stop it so the
 	// downloads it holds are saved and resume on the next start. The tray
 	// app goes first: it would start the service again.
@@ -88,16 +101,21 @@ func cmdUpdate(args []string, w io.Writer) error {
 	cmdServe([]string{"--stop"}, io.Discard, io.Discard)
 	if err := update.ReplaceChecked(exe, newPath, newSum, runtime.GOOS); err != nil {
 		tr.discard()
+		dapp.discard()
 		tr.start(w) // the old tray and service come back
 		return fmt.Errorf("could not replace %s: %v (nothing was changed)", exe, err)
 	}
 	if err := tr.replace(); err != nil {
 		fmt.Fprintf(w, "rdl.exe is updated, but the tray app was not: %v\n", err)
 	}
+	if err := dapp.replace(w); err != nil {
+		fmt.Fprintf(w, "rdl.exe is updated, but the desktop app was not: %v\nClose the rdl window and run `rdl update` again.\n", err)
+	}
 	if tr.start(w) {
 		fmt.Fprintf(w, "Updated to %s. rdl restarted: its tray icon is back and the service starts with it.\n", rel.Tag)
-		return nil
+	} else {
+		fmt.Fprintf(w, "Updated to %s. Start rdl again (`rdl serve`, or the tray icon) to use it.\n", rel.Tag)
 	}
-	fmt.Fprintf(w, "Updated to %s. Start rdl again (`rdl serve`, or the tray icon) to use it.\n", rel.Tag)
+	fmt.Fprint(w, extNote)
 	return nil
 }
